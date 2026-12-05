@@ -295,9 +295,7 @@ class BusinessAuditIntegrationTest {
                         warehouse2.getId(),
                         List.of(new TransferItemRequest(productA.getId(), 35L)),
                         "Relocating stock to WH 2"
-                ),
-                null
-        );
+                ), com.stockguard.testutil.TestIdempotency.nextKey());
 
         List<AuditLog> logs = auditLogService.findAuditLogs(
                 orgId, AuditEntityType.TRANSFER, AuditAction.TRANSFER_COMPLETED,
@@ -329,7 +327,7 @@ class BusinessAuditIntegrationTest {
                 List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("25.0000")))
         );
 
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, request, null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey());
 
         List<AuditLog> logs = auditLogService.findAuditLogs(
                 orgId, AuditEntityType.ORDER, AuditAction.ORDER_CREATED,
@@ -363,10 +361,10 @@ class BusinessAuditIntegrationTest {
                 "CUST-AUD-002", "EXT-REF-002", "USD",
                 List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("25.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, request, null);
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
-        orderService.confirmOrder(orgId, actorUserId, order.id(), null);
+        orderService.confirmOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         List<AuditLog> logs = auditLogService.findAuditLogs(
                 orgId, AuditEntityType.ORDER, AuditAction.ORDER_CONFIRMED,
@@ -400,10 +398,10 @@ class BusinessAuditIntegrationTest {
                 "CUST-AUD-003", "EXT-REF-003", "USD",
                 List.of(new OrderItemRequest(productA.getId(), 15L, new BigDecimal("25.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, request, null);
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
-        orderService.cancelOrder(orgId, actorUserId, order.id(), null);
+        orderService.cancelOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // 1. ORDER_CANCELLED audit log
         List<AuditLog> orderLogs = auditLogService.findAuditLogs(
@@ -466,11 +464,11 @@ class BusinessAuditIntegrationTest {
                 "CUST-AUD-004", "EXT-REF-004", "USD",
                 List.of(new OrderItemRequest(productA.getId(), 20L, new BigDecimal("25.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, request, null);
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
-        orderService.confirmOrder(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        orderService.confirmOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
-        orderService.fulfillOrder(orgId, actorUserId, order.id(), null);
+        orderService.fulfillOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // 1. ORDER_FULFILLED audit log
         List<AuditLog> orderLogs = auditLogService.findAuditLogs(
@@ -517,8 +515,8 @@ class BusinessAuditIntegrationTest {
                 "CUST-AUD-005", "EXT-REF-005", "USD",
                 List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("25.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, request, null);
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         List<AuditLog> logs = auditLogService.findAuditLogs(
                 orgId, AuditEntityType.RESERVATION, AuditAction.RESERVATION_CREATED,
@@ -548,8 +546,8 @@ class BusinessAuditIntegrationTest {
                 "CUST-AUD-006", "EXT-REF-006", "USD",
                 List.of(new OrderItemRequest(productA.getId(), 15L, new BigDecimal("25.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, request, null);
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Simulate expiration in PostgreSQL database clock
         jdbcTemplate.update("UPDATE reservations SET expires_at = NOW() - INTERVAL '5 minutes' WHERE id = ?", res.id());

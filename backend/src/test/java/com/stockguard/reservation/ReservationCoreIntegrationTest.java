@@ -165,9 +165,9 @@ class ReservationCoreIntegrationTest {
                 "CUST-RES-1", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 40L, new BigDecimal("20.0000")))
         );
-        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, null);
+        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, orderRes.id(), null);
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, orderRes.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         assertThat(res).isNotNull();
         assertThat(res.status()).isEqualTo(ReservationStatus.ACTIVE);
@@ -175,7 +175,7 @@ class ReservationCoreIntegrationTest {
 
         ReservationAllocationResponse alloc = res.allocations().get(0);
         assertThat(alloc.warehouseId()).isEqualTo(warehouse1.getId()); // Highest priority WH1 fulfills
-        assertThat(alloc.quantity()).isEqualTo(40L);
+        assertThat(alloc.quantity()).isEqualByComparingTo("40");
 
         // Verify balance updates: WH1 reserved = 40, on_hand = 100
         InventoryBalance b1 = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productA.getId(), warehouse1.getId()).orElseThrow();
@@ -200,14 +200,14 @@ class ReservationCoreIntegrationTest {
                 "CUST-SINGLE-PREF", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 25L, new BigDecimal("15.0000")))
         );
-        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, null);
+        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, orderRes.id(), null);
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, orderRes.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // WH2 should fulfill entire line (25 units) rather than splitting 10 from WH1 and 15 from WH2
         assertThat(res.allocations()).hasSize(1);
         assertThat(res.allocations().get(0).warehouseId()).isEqualTo(warehouse2.getId());
-        assertThat(res.allocations().get(0).quantity()).isEqualTo(25L);
+        assertThat(res.allocations().get(0).quantity()).isEqualByComparingTo("25");
 
         InventoryBalance b1 = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productA.getId(), warehouse1.getId()).orElseThrow();
         assertThat(b1.getReserved()).isEqualTo(0L);
@@ -229,9 +229,9 @@ class ReservationCoreIntegrationTest {
                 "CUST-SPLIT", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 30L, new BigDecimal("10.0000")))
         );
-        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, null);
+        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, orderRes.id(), null);
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, orderRes.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         assertThat(res.allocations()).hasSize(2);
         // Allocation 1: 15 from WH1 (prio 10)
@@ -241,8 +241,8 @@ class ReservationCoreIntegrationTest {
         ReservationAllocationResponse alloc2 = res.allocations().stream()
                 .filter(a -> a.warehouseId().equals(warehouse2.getId())).findFirst().orElseThrow();
 
-        assertThat(alloc1.quantity()).isEqualTo(15L);
-        assertThat(alloc2.quantity()).isEqualTo(15L);
+        assertThat(alloc1.quantity()).isEqualByComparingTo("15");
+        assertThat(alloc2.quantity()).isEqualByComparingTo("15");
 
         InventoryBalance b1 = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productA.getId(), warehouse1.getId()).orElseThrow();
         assertThat(b1.getReserved()).isEqualTo(15L);
@@ -265,9 +265,9 @@ class ReservationCoreIntegrationTest {
                 "CUST-TIE", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 20L, new BigDecimal("10.0000")))
         );
-        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, null);
+        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, orderRes.id(), null);
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, orderRes.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         assertThat(res.allocations()).hasSize(1);
         // whA normalized code is lexicographically smaller than whB
@@ -291,9 +291,9 @@ class ReservationCoreIntegrationTest {
                 "CUST-INACTIVE-WH", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 20L, new BigDecimal("10.0000")))
         );
-        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, null);
+        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, orderRes.id(), null);
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, orderRes.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Must allocate from active WH2, completely ignoring inactive WH1
         assertThat(res.allocations()).hasSize(1);
@@ -309,13 +309,13 @@ class ReservationCoreIntegrationTest {
                 "CUST-INACTIVE-PROD", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))
         );
-        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, null);
+        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Deactivate product after order creation
         productA.deactivate();
         productRepository.save(productA);
 
-        assertThatThrownBy(() -> reservationService.createReservation(orgId, actorUserId, orderRes.id(), null))
+        assertThatThrownBy(() -> reservationService.createReservation(orgId, actorUserId, orderRes.id(), com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("Product is inactive");
     }
@@ -334,9 +334,9 @@ class ReservationCoreIntegrationTest {
                 "CUST-MISSING-BAL", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 20L, new BigDecimal("10.0000")))
         );
-        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, null);
+        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, orderRes.id(), null);
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, orderRes.id(), com.stockguard.testutil.TestIdempotency.nextKey());
         assertThat(res.allocations()).hasSize(1);
         assertThat(res.allocations().get(0).warehouseId()).isEqualTo(warehouse1.getId());
 
@@ -362,9 +362,9 @@ class ReservationCoreIntegrationTest {
                         new OrderItemRequest(productA.getId(), 5L, new BigDecimal("10.0000"))
                 )
         );
-        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, null);
+        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, orderRes.id(), null);
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, orderRes.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Line 1 (10 units): WH1 has 12 >= 10 -> takes 10 from WH1 (WH1 remaining: 2).
         // Line 2 (5 units): WH1 has 2 (< 5); WH2 has 10 (>= 5) -> takes 5 from WH2!
@@ -378,10 +378,10 @@ class ReservationCoreIntegrationTest {
                 .filter(a -> a.orderItemId().equals(line2Id)).findFirst().orElseThrow();
 
         assertThat(allocLine1.warehouseId()).isEqualTo(warehouse1.getId());
-        assertThat(allocLine1.quantity()).isEqualTo(10L);
+        assertThat(allocLine1.quantity()).isEqualByComparingTo("10");
 
         assertThat(allocLine2.warehouseId()).isEqualTo(warehouse2.getId());
-        assertThat(allocLine2.quantity()).isEqualTo(5L);
+        assertThat(allocLine2.quantity()).isEqualByComparingTo("5");
 
         InventoryBalance b1 = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productA.getId(), warehouse1.getId()).orElseThrow();
         assertThat(b1.getReserved()).isEqualTo(10L);
@@ -409,9 +409,9 @@ class ReservationCoreIntegrationTest {
                         new OrderItemRequest(productB.getId(), 50L, new BigDecimal("10.0000"))
                 )
         );
-        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, null);
+        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
-        assertThatThrownBy(() -> reservationService.createReservation(orgId, actorUserId, orderRes.id(), null))
+        assertThatThrownBy(() -> reservationService.createReservation(orgId, actorUserId, orderRes.id(), com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InsufficientStockException.class)
                 .hasMessageContaining("Insufficient stock");
 
@@ -442,13 +442,13 @@ class ReservationCoreIntegrationTest {
                 "CUST-ONE-RES", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))
         );
-        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, null);
+        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
-        ReservationResponse res1 = reservationService.createReservation(orgId, actorUserId, orderRes.id(), null);
+        ReservationResponse res1 = reservationService.createReservation(orgId, actorUserId, orderRes.id(), com.stockguard.testutil.TestIdempotency.nextKey());
         assertThat(res1.status()).isEqualTo(ReservationStatus.ACTIVE);
 
         // Attempting to reserve again without idempotency key throws InvalidOrderStateException
-        assertThatThrownBy(() -> reservationService.createReservation(orgId, actorUserId, orderRes.id(), null))
+        assertThatThrownBy(() -> reservationService.createReservation(orgId, actorUserId, orderRes.id(), com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOrderStateException.class)
                 .hasMessageContaining("Order already has a reservation");
     }
@@ -460,9 +460,9 @@ class ReservationCoreIntegrationTest {
         inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Order 1 needs 30 units
-        OrderResponse o1 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("C-1", null, "USD", List.of(new OrderItemRequest(productA.getId(), 30L, new BigDecimal("10.0000")))), null);
+        OrderResponse o1 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("C-1", null, "USD", List.of(new OrderItemRequest(productA.getId(), 30L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
         // Order 2 needs 30 units
-        OrderResponse o2 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("C-2", null, "USD", List.of(new OrderItemRequest(productA.getId(), 30L, new BigDecimal("10.0000")))), null);
+        OrderResponse o2 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("C-2", null, "USD", List.of(new OrderItemRequest(productA.getId(), 30L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
         CyclicBarrier barrier = new CyclicBarrier(2);
@@ -473,7 +473,7 @@ class ReservationCoreIntegrationTest {
         futures.add(executor.submit(() -> {
             try {
                 barrier.await();
-                reservationService.createReservation(orgId, actorUserId, o1.id(), null);
+                reservationService.createReservation(orgId, actorUserId, o1.id(), com.stockguard.testutil.TestIdempotency.nextKey());
                 successCount.incrementAndGet();
             } catch (Exception e) {
                 failureCount.incrementAndGet();
@@ -483,7 +483,7 @@ class ReservationCoreIntegrationTest {
         futures.add(executor.submit(() -> {
             try {
                 barrier.await();
-                reservationService.createReservation(orgId, actorUserId, o2.id(), null);
+                reservationService.createReservation(orgId, actorUserId, o2.id(), com.stockguard.testutil.TestIdempotency.nextKey());
                 successCount.incrementAndGet();
             } catch (Exception e) {
                 failureCount.incrementAndGet();
@@ -517,13 +517,74 @@ class ReservationCoreIntegrationTest {
                         new OrderItemRequest(productB.getId(), 35L, new BigDecimal("10.0000"))
                 )
         );
-        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, null);
+        OrderResponse orderRes = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
-        reservationService.createReservation(orgId, actorUserId, orderRes.id(), null);
+        reservationService.createReservation(orgId, actorUserId, orderRes.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         var report = reconciliationService.reconcile(orgId);
         assertThat(report.discrepantBalances()).isEqualTo(0);
         assertThat(report.discrepancies()).isEmpty();
         assertThat(report.matchingBalances()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("M4: Manual reservation release restores reserved stock while keeping order PENDING and allowing re-reservation")
+    void releaseAndReReservePendingOrderAndRejectConfirmedOrder() {
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
+
+        CreateOrderRequest orderReq = new CreateOrderRequest(
+                "CUST-REL-RE", null, "USD",
+                List.of(new OrderItemRequest(productA.getId(), 20L, new BigDecimal("10.0000")))
+        );
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res1 = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        assertThat(res1.status()).isEqualTo(ReservationStatus.ACTIVE);
+
+        ReservationResponse released = reservationService.releaseReservation(orgId, actorUserId, res1.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        assertThat(released.status()).isEqualTo(ReservationStatus.RELEASED);
+
+        // Order remains PENDING and balance reserved is back to 0
+        Order dbOrderAfterRelease = orderRepository.findByIdAndOrganizationId(order.id(), orgId).orElseThrow();
+        assertThat(dbOrderAfterRelease.getStatus()).isEqualTo(OrderStatus.PENDING);
+        InventoryBalance balAfterRelease = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productA.getId(), warehouse1.getId()).orElseThrow();
+        assertThat(balAfterRelease.getReservedDecimal()).isEqualByComparingTo("0");
+
+        // Re-reserving the PENDING order creates a new ACTIVE reservation cleanly
+        ReservationResponse res2 = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        assertThat(res2.id()).isNotEqualTo(res1.id());
+        assertThat(res2.status()).isEqualTo(ReservationStatus.ACTIVE);
+
+        // Confirming order blocks direct manual release
+        orderService.confirmOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        assertThatThrownBy(() -> reservationService.releaseReservation(orgId, actorUserId, res2.id(), com.stockguard.testutil.TestIdempotency.nextKey()))
+                .isInstanceOf(InvalidOrderStateException.class)
+                .hasMessageContaining("PENDING");
+
+        var report = reconciliationService.reconcile(orgId);
+        assertThat(report.discrepantBalances()).isEqualTo(0);
+    }
+
+    @Test
+    @DisplayName("M4: Fractional SKU allocation splits accurately across warehouses and reconciles cleanly")
+    void fractionalSplitAllocationAndReconciliation() {
+        Product bulkProd = productRepository.save(new Product(orgId, "KG-SPLIT-" + UUID.randomUUID().toString().substring(0, 5), "Bulk Powder", null, "KG", true, null));
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(bulkProd.getId(), warehouse1.getId(), new BigDecimal("7.250"), "WH1 Bulk"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(bulkProd.getId(), warehouse2.getId(), new BigDecimal("10.000"), "WH2 Bulk"), com.stockguard.testutil.TestIdempotency.nextKey());
+
+        CreateOrderRequest orderReq = new CreateOrderRequest(
+                "CUST-FRAC-SPLIT", null, "USD",
+                List.of(new OrderItemRequest(bulkProd.getId(), new BigDecimal("12.500"), new BigDecimal("4.0000")))
+        );
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+
+        assertThat(res.allocations()).hasSize(2);
+        ReservationAllocationResponse a1 = res.allocations().stream().filter(a -> a.warehouseId().equals(warehouse1.getId())).findFirst().orElseThrow();
+        ReservationAllocationResponse a2 = res.allocations().stream().filter(a -> a.warehouseId().equals(warehouse2.getId())).findFirst().orElseThrow();
+        assertThat(a1.quantity()).isEqualByComparingTo("7.25");
+        assertThat(a2.quantity()).isEqualByComparingTo("5.25");
+
+        var report = reconciliationService.reconcile(orgId);
+        assertThat(report.discrepantBalances()).isEqualTo(0);
     }
 }

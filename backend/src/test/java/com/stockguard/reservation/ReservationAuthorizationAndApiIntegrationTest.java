@@ -168,15 +168,16 @@ class ReservationAuthorizationAndApiIntegrationTest {
     @DisplayName("RBAC: ADMIN, MANAGER, and OPERATOR can create reservations; VIEWER is forbidden (403)")
     void reservationCreationRbacMatrix() throws Exception {
         // Create 4 distinct orders
-        OrderResponse o1 = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-1", null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), null);
-        OrderResponse o2 = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-2", null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), null);
-        OrderResponse o3 = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-3", null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), null);
-        OrderResponse o4 = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-4", null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), null);
+        OrderResponse o1 = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-1", null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        OrderResponse o2 = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-2", null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        OrderResponse o3 = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-3", null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        OrderResponse o4 = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-4", null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // 1. ADMIN succeeds (200)
         mockMvc.perform(post("/api/reservations")
                         .header("Authorization", "Bearer " + adminJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreateReservationRequest(o1.id()))))
                 .andExpect(status().isOk())
@@ -187,6 +188,7 @@ class ReservationAuthorizationAndApiIntegrationTest {
         mockMvc.perform(post("/api/reservations")
                         .header("Authorization", "Bearer " + managerJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreateReservationRequest(o2.id()))))
                 .andExpect(status().isOk())
@@ -195,7 +197,8 @@ class ReservationAuthorizationAndApiIntegrationTest {
         // 3. OPERATOR succeeds (200) via /api/orders/{id}/reserve endpoint
         mockMvc.perform(post("/api/orders/" + o3.id() + "/reserve")
                         .header("Authorization", "Bearer " + operatorJwt)
-                        .header("X-Organization-Id", orgId.toString()))
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACTIVE"));
 
@@ -203,6 +206,7 @@ class ReservationAuthorizationAndApiIntegrationTest {
         mockMvc.perform(post("/api/reservations")
                         .header("Authorization", "Bearer " + viewerJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreateReservationRequest(o4.id()))))
                 .andExpect(status().isForbidden());
@@ -211,11 +215,12 @@ class ReservationAuthorizationAndApiIntegrationTest {
     @Test
     @DisplayName("VIEWER role can view reservation by ID and by order ID (200 OK)")
     void viewerCanViewReservation() throws Exception {
-        OrderResponse o = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-VIEW", null, "USD", List.of(new OrderItemRequest(product.getId(), 10L, new BigDecimal("10.0000")))), null);
+        OrderResponse o = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-VIEW", null, "USD", List.of(new OrderItemRequest(product.getId(), 10L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
 
         String createRes = mockMvc.perform(post("/api/reservations")
                         .header("Authorization", "Bearer " + adminJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreateReservationRequest(o.id()))))
                 .andExpect(status().isOk())
@@ -231,7 +236,8 @@ class ReservationAuthorizationAndApiIntegrationTest {
                 .andExpect(jsonPath("$.id").value(resId))
                 .andExpect(jsonPath("$.orderId").value(o.id().toString()))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
-                .andExpect(jsonPath("$.allocations[0].warehouseId").value(warehouse.getId().toString()));
+                .andExpect(jsonPath("$.allocations[0].warehouseId").value(warehouse.getId().toString()))
+                .andExpect(jsonPath("$.allocations[0].quantity").value("10"));
 
         // 2. GET /api/orders/{orderId}/reservation
         mockMvc.perform(get("/api/orders/" + o.id() + "/reservation")
@@ -250,11 +256,12 @@ class ReservationAuthorizationAndApiIntegrationTest {
         AuthSession sessionB = sessionRepository.save(AuthSession.create(userB.getId(), Instant.now().plus(1, ChronoUnit.HOURS), "127.0.0.1", "JUnit"));
         String jwtB = jwtService.generateAccessToken(userB.getId(), userB.getEmail(), sessionB.getId());
 
-        OrderResponse orderA = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-A", null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), null);
+        OrderResponse orderA = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-A", null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
 
         String createRes = mockMvc.perform(post("/api/reservations")
                         .header("Authorization", "Bearer " + adminJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreateReservationRequest(orderA.id()))))
                 .andExpect(status().isOk())
@@ -272,6 +279,7 @@ class ReservationAuthorizationAndApiIntegrationTest {
         mockMvc.perform(post("/api/reservations")
                         .header("Authorization", "Bearer " + jwtB)
                         .header("X-Organization-Id", orgB.getId().toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreateReservationRequest(orderA.id()))))
                 .andExpect(status().isNotFound());
@@ -288,11 +296,12 @@ class ReservationAuthorizationAndApiIntegrationTest {
         AuthSession session = sessionRepository.save(AuthSession.create(inactiveUser.getId(), Instant.now().plus(1, ChronoUnit.HOURS), "127.0.0.1", "JUnit"));
         String inactiveJwt = jwtService.generateAccessToken(inactiveUser.getId(), inactiveUser.getEmail(), session.getId());
 
-        OrderResponse o = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-INACT", null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), null);
+        OrderResponse o = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-INACT", null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
 
         mockMvc.perform(post("/api/reservations")
                         .header("Authorization", "Bearer " + inactiveJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreateReservationRequest(o.id()))))
                 .andExpect(status().isForbidden())
@@ -302,8 +311,8 @@ class ReservationAuthorizationAndApiIntegrationTest {
     @Test
     @DisplayName("Idempotent reservation: initial returns 200, replay returns original 200 and body, mismatch returns 409")
     void idempotencyReplayAndMismatch() throws Exception {
-        OrderResponse o1 = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-IDEM-1", null, "USD", List.of(new OrderItemRequest(product.getId(), 10L, new BigDecimal("10.0000")))), null);
-        OrderResponse o2 = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-IDEM-2", null, "USD", List.of(new OrderItemRequest(product.getId(), 10L, new BigDecimal("10.0000")))), null);
+        OrderResponse o1 = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-IDEM-1", null, "USD", List.of(new OrderItemRequest(product.getId(), 10L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        OrderResponse o2 = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-IDEM-2", null, "USD", List.of(new OrderItemRequest(product.getId(), 10L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
 
         String idemKey = "test-idem-res-" + UUID.randomUUID();
 
@@ -350,5 +359,68 @@ class ReservationAuthorizationAndApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreateReservationRequest(o2.id()))))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("M4: POST /api/reservations/{id}/release & /api/orders/{orderId}/release enforce RBAC, Idempotency-Key, and allow re-reserve")
+    void manualReservationReleaseApiRbacAndIdempotency() throws Exception {
+        OrderResponse o1 = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest("C-REL-API-1", null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        String resBody = mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateReservationRequest(o1.id()))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String r1Id = objectMapper.readTree(resBody).get("id").asText();
+
+        // VIEWER is forbidden (403)
+        mockMvc.perform(post("/api/reservations/" + r1Id + "/release")
+                        .header("Authorization", "Bearer " + viewerJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
+                .andExpect(status().isForbidden());
+
+        // Missing Idempotency-Key -> 400
+        mockMvc.perform(post("/api/reservations/" + r1Id + "/release")
+                        .header("Authorization", "Bearer " + operatorJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REQUIRED"));
+
+        // OPERATOR releases by reservationId (200) and replay returns exact same body
+        String relKey1 = com.stockguard.testutil.TestIdempotency.nextKey();
+        String relBody1 = mockMvc.perform(post("/api/reservations/" + r1Id + "/release")
+                        .header("Authorization", "Bearer " + operatorJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", relKey1))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RELEASED"))
+                .andExpect(jsonPath("$.allocations[0].quantity").value("5"))
+                .andReturn().getResponse().getContentAsString();
+
+        String relReplay = mockMvc.perform(post("/api/reservations/" + r1Id + "/release")
+                        .header("Authorization", "Bearer " + operatorJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", relKey1))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(relReplay).isEqualTo(relBody1);
+
+        // Re-reserve via API, then MANAGER releases via /api/orders/{orderId}/release
+        mockMvc.perform(post("/api/orders/" + o1.id() + "/reserve")
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+
+        mockMvc.perform(post("/api/orders/" + o1.id() + "/release")
+                        .header("Authorization", "Bearer " + managerJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RELEASED"));
     }
 }

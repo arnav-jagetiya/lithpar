@@ -45,6 +45,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.math.BigDecimal;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -161,9 +162,16 @@ class DemoSeederIntegrationTest {
         assertThat(warehouses).hasSize(3);
         assertThat(warehouses).extracting(Warehouse::getCode).containsExactlyInAnyOrder("WH-BLR-01", "WH-PUN-02", "WH-NCR-03");
 
-        // 4. Product catalog verification (30 SKUs)
+        // 4. Product catalog verification (30 SKUs, including fractional KG bulk SKU)
         List<Product> products = productRepository.findAllByOrganizationIdOrderByNormalizedSkuAsc(orgId);
         assertThat(products).hasSize(30);
+        Product fractionalProd = products.stream()
+                .filter(p -> "SKU-MAINT-005".equals(p.getSku()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(fractionalProd.getBaseUom()).isEqualTo("KG");
+        assertThat(fractionalProd.isAllowFractional()).isTrue();
+        assertThat(fractionalProd.getReorderThreshold()).isEqualByComparingTo("15.5");
 
         // 5. Inventory Balances and Ledger Mathematical Reconciliation
         List<InventoryBalance> balances = balanceRepository.findAllByOrganizationId(orgId);
@@ -171,25 +179,25 @@ class DemoSeederIntegrationTest {
 
         for (InventoryBalance b : balances) {
             // Invariant: Available = On-Hand - Reserved
-            assertThat(b.getOnHand()).isGreaterThanOrEqualTo(0L);
-            assertThat(b.getReserved()).isGreaterThanOrEqualTo(0L);
-            assertThat(b.getReserved()).isLessThanOrEqualTo(b.getOnHand());
-            assertThat(b.getAvailable()).isEqualTo(b.getOnHand() - b.getReserved());
+            assertThat(b.getOnHandDecimal()).isGreaterThanOrEqualTo(BigDecimal.ZERO);
+            assertThat(b.getReservedDecimal()).isGreaterThanOrEqualTo(BigDecimal.ZERO);
+            assertThat(b.getReservedDecimal()).isLessThanOrEqualTo(b.getOnHandDecimal());
+            assertThat(b.getAvailableDecimal()).isEqualByComparingTo(b.getOnHandDecimal().subtract(b.getReservedDecimal()));
 
             // Mathematical reconciliation against double-entry ledger entries
-            Long ledgerOnHand = jdbcTemplate.queryForObject(
+            BigDecimal ledgerOnHand = jdbcTemplate.queryForObject(
                     "SELECT COALESCE(SUM(on_hand_delta), 0) FROM inventory_ledger_entries WHERE organization_id = ? AND product_id = ? AND warehouse_id = ?",
-                    Long.class, orgId, b.getProductId(), b.getWarehouseId()
+                    BigDecimal.class, orgId, b.getProductId(), b.getWarehouseId()
             );
-            Long ledgerReserved = jdbcTemplate.queryForObject(
+            BigDecimal ledgerReserved = jdbcTemplate.queryForObject(
                     "SELECT COALESCE(SUM(reserved_delta), 0) FROM inventory_ledger_entries WHERE organization_id = ? AND product_id = ? AND warehouse_id = ?",
-                    Long.class, orgId, b.getProductId(), b.getWarehouseId()
+                    BigDecimal.class, orgId, b.getProductId(), b.getWarehouseId()
             );
 
-            assertThat(b.getOnHand()).as("Balance on-hand must match ledger sum for prod %s wh %s", b.getProductId(), b.getWarehouseId())
-                    .isEqualTo(ledgerOnHand);
-            assertThat(b.getReserved()).as("Balance reserved must match ledger sum for prod %s wh %s", b.getProductId(), b.getWarehouseId())
-                    .isEqualTo(ledgerReserved);
+            assertThat(b.getOnHandDecimal()).as("Balance on-hand must match ledger sum for prod %s wh %s", b.getProductId(), b.getWarehouseId())
+                    .isEqualByComparingTo(ledgerOnHand);
+            assertThat(b.getReservedDecimal()).as("Balance reserved must match ledger sum for prod %s wh %s", b.getProductId(), b.getWarehouseId())
+                    .isEqualByComparingTo(ledgerReserved);
         }
 
         // 6. Orders and Reservations

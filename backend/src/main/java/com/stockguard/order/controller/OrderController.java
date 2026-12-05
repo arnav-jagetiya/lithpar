@@ -7,8 +7,8 @@ import com.stockguard.order.dto.OrderResponse;
 import com.stockguard.order.service.OrderService;
 import com.stockguard.security.context.OrganizationContext;
 import com.stockguard.security.context.OrganizationContextHolder;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -28,18 +28,18 @@ public class OrderController {
 
     @PostMapping
     @PreAuthorize("hasAuthority('order:create')")
-    public ResponseEntity<OrderResponse> createOrder(
+    public ResponseEntity<?> createOrder(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
-            @Valid @RequestBody CreateOrderRequest request
+            @Valid @RequestBody CreateOrderRequest request,
+            HttpServletRequest httpRequest
     ) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
-        OrderResponse response = orderService.createOrder(
+        return orderService.createOrderOutcome(
                 context.organizationId(),
                 context.userId(),
                 request,
                 idempotencyKey
-        );
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        ).toResponseEntity(httpRequest.getRequestURI());
     }
 
     @GetMapping
@@ -72,49 +72,49 @@ public class OrderController {
 
     @PostMapping("/{orderId}/confirm")
     @PreAuthorize("hasAuthority('order:confirm')")
-    public ResponseEntity<OrderResponse> confirmOrder(
+    public ResponseEntity<?> confirmOrder(
             @PathVariable UUID orderId,
-            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+            HttpServletRequest httpRequest
     ) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
-        OrderResponse response = orderService.confirmOrder(
+        return orderService.confirmOrderOutcome(
                 context.organizationId(),
                 context.userId(),
                 orderId,
                 idempotencyKey
-        );
-        return ResponseEntity.ok(response);
+        ).toResponseEntity(httpRequest.getRequestURI());
     }
 
     @PostMapping("/{orderId}/cancel")
     @PreAuthorize("hasAuthority('order:cancel')")
-    public ResponseEntity<OrderResponse> cancelOrder(
+    public ResponseEntity<?> cancelOrder(
             @PathVariable UUID orderId,
-            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+            HttpServletRequest httpRequest
     ) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
-        OrderResponse response = orderService.cancelOrder(
+        return orderService.cancelOrderOutcome(
                 context.organizationId(),
                 context.userId(),
                 orderId,
                 idempotencyKey
-        );
-        return ResponseEntity.ok(response);
+        ).toResponseEntity(httpRequest.getRequestURI());
     }
 
     @PostMapping("/{orderId}/fulfill")
     @PreAuthorize("hasAuthority('order:fulfill')")
-    public ResponseEntity<OrderResponse> fulfillOrder(
+    public ResponseEntity<?> fulfillOrder(
             @PathVariable UUID orderId,
-            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+            HttpServletRequest httpRequest
     ) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
-        OrderResponse response = orderService.fulfillOrder(
+        return orderService.fulfillOrderOutcome(
                 context.organizationId(),
                 context.userId(),
                 orderId,
                 idempotencyKey
-        );
-        return ResponseEntity.ok(response);
+        ).toResponseEntity(httpRequest.getRequestURI());
     }
 }

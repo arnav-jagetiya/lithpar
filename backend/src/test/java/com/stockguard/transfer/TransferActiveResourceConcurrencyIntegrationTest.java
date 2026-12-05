@@ -159,7 +159,7 @@ class TransferActiveResourceConcurrencyIntegrationTest {
                 "Transfer from inactive warehouse"
         );
 
-        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, request, null))
+        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("Source warehouse is inactive");
 
@@ -194,7 +194,7 @@ class TransferActiveResourceConcurrencyIntegrationTest {
                 "Transfer inactive product"
         );
 
-        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, request, null))
+        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("Product is inactive");
 
@@ -351,9 +351,7 @@ class TransferActiveResourceConcurrencyIntegrationTest {
                                 destinationWarehouse.getId(),
                                 List.of(new TransferItemRequest(product.getId(), 10L)),
                                 "Concurrent transfer"
-                        ),
-                        null
-                );
+                        ), com.stockguard.testutil.TestIdempotency.nextKey());
             }));
         }
 

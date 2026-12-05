@@ -147,9 +147,9 @@ class ReservationTtlIntegrationTest {
                 "CUST-TTL-15", null, "USD",
                 List.of(new OrderItemRequest(product.getId(), 10L, new BigDecimal("25.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Query database time calculation directly from PostgreSQL
         Double diffMinutes = jdbcTemplate.queryForObject(
@@ -175,7 +175,7 @@ class ReservationTtlIntegrationTest {
                 "CUST-TTL-CUSTOM", null, "USD",
                 List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
         UUID customResId = UUID.randomUUID();
         long customTtlMinutes = 45L;
@@ -201,9 +201,9 @@ class ReservationTtlIntegrationTest {
                 "CUST-TTL-CLOCK", null, "USD",
                 List.of(new OrderItemRequest(product.getId(), 2L, new BigDecimal("10.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // In PostgreSQL, NOW() in the same transaction produces identical timestamp for created_at and base of expires_at
         Integer exactMatch = jdbcTemplate.queryForObject(

@@ -1,12 +1,13 @@
 package com.stockguard.dashboard.repository;
 
 import com.stockguard.dashboard.dto.DashboardSummaryResponse;
-import com.stockguard.dashboard.dto.WarehouseDashboardResponse;
+import com.stockguard.shared.validation.NumericQuantityValidator;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -31,11 +32,11 @@ public class JdbcDashboardOperations {
 
     public record WarehouseRecord(UUID id, String code, String name, boolean active) {}
 
-    public record BalanceAggregate(long onHand, long reserved, long available) {}
+    public record BalanceAggregate(BigDecimal onHand, BigDecimal reserved, BigDecimal available) {}
 
     public record CatalogCounts(long activeProductsCount, long activeWarehousesCount) {}
 
-    public record ReservationAggregate(long activeCount, long totalUnits) {}
+    public record ReservationAggregate(long activeCount, BigDecimal totalUnits) {}
 
     public Optional<WarehouseRecord> findWarehouse(UUID organizationId, UUID warehouseId) {
         String sql = """
@@ -67,9 +68,9 @@ public class JdbcDashboardOperations {
             """;
         MapSqlParameterSource params = new MapSqlParameterSource("orgId", organizationId);
         return jdbcTemplate.queryForObject(sql, params, (rs, rowNum) -> new BalanceAggregate(
-                rs.getLong("total_on_hand"),
-                rs.getLong("total_reserved"),
-                rs.getLong("total_available")
+                NumericQuantityValidator.normalize(rs.getBigDecimal("total_on_hand")),
+                NumericQuantityValidator.normalize(rs.getBigDecimal("total_reserved")),
+                NumericQuantityValidator.normalize(rs.getBigDecimal("total_available"))
         ));
     }
 
@@ -86,9 +87,9 @@ public class JdbcDashboardOperations {
                 .addValue("orgId", organizationId)
                 .addValue("warehouseId", warehouseId);
         return jdbcTemplate.queryForObject(sql, params, (rs, rowNum) -> new BalanceAggregate(
-                rs.getLong("total_on_hand"),
-                rs.getLong("total_reserved"),
-                rs.getLong("total_available")
+                NumericQuantityValidator.normalize(rs.getBigDecimal("total_on_hand")),
+                NumericQuantityValidator.normalize(rs.getBigDecimal("total_reserved")),
+                NumericQuantityValidator.normalize(rs.getBigDecimal("total_available"))
         ));
     }
 
@@ -162,7 +163,7 @@ public class JdbcDashboardOperations {
         MapSqlParameterSource params = new MapSqlParameterSource("orgId", organizationId);
         return jdbcTemplate.queryForObject(sql, params, (rs, rowNum) -> new ReservationAggregate(
                 rs.getLong("active_reservations_count"),
-                rs.getLong("total_reserved_units")
+                NumericQuantityValidator.normalize(rs.getBigDecimal("total_reserved_units"))
         ));
     }
 
@@ -182,7 +183,7 @@ public class JdbcDashboardOperations {
                 .addValue("warehouseId", warehouseId);
         return jdbcTemplate.queryForObject(sql, params, (rs, rowNum) -> new ReservationAggregate(
                 rs.getLong("active_allocations_count"),
-                rs.getLong("total_allocated_units")
+                NumericQuantityValidator.normalize(rs.getBigDecimal("total_allocated_units"))
         ));
     }
 

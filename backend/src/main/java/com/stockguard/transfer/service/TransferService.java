@@ -5,48 +5,58 @@ import com.stockguard.inventory.domain.InventoryBalance;
 import com.stockguard.inventory.domain.ReferenceType;
 import com.stockguard.inventory.domain.TransactionType;
 import com.stockguard.inventory.repository.JdbcInventoryOperations;
-import com.stockguard.product.domain.Product;
+import com.stockguard.inventory.repository.JdbcInventoryOperations.LockedProductPolicy;
+import com.stockguard.inventory.repository.JdbcInventoryOperations.LockedWarehouseInfo;
+import com.stockguard.inventory.repository.JdbcInventoryOperations.ProductWarehouseKey;
 import com.stockguard.product.repository.ProductRepository;
 import com.stockguard.shared.exception.InsufficientStockException;
 import com.stockguard.shared.exception.InvalidOperationException;
 import com.stockguard.shared.exception.ResourceNotFoundException;
 import com.stockguard.shared.idempotency.IdempotencyService;
-import com.stockguard.transfer.dto.*;
-import com.stockguard.warehouse.domain.Warehouse;
+import com.stockguard.shared.idempotency.IdempotencyService.IdempotentOutcome;
+import com.stockguard.shared.idempotency.OperationOutcome;
+import com.stockguard.shared.transaction.RetryableTransactionExecutor;
+import com.stockguard.shared.validation.NumericQuantityValidator;
+import com.stockguard.transfer.dto.CreateTransferRequest;
+import com.stockguard.transfer.dto.TransferItemRequest;
+import com.stockguard.transfer.dto.TransferItemResponse;
+import com.stockguard.transfer.dto.TransferResponse;
 import com.stockguard.warehouse.repository.WarehouseRepository;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 
-import java.sql.SQLException;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 
 /**
  * Service managing atomic, multi-item inter-warehouse inventory transfers.
- * <p>
- * Canonical locking establishes deterministic acquisition order for the specified
- * warehouse, product and inventory-balance rows. It substantially reduces deadlock risk
- * within those lock domains, but does not guarantee system-wide deadlock freedom.
- * Eligible transient database failures are handled through fresh-transaction retries.
  */
 @Service
 public class TransferService {
 
-    private static final Logger log = LoggerFactory.getLogger(TransferService.class);
+    private static final String SCOPE_TRANSFER = "INVENTORY_TRANSFER";
 
     private final JdbcInventoryOperations jdbcInventoryOperations;
-    private final ProductRepository productRepository;
-    private final WarehouseRepository warehouseRepository;
     private final IdempotencyService idempotencyService;
-    private final PlatformTransactionManager transactionManager;
+    private final RetryableTransactionExecutor retryableTransactionExecutor;
     private final AuditLogService auditLogService;
 
     @Autowired
+    public TransferService(
+            JdbcInventoryOperations jdbcInventoryOperations,
+            IdempotencyService idempotencyService,
+            RetryableTransactionExecutor retryableTransactionExecutor,
+            AuditLogService auditLogService
+    ) {
+        this.jdbcInventoryOperations = Objects.requireNonNull(jdbcInventoryOperations, "jdbcInventoryOperations must not be null");
+        this.idempotencyService = Objects.requireNonNull(idempotencyService, "idempotencyService must not be null");
+        this.retryableTransactionExecutor = Objects.requireNonNull(retryableTransactionExecutor, "retryableTransactionExecutor must not be null");
+        this.auditLogService = Objects.requireNonNull(auditLogService, "auditLogService must not be null");
+    }
+
     public TransferService(
             JdbcInventoryOperations jdbcInventoryOperations,
             ProductRepository productRepository,
@@ -55,12 +65,12 @@ public class TransferService {
             PlatformTransactionManager transactionManager,
             AuditLogService auditLogService
     ) {
-        this.jdbcInventoryOperations = Objects.requireNonNull(jdbcInventoryOperations, "jdbcInventoryOperations must not be null");
-        this.productRepository = Objects.requireNonNull(productRepository, "productRepository must not be null");
-        this.warehouseRepository = Objects.requireNonNull(warehouseRepository, "warehouseRepository must not be null");
-        this.idempotencyService = Objects.requireNonNull(idempotencyService, "idempotencyService must not be null");
-        this.transactionManager = Objects.requireNonNull(transactionManager, "transactionManager must not be null");
-        this.auditLogService = Objects.requireNonNull(auditLogService, "auditLogService must not be null");
+        this(
+                jdbcInventoryOperations,
+                idempotencyService,
+                new RetryableTransactionExecutor(Objects.requireNonNull(transactionManager, "transactionManager must not be null")),
+                auditLogService
+        );
     }
 
     public TransferResponse getTransfer(UUID organizationId, UUID transferId) {
@@ -73,206 +83,216 @@ public class TransferService {
         return jdbcInventoryOperations.listRecentTransfers(organizationId, warehouseId, boundedLimit);
     }
 
-    /**
-     * Executes an atomic multi-item inter-warehouse inventory transfer with retry on transient lock failures.
-     */
+    public IdempotentOutcome<TransferResponse> transferStockOutcome(
+            UUID organizationId,
+            UUID actorUserId,
+            CreateTransferRequest request,
+            String idempotencyKey
+    ) {
+        validateSyntacticRequest(request);
+        String validKey = IdempotencyService.validateMandatoryKey(idempotencyKey);
+
+        return retryableTransactionExecutor.executeWithRetry(
+                SCOPE_TRANSFER,
+                () -> idempotencyService.executeOutcome(
+                        organizationId,
+                        actorUserId,
+                        SCOPE_TRANSFER,
+                        Collections.emptyMap(),
+                        validKey,
+                        request,
+                        TransferResponse.class,
+                        () -> executeTransferOutcome(organizationId, actorUserId, request)
+                )
+        );
+    }
+
     public TransferResponse transferStock(
             UUID organizationId,
             UUID actorUserId,
             CreateTransferRequest request,
             String idempotencyKey
     ) {
-        // 1. Fast non-locked domain validations
-        validateRequest(organizationId, request);
-
-        // 2. Retry loop for eligible transient PostgreSQL concurrency failures
-        int maxAttempts = 3;
-        int attempt = 0;
-        while (true) {
-            attempt++;
-            try {
-                return executeTransferInTransaction(organizationId, actorUserId, request, idempotencyKey);
-            } catch (Exception ex) {
-                if (attempt < maxAttempts && isTransientLockFailure(ex)) {
-                    log.warn("Transient lock failure on transfer attempt {}/{}: {}. Retrying in fresh transaction...",
-                            attempt, maxAttempts, ex.getMessage());
-                    try {
-                        Thread.sleep(25L * attempt + (long) (Math.random() * 25));
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        throw new IllegalStateException("Transfer interrupted during retry backoff", ie);
-                    }
-                } else {
-                    throw ex;
-                }
-            }
-        }
+        return unwrapOrThrow(transferStockOutcome(organizationId, actorUserId, request, idempotencyKey));
     }
 
-    private TransferResponse executeTransferInTransaction(
-            UUID organizationId,
-            UUID actorUserId,
-            CreateTransferRequest request,
-            String idempotencyKey
-    ) {
-        TransactionTemplate template = new TransactionTemplate(transactionManager);
-        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-
-        return template.execute(status -> idempotencyService.execute(
-                organizationId,
-                actorUserId,
-                "INVENTORY_TRANSFER",
-                idempotencyKey,
-                request,
-                TransferResponse.class,
-                201, // HTTP 201 Created
-                () -> executeTransferLogic(organizationId, actorUserId, request)
-        ));
-    }
-
-    private TransferResponse executeTransferLogic(
+    private OperationOutcome<TransferResponse> executeTransferOutcome(
             UUID organizationId,
             UUID actorUserId,
             CreateTransferRequest request
     ) {
-        // 1. Authoritative in-transaction validation: acquire FOR SHARE locks on warehouses in canonical order (id ASC)
-        List<JdbcInventoryOperations.LockedWarehouseInfo> lockedWarehouses = jdbcInventoryOperations.lockAndGetWarehouses(
+        // 1. Tier 3: Acquire FOR SHARE locks on warehouses in canonical order (id ASC)
+        List<LockedWarehouseInfo> lockedWarehouses = jdbcInventoryOperations.lockAndGetWarehouses(
                 organizationId, request.sourceWarehouseId(), request.destinationWarehouseId()
         );
-        Map<UUID, JdbcInventoryOperations.LockedWarehouseInfo> whMap = new HashMap<>();
-        for (JdbcInventoryOperations.LockedWarehouseInfo w : lockedWarehouses) {
+        Map<UUID, LockedWarehouseInfo> whMap = new HashMap<>();
+        for (LockedWarehouseInfo w : lockedWarehouses) {
             whMap.put(w.id(), w);
         }
 
-        JdbcInventoryOperations.LockedWarehouseInfo srcWh = whMap.get(request.sourceWarehouseId());
+        LockedWarehouseInfo srcWh = whMap.get(request.sourceWarehouseId());
         if (srcWh == null) {
-            throw new ResourceNotFoundException("Source warehouse not found: " + request.sourceWarehouseId());
+            return OperationOutcome.rejected(
+                    HttpStatus.NOT_FOUND, "SOURCE_WAREHOUSE_NOT_FOUND",
+                    "Source warehouse not found: " + request.sourceWarehouseId(),
+                    request.sourceWarehouseId(), Collections.emptyMap()
+            );
         }
         if (!srcWh.active()) {
-            throw new InvalidOperationException("Source warehouse is inactive: " + srcWh.code());
+            return OperationOutcome.rejected(
+                    HttpStatus.CONFLICT, "SOURCE_WAREHOUSE_INACTIVE",
+                    "Source warehouse is inactive: " + srcWh.code(),
+                    srcWh.id(), Map.of("warehouseCode", srcWh.code())
+            );
         }
 
-        JdbcInventoryOperations.LockedWarehouseInfo dstWh = whMap.get(request.destinationWarehouseId());
+        LockedWarehouseInfo dstWh = whMap.get(request.destinationWarehouseId());
         if (dstWh == null) {
-            throw new ResourceNotFoundException("Destination warehouse not found: " + request.destinationWarehouseId());
+            return OperationOutcome.rejected(
+                    HttpStatus.NOT_FOUND, "DESTINATION_WAREHOUSE_NOT_FOUND",
+                    "Destination warehouse not found: " + request.destinationWarehouseId(),
+                    request.destinationWarehouseId(), Collections.emptyMap()
+            );
         }
         if (!dstWh.active()) {
-            throw new InvalidOperationException("Destination warehouse is inactive: " + dstWh.code());
+            return OperationOutcome.rejected(
+                    HttpStatus.CONFLICT, "DESTINATION_WAREHOUSE_INACTIVE",
+                    "Destination warehouse is inactive: " + dstWh.code(),
+                    dstWh.id(), Map.of("warehouseCode", dstWh.code())
+            );
         }
 
-        // 2. Authoritative in-transaction validation: acquire FOR SHARE locks on products in canonical order (id ASC)
+        // 2. Tier 4: Acquire FOR SHARE locks on products in canonical order (id ASC) & validate quantities
         List<UUID> productIds = request.items().stream().map(TransferItemRequest::productId).toList();
-        List<JdbcInventoryOperations.LockedProductInfo> lockedProducts = jdbcInventoryOperations.lockAndGetProducts(
-                organizationId, productIds
-        );
-        Map<UUID, JdbcInventoryOperations.LockedProductInfo> prodMap = new HashMap<>();
-        for (JdbcInventoryOperations.LockedProductInfo p : lockedProducts) {
+        List<LockedProductPolicy> lockedProducts = jdbcInventoryOperations.lockAndGetProductPolicies(organizationId, productIds);
+        Map<UUID, LockedProductPolicy> prodMap = new HashMap<>();
+        for (LockedProductPolicy p : lockedProducts) {
             prodMap.put(p.id(), p);
         }
 
-        for (UUID pid : productIds) {
-            JdbcInventoryOperations.LockedProductInfo p = prodMap.get(pid);
+        Map<UUID, BigDecimal> validatedQtyByProduct = new LinkedHashMap<>();
+        for (TransferItemRequest item : request.items()) {
+            LockedProductPolicy p = prodMap.get(item.productId());
             if (p == null) {
-                throw new ResourceNotFoundException("Product not found: " + pid);
+                return OperationOutcome.rejected(
+                        HttpStatus.NOT_FOUND, "PRODUCT_NOT_FOUND",
+                        "Product not found: " + item.productId(),
+                        item.productId(), Collections.emptyMap()
+                );
             }
             if (!p.active()) {
-                throw new InvalidOperationException("Product is inactive: " + p.sku());
+                return OperationOutcome.rejected(
+                        HttpStatus.CONFLICT, "PRODUCT_INACTIVE",
+                        "Product is inactive: " + p.sku(),
+                        p.id(), Map.of("sku", p.sku())
+                );
             }
-        }
-
-        // 3. Ensure all source and destination balance rows exist prior to balance locking
-        for (TransferItemRequest item : request.items()) {
-            jdbcInventoryOperations.ensureBalanceRowExists(organizationId, item.productId(), request.sourceWarehouseId());
-            jdbcInventoryOperations.ensureBalanceRowExists(organizationId, item.productId(), request.destinationWarehouseId());
-        }
-
-        // 4. Acquire row-level locks in strictly canonical order: product_id ASC, warehouse_id ASC (ADR-003)
-        List<JdbcInventoryOperations.ProductWarehouseKey> keysToLock = new ArrayList<>();
-        for (TransferItemRequest item : request.items()) {
-            keysToLock.add(new JdbcInventoryOperations.ProductWarehouseKey(item.productId(), request.sourceWarehouseId()));
-            keysToLock.add(new JdbcInventoryOperations.ProductWarehouseKey(item.productId(), request.destinationWarehouseId()));
-        }
-
-        List<InventoryBalance> lockedBalances = jdbcInventoryOperations.lockAndGetBalances(organizationId, keysToLock);
-        Map<JdbcInventoryOperations.ProductWarehouseKey, InventoryBalance> balanceMap = new HashMap<>();
-        for (InventoryBalance b : lockedBalances) {
-            balanceMap.put(new JdbcInventoryOperations.ProductWarehouseKey(b.getProductId(), b.getWarehouseId()), b);
-        }
-
-        // 5. Verify source available stock (never consume reserved stock)
-        for (TransferItemRequest item : request.items()) {
-            InventoryBalance sourceBalance = balanceMap.get(
-                    new JdbcInventoryOperations.ProductWarehouseKey(item.productId(), request.sourceWarehouseId())
-            );
-            long availableStock = sourceBalance.getOnHand() - sourceBalance.getReserved();
-            if (availableStock < item.quantity()) {
-                throw new InsufficientStockException(
-                        "Insufficient available stock for product " + item.productId() +
-                                " at source warehouse " + request.sourceWarehouseId() +
-                                ": requested " + item.quantity() + ", available " + availableStock +
-                                " (onHand=" + sourceBalance.getOnHand() + ", reserved=" + sourceBalance.getReserved() + ")"
+            try {
+                BigDecimal validatedQty = NumericQuantityValidator.validatePositive(
+                        item.quantity(), "quantity", p.allowFractional()
+                );
+                validatedQtyByProduct.put(p.id(), validatedQty);
+            } catch (InvalidOperationException ex) {
+                return OperationOutcome.rejected(
+                        HttpStatus.BAD_REQUEST, "INVALID_QUANTITY",
+                        ex.getMessage(),
+                        p.id(), Map.of("allowFractional", p.allowFractional())
                 );
             }
         }
 
-        // 4. Update source and destination balances atomically
-        for (TransferItemRequest item : request.items()) {
-            InventoryBalance sourceBalance = balanceMap.get(
-                    new JdbcInventoryOperations.ProductWarehouseKey(item.productId(), request.sourceWarehouseId())
-            );
-            InventoryBalance destBalance = balanceMap.get(
-                    new JdbcInventoryOperations.ProductWarehouseKey(item.productId(), request.destinationWarehouseId())
-            );
-
-            jdbcInventoryOperations.updateBalance(sourceBalance.getId(), organizationId, -item.quantity(), 0L);
-            jdbcInventoryOperations.updateBalance(destBalance.getId(), organizationId, +item.quantity(), 0L);
+        // 3. Tier 5: Lock existing balance rows canonically (product_id ASC, warehouse_id ASC) without creating orphans
+        List<InventoryBalance> existingBalances = jdbcInventoryOperations.lockAndGetExistingBalancesForWarehouses(
+                organizationId, productIds, request.sourceWarehouseId(), request.destinationWarehouseId()
+        );
+        Map<ProductWarehouseKey, InventoryBalance> balanceMap = new HashMap<>();
+        for (InventoryBalance b : existingBalances) {
+            balanceMap.put(new ProductWarehouseKey(b.getProductId(), b.getWarehouseId()), b);
         }
 
-        // 5. Create transfer header
-        UUID transferId = UUID.randomUUID();
-        jdbcInventoryOperations.insertTransfer(
-                transferId,
-                organizationId,
-                request.sourceWarehouseId(),
-                request.destinationWarehouseId(),
-                request.notes(),
-                actorUserId
-        );
+        // 4. Verify source available stock (never consume reserved stock)
+        for (TransferItemRequest item : request.items()) {
+            BigDecimal requestedQty = validatedQtyByProduct.get(item.productId());
+            InventoryBalance sourceBalance = balanceMap.get(
+                    new ProductWarehouseKey(item.productId(), request.sourceWarehouseId())
+            );
+            BigDecimal onHand = sourceBalance != null ? sourceBalance.getOnHandDecimal() : BigDecimal.ZERO;
+            BigDecimal reserved = sourceBalance != null ? sourceBalance.getReservedDecimal() : BigDecimal.ZERO;
+            BigDecimal availableStock = onHand.subtract(reserved);
+            if (availableStock.compareTo(requestedQty) < 0) {
+                return OperationOutcome.rejected(
+                        HttpStatus.CONFLICT,
+                        "INSUFFICIENT_STOCK",
+                        "Insufficient available stock for product " + item.productId()
+                                + " at source warehouse " + request.sourceWarehouseId()
+                                + ": requested " + NumericQuantityValidator.toPlainString(requestedQty)
+                                + ", available " + NumericQuantityValidator.toPlainString(availableStock)
+                                + " (onHand=" + NumericQuantityValidator.toPlainString(onHand)
+                                + ", reserved=" + NumericQuantityValidator.toPlainString(reserved) + ")",
+                        item.productId(),
+                        Map.of(
+                                "productId", item.productId().toString(),
+                                "sourceWarehouseId", request.sourceWarehouseId().toString(),
+                                "requested", NumericQuantityValidator.toPlainString(requestedQty),
+                                "available", NumericQuantityValidator.toPlainString(availableStock)
+                        )
+                );
+            }
+        }
 
-        // 6. Create transfer items (sorted deterministically by product ID)
+        // 5. Sort deterministically and ensure destination balance rows exist
         List<TransferItemRequest> sortedItems = new ArrayList<>(request.items());
         sortedItems.sort(Comparator.comparing(TransferItemRequest::productId));
+
+        for (TransferItemRequest item : sortedItems) {
+            ProductWarehouseKey dstKey = new ProductWarehouseKey(item.productId(), request.destinationWarehouseId());
+            if (!balanceMap.containsKey(dstKey)) {
+                balanceMap.put(dstKey, jdbcInventoryOperations.lockAndGetBalance(
+                        organizationId, item.productId(), request.destinationWarehouseId()
+                ));
+            }
+        }
+
+        // 6. Update source and destination balances atomically
+        for (TransferItemRequest item : sortedItems) {
+            BigDecimal qty = validatedQtyByProduct.get(item.productId());
+            InventoryBalance sourceBalance = balanceMap.get(
+                    new ProductWarehouseKey(item.productId(), request.sourceWarehouseId())
+            );
+            InventoryBalance destBalance = balanceMap.get(
+                    new ProductWarehouseKey(item.productId(), request.destinationWarehouseId())
+            );
+
+            jdbcInventoryOperations.updateBalance(sourceBalance.getId(), organizationId, qty.negate(), BigDecimal.ZERO);
+            jdbcInventoryOperations.updateBalance(destBalance.getId(), organizationId, qty, BigDecimal.ZERO);
+        }
+
+        // 7. Create transfer header & items
+        UUID transferId = UUID.randomUUID();
+        jdbcInventoryOperations.insertTransfer(
+                transferId, organizationId, request.sourceWarehouseId(), request.destinationWarehouseId(),
+                request.notes(), actorUserId
+        );
 
         List<TransferItemResponse> createdItemResponses = new ArrayList<>(sortedItems.size());
         List<TransferItemEntityInfo> createdItemsInfo = new ArrayList<>(sortedItems.size());
         Instant now = Instant.now();
 
         for (TransferItemRequest item : sortedItems) {
+            BigDecimal qty = NumericQuantityValidator.normalize(validatedQtyByProduct.get(item.productId()));
             UUID itemId = UUID.randomUUID();
-            jdbcInventoryOperations.insertTransferItem(
-                    itemId,
-                    organizationId,
-                    transferId,
-                    item.productId(),
-                    item.quantity()
-            );
-            createdItemResponses.add(new TransferItemResponse(itemId, item.productId(), item.quantity(), now));
-            createdItemsInfo.add(new TransferItemEntityInfo(itemId, item.productId(), item.quantity()));
+            jdbcInventoryOperations.insertTransferItem(itemId, organizationId, transferId, item.productId(), qty);
+            createdItemResponses.add(new TransferItemResponse(itemId, item.productId(), qty, now));
+            createdItemsInfo.add(new TransferItemEntityInfo(itemId, item.productId(), qty));
         }
 
-        // 7. Create TRANSFER inventory transaction header
+        // 8. Create TRANSFER inventory transaction header & symmetric 2N ledger entries
         UUID transactionId = UUID.randomUUID();
         jdbcInventoryOperations.insertTransaction(
-                transactionId,
-                organizationId,
-                TransactionType.TRANSFER.name(),
-                ReferenceType.TRANSFER.name(),
-                transferId,
-                request.notes(),
-                actorUserId
+                transactionId, organizationId, TransactionType.TRANSFER.name(),
+                ReferenceType.TRANSFER.name(), transferId, request.notes(), actorUserId
         );
 
-        // 8. Create deterministic sequential ledger entries (2N entries)
         List<CreatedLedgerEntryInfo> createdLedgers = new ArrayList<>(createdItemsInfo.size() * 2);
         for (int i = 0; i < createdItemsInfo.size(); i++) {
             TransferItemEntityInfo item = createdItemsInfo.get(i);
@@ -280,43 +300,27 @@ public class TransferService {
             int entryNumberIn = (2 * i) + 2;
 
             UUID entryIdOut = UUID.randomUUID();
+            BigDecimal outDelta = item.quantity().negate();
             jdbcInventoryOperations.insertTransferLedgerEntry(
-                    entryIdOut,
-                    organizationId,
-                    transactionId,
-                    entryNumberOut,
-                    item.productId(),
-                    request.sourceWarehouseId(),
-                    -item.quantity(),
-                    0L,
-                    item.id(),
-                    "OUT"
+                    entryIdOut, organizationId, transactionId, entryNumberOut,
+                    item.productId(), request.sourceWarehouseId(), outDelta, BigDecimal.ZERO, item.id(), "OUT"
             );
             createdLedgers.add(new CreatedLedgerEntryInfo(
                     entryIdOut, entryNumberOut, item.id(), item.productId(),
-                    request.sourceWarehouseId(), -item.quantity(), 0L, "OUT"
+                    request.sourceWarehouseId(), outDelta, BigDecimal.ZERO, "OUT"
             ));
 
             UUID entryIdIn = UUID.randomUUID();
             jdbcInventoryOperations.insertTransferLedgerEntry(
-                    entryIdIn,
-                    organizationId,
-                    transactionId,
-                    entryNumberIn,
-                    item.productId(),
-                    request.destinationWarehouseId(),
-                    +item.quantity(),
-                    0L,
-                    item.id(),
-                    "IN"
+                    entryIdIn, organizationId, transactionId, entryNumberIn,
+                    item.productId(), request.destinationWarehouseId(), item.quantity(), BigDecimal.ZERO, item.id(), "IN"
             );
             createdLedgers.add(new CreatedLedgerEntryInfo(
                     entryIdIn, entryNumberIn, item.id(), item.productId(),
-                    request.destinationWarehouseId(), +item.quantity(), 0L, "IN"
+                    request.destinationWarehouseId(), item.quantity(), BigDecimal.ZERO, "IN"
             ));
         }
 
-        // 9. Pre-commit pair completeness & relationship validation
         verifyTransferIntegrity(
                 request.sourceWarehouseId(),
                 request.destinationWarehouseId(),
@@ -324,37 +328,24 @@ public class TransferService {
                 createdLedgers
         );
 
-        // 10. Audit logging within the same physical transaction
         List<Map<String, Object>> itemSummaries = new ArrayList<>(sortedItems.size());
-        for (TransferItemRequest item : sortedItems) {
+        for (TransferItemEntityInfo item : createdItemsInfo) {
             itemSummaries.add(Map.of("productId", item.productId().toString(), "quantity", item.quantity()));
         }
         auditLogService.logTransferExecuted(
-                organizationId,
-                actorUserId,
-                transferId,
-                request.sourceWarehouseId(),
-                request.destinationWarehouseId(),
-                sortedItems.size(),
-                transactionId,
-                itemSummaries
+                organizationId, actorUserId, transferId,
+                request.sourceWarehouseId(), request.destinationWarehouseId(),
+                sortedItems.size(), transactionId, itemSummaries
         );
 
-        return new TransferResponse(
-                transferId,
-                organizationId,
-                request.sourceWarehouseId(),
-                request.destinationWarehouseId(),
-                request.notes(),
-                actorUserId,
-                now,
-                now,
-                transactionId,
-                createdItemResponses
+        TransferResponse response = new TransferResponse(
+                transferId, organizationId, request.sourceWarehouseId(), request.destinationWarehouseId(),
+                request.notes(), actorUserId, now, now, transactionId, createdItemResponses
         );
+        return OperationOutcome.created(response, transferId);
     }
 
-    private void validateRequest(UUID organizationId, CreateTransferRequest request) {
+    private void validateSyntacticRequest(CreateTransferRequest request) {
         if (request == null) {
             throw new InvalidOperationException("Transfer request cannot be null");
         }
@@ -373,33 +364,11 @@ public class TransferService {
             if (item.productId() == null) {
                 throw new InvalidOperationException("Product ID cannot be null");
             }
-            if (item.quantity() == null || item.quantity() <= 0) {
+            if (item.quantity() == null || item.quantity().compareTo(BigDecimal.ZERO) <= 0) {
                 throw new InvalidOperationException("Quantity must be greater than zero for product: " + item.productId());
             }
             if (!seenProducts.add(item.productId())) {
                 throw new InvalidOperationException("Duplicate product ID in transfer request: " + item.productId());
-            }
-        }
-
-        // Validate active source and destination warehouses
-        Warehouse sourceWh = warehouseRepository.findByIdAndOrganizationId(request.sourceWarehouseId(), organizationId)
-                .orElseThrow(() -> new ResourceNotFoundException("Source warehouse not found: " + request.sourceWarehouseId()));
-        if (!sourceWh.isActive()) {
-            throw new InvalidOperationException("Source warehouse is inactive: " + sourceWh.getCode());
-        }
-
-        Warehouse destWh = warehouseRepository.findByIdAndOrganizationId(request.destinationWarehouseId(), organizationId)
-                .orElseThrow(() -> new ResourceNotFoundException("Destination warehouse not found: " + request.destinationWarehouseId()));
-        if (!destWh.isActive()) {
-            throw new InvalidOperationException("Destination warehouse is inactive: " + destWh.getCode());
-        }
-
-        // Validate active products
-        for (TransferItemRequest item : request.items()) {
-            Product product = productRepository.findByIdAndOrganizationId(item.productId(), organizationId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Product not found: " + item.productId()));
-            if (!product.isActive()) {
-                throw new InvalidOperationException("Product is inactive: " + product.getSku());
             }
         }
     }
@@ -416,30 +385,18 @@ public class TransferService {
             );
         }
 
-        long netOnHandDelta = 0;
-        long netReservedDelta = 0;
+        BigDecimal netOnHandDelta = BigDecimal.ZERO;
+        BigDecimal netReservedDelta = BigDecimal.ZERO;
 
         for (TransferItemEntityInfo item : items) {
-            long outCount = ledgers.stream()
-                    .filter(l -> l.transferItemId().equals(item.id()) && "OUT".equals(l.direction()))
-                    .count();
-            long inCount = ledgers.stream()
-                    .filter(l -> l.transferItemId().equals(item.id()) && "IN".equals(l.direction()))
-                    .count();
-
-            if (outCount != 1 || inCount != 1) {
-                throw new IllegalStateException(
-                        "Pair completeness violated for transfer item " + item.id() +
-                                ": OUT count=" + outCount + ", IN count=" + inCount
-                );
-            }
-
             CreatedLedgerEntryInfo outEntry = ledgers.stream()
                     .filter(l -> l.transferItemId().equals(item.id()) && "OUT".equals(l.direction()))
-                    .findFirst().orElseThrow();
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("Missing OUT ledger entry for item " + item.id()));
             CreatedLedgerEntryInfo inEntry = ledgers.stream()
                     .filter(l -> l.transferItemId().equals(item.id()) && "IN".equals(l.direction()))
-                    .findFirst().orElseThrow();
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("Missing IN ledger entry for item " + item.id()));
 
             if (!outEntry.warehouseId().equals(sourceWarehouseId)) {
                 throw new IllegalStateException("OUT ledger warehouse mismatch for item " + item.id());
@@ -450,48 +407,51 @@ public class TransferService {
             if (!outEntry.productId().equals(item.productId()) || !inEntry.productId().equals(item.productId())) {
                 throw new IllegalStateException("Product mismatch in ledger entries for item " + item.id());
             }
-            if (outEntry.onHandDelta() != -item.quantity() || inEntry.onHandDelta() != item.quantity()) {
+            if (outEntry.onHandDelta().compareTo(item.quantity().negate()) != 0
+                    || inEntry.onHandDelta().compareTo(item.quantity()) != 0) {
                 throw new IllegalStateException("Quantity delta mismatch in ledger entries for item " + item.id());
             }
-            if (outEntry.reservedDelta() != 0L || inEntry.reservedDelta() != 0L) {
+            if (outEntry.reservedDelta().compareTo(BigDecimal.ZERO) != 0
+                    || inEntry.reservedDelta().compareTo(BigDecimal.ZERO) != 0) {
                 throw new IllegalStateException("Reserved delta must be 0 for transfer entries");
             }
         }
 
         for (CreatedLedgerEntryInfo ledger : ledgers) {
-            netOnHandDelta += ledger.onHandDelta();
-            netReservedDelta += ledger.reservedDelta();
+            netOnHandDelta = netOnHandDelta.add(ledger.onHandDelta());
+            netReservedDelta = netReservedDelta.add(ledger.reservedDelta());
         }
 
-        if (netOnHandDelta != 0 || netReservedDelta != 0) {
+        if (netOnHandDelta.compareTo(BigDecimal.ZERO) != 0 || netReservedDelta.compareTo(BigDecimal.ZERO) != 0) {
             throw new IllegalStateException(
-                    "Stock conservation invariant violated: netOnHandDelta=" + netOnHandDelta +
-                            ", netReservedDelta=" + netReservedDelta
+                    "Stock conservation invariant violated: netOnHandDelta=" + netOnHandDelta
+                            + ", netReservedDelta=" + netReservedDelta
             );
         }
     }
 
     public static boolean isTransientLockFailure(Throwable ex) {
-        Throwable current = ex;
-        while (current != null) {
-            if (current instanceof org.springframework.dao.CannotAcquireLockException
-                    || current instanceof org.springframework.dao.DeadlockLoserDataAccessException
-                    || current instanceof org.springframework.dao.PessimisticLockingFailureException
-                    || current instanceof org.springframework.dao.CannotSerializeTransactionException) {
-                return true;
-            }
-            if (current instanceof SQLException sqlEx) {
-                String state = sqlEx.getSQLState();
-                if ("40P01".equals(state) || "40001".equals(state) || "55P03".equals(state)) {
-                    return true;
-                }
-            }
-            current = current.getCause();
-        }
-        return false;
+        return RetryableTransactionExecutor.isTransientLockFailure(ex);
     }
 
-    private record TransferItemEntityInfo(UUID id, UUID productId, long quantity) {}
+    private static TransferResponse unwrapOrThrow(IdempotentOutcome<TransferResponse> outcome) {
+        if (!outcome.isRejected()) {
+            return outcome.body();
+        }
+        Map<String, Object> errorBody = outcome.errorBody() != null ? outcome.errorBody() : Collections.emptyMap();
+        String code = Objects.toString(errorBody.get("code"), "INVALID_OPERATION");
+        String message = Objects.toString(errorBody.get("message"), "Transfer rejected");
+
+        if (outcome.statusCode() == HttpStatus.NOT_FOUND.value()) {
+            throw new ResourceNotFoundException(message);
+        }
+        if ("INSUFFICIENT_STOCK".equals(code)) {
+            throw new InsufficientStockException(message);
+        }
+        throw new InvalidOperationException(message);
+    }
+
+    private record TransferItemEntityInfo(UUID id, UUID productId, BigDecimal quantity) {}
 
     private record CreatedLedgerEntryInfo(
             UUID id,
@@ -499,8 +459,8 @@ public class TransferService {
             UUID transferItemId,
             UUID productId,
             UUID warehouseId,
-            long onHandDelta,
-            long reservedDelta,
+            BigDecimal onHandDelta,
+            BigDecimal reservedDelta,
             String direction
     ) {}
 }

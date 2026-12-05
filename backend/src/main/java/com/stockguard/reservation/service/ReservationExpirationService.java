@@ -11,17 +11,21 @@ import com.stockguard.reservation.dto.ExpirationBatchResult;
 import com.stockguard.reservation.repository.JdbcReservationOperations;
 import com.stockguard.reservation.repository.JdbcReservationOperations.ExpiredCandidateInfo;
 import com.stockguard.reservation.repository.JdbcReservationOperations.LockedAllocationInfo;
-import com.stockguard.reservation.repository.JdbcReservationOperations.LockedOrderInfo;
 import com.stockguard.reservation.repository.JdbcReservationOperations.LockedReservationExpirationInfo;
+import com.stockguard.shared.validation.NumericQuantityValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Service orchestrating background expiration of stale order reservations.
@@ -36,7 +40,7 @@ import java.util.*;
  * </ul>
  */
 @Service
-public class ReservationExpirationService {
+public class ReservationExpirationService implements ApplicationListener<ContextClosedEvent> {
 
     private static final Logger log = LoggerFactory.getLogger(ReservationExpirationService.class);
 
@@ -45,6 +49,7 @@ public class ReservationExpirationService {
     private final ReservationProperties reservationProperties;
     private final PlatformTransactionManager transactionManager;
     private final AuditLogService auditLogService;
+    private final AtomicBoolean isShuttingDown = new AtomicBoolean(false);
 
     @Autowired
     public ReservationExpirationService(
@@ -91,20 +96,16 @@ public class ReservationExpirationService {
         }
     }
 
-    /**
-     * Non-transactional batch sweep coordinator across all tenant organizations.
-     * <p>
-     * Evaluates expired candidate orders up to the configured batch size.
-     * Both successfully processed, skipped, and failed candidates increment the examined counter.
-     * Each candidate is processed in its own independent transaction (PROPAGATION_REQUIRES_NEW).
-     */
+    @Override
+    public void onApplicationEvent(ContextClosedEvent event) {
+        log.info("Application context closing; halting ReservationExpirationService batch loops.");
+        isShuttingDown.set(true);
+    }
+
     public ExpirationBatchResult sweepExpiredReservations() {
         return sweepExpiredReservations(null);
     }
 
-    /**
-     * Non-transactional batch sweep coordinator scoped optionally to a specific organization.
-     */
     public ExpirationBatchResult sweepExpiredReservations(UUID organizationId) {
         int batchSize = reservationProperties.getExpiration().getBatchSize();
         long startTime = System.currentTimeMillis();
@@ -116,7 +117,7 @@ public class ReservationExpirationService {
 
         Set<UUID> excludedOrderIdsInCurrentSweep = new HashSet<>();
 
-        while (examinedCount < batchSize) {
+        while (examinedCount < batchSize && !isShuttingDown.get()) {
             CandidateExecutionResult result = processNextCandidateInTransaction(organizationId, excludedOrderIdsInCurrentSweep);
 
             if (result.type() == CandidateResultType.NO_MORE_CANDIDATES) {
@@ -144,16 +145,10 @@ public class ReservationExpirationService {
         return new ExpirationBatchResult(examinedCount, successCount, skippedCount, failureCount, durationMs);
     }
 
-    /**
-     * Processes a single expired candidate inside an independent database transaction.
-     */
     public CandidateExecutionResult processNextCandidateInTransaction(Set<UUID> excludedOrderIds) {
         return processNextCandidateInTransaction(null, excludedOrderIds);
     }
 
-    /**
-     * Processes a single expired candidate for a specific tenant organization inside an independent database transaction.
-     */
     public CandidateExecutionResult processNextCandidateInTransaction(UUID organizationId, Set<UUID> excludedOrderIds) {
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -161,7 +156,7 @@ public class ReservationExpirationService {
         final UUID[] claimedOrderId = new UUID[1];
         try {
             return template.execute(status -> {
-                // 1. Select and lock eligible order row FOR UPDATE OF o SKIP LOCKED
+                // 1. Select and lock eligible PENDING order row FOR UPDATE OF o SKIP LOCKED
                 Optional<ExpiredCandidateInfo> candidateOpt =
                         jdbcReservationOperations.findNextExpiredCandidate(organizationId, excludedOrderIds);
 
@@ -183,14 +178,12 @@ public class ReservationExpirationService {
         }
     }
 
-    /**
-     * Executes expiration for a specific candidate order by ID in an independent transaction.
-     */
     public boolean expireSpecificCandidate(UUID organizationId, UUID orderId) {
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 
         CandidateExecutionResult result = template.execute(status -> {
+            // Select and lock PENDING order row FOR UPDATE OF o
             Optional<ExpiredCandidateInfo> candidateOpt =
                     jdbcReservationOperations.findExpiredCandidateForOrder(organizationId, orderId);
 
@@ -210,6 +203,7 @@ public class ReservationExpirationService {
             UUID orderId,
             UUID reservationId
     ) {
+        // Order row is already locked FOR UPDATE with status = 'PENDING' by findNextExpiredCandidate/findExpiredCandidateForOrder.
         // 2. Lock reservation row FOR UPDATE
         Optional<LockedReservationExpirationInfo> resOpt =
                 jdbcReservationOperations.lockReservationForExpiration(organizationId, reservationId);
@@ -220,18 +214,7 @@ public class ReservationExpirationService {
 
         LockedReservationExpirationInfo res = resOpt.get();
 
-        // 3. Revalidate state under lock:
-        // - Order is PENDING
-        // - Reservation is ACTIVE
-        // - expires_at IS NOT NULL
-        // - expires_at <= NOW()
-        Optional<LockedOrderInfo> orderOpt = jdbcReservationOperations.lockOrder(organizationId, orderId);
-        if (orderOpt.isEmpty() || orderOpt.get().status() != OrderStatus.PENDING) {
-            String currStatus = orderOpt.map(o -> o.status().name()).orElse("NOT_FOUND");
-            log.debug("Candidate order {} skipped: order is not in PENDING status (status={})", orderId, currStatus);
-            return CandidateExecutionResult.skipped(orderId, "Order is no longer PENDING: " + currStatus);
-        }
-
+        // 3. Revalidate reservation state under lock (ACTIVE, expires_at IS NOT NULL, expires_at <= NOW())
         if (!"ACTIVE".equals(res.status())) {
             log.debug("Candidate order {} skipped: reservation {} is not ACTIVE (status={})", orderId, reservationId, res.status());
             return CandidateExecutionResult.skipped(orderId, "Reservation is no longer ACTIVE: " + res.status());
@@ -249,12 +232,11 @@ public class ReservationExpirationService {
 
         UUID releaseTxId = null;
         if (!allocations.isEmpty()) {
-            // Aggregate quantities by product-warehouse
-            Map<ProductWarehouseKey, Long> totalReservedByPw = new LinkedHashMap<>();
+            Map<ProductWarehouseKey, BigDecimal> totalReservedByPw = new LinkedHashMap<>();
             Set<UUID> distinctProductIds = new TreeSet<>();
             for (LockedAllocationInfo a : allocations) {
                 ProductWarehouseKey key = new ProductWarehouseKey(a.productId(), a.warehouseId());
-                totalReservedByPw.merge(key, a.quantity(), Long::sum);
+                totalReservedByPw.merge(key, NumericQuantityValidator.normalize(a.quantity()), BigDecimal::add);
                 distinctProductIds.add(a.productId());
             }
 
@@ -267,18 +249,17 @@ public class ReservationExpirationService {
                 balanceMap.put(new ProductWarehouseKey(b.getProductId(), b.getWarehouseId()), b);
             }
 
-            // Verify allocated balances exist and have sufficient reserved stock
-            for (Map.Entry<ProductWarehouseKey, Long> entry : totalReservedByPw.entrySet()) {
+            for (Map.Entry<ProductWarehouseKey, BigDecimal> entry : totalReservedByPw.entrySet()) {
                 ProductWarehouseKey key = entry.getKey();
-                long releaseQty = entry.getValue();
+                BigDecimal releaseQty = entry.getValue();
                 InventoryBalance balance = balanceMap.get(key);
                 if (balance == null) {
                     throw new IllegalStateException("Missing inventory balance for allocated product " + key.productId());
                 }
-                if (balance.getReserved() < releaseQty) {
-                    throw new IllegalStateException("Reserved balance for product " + key.productId() +
-                            " in warehouse " + key.warehouseId() + " (" + balance.getReserved() +
-                            ") is less than allocation release quantity: " + releaseQty);
+                if (balance.getReservedDecimal().compareTo(releaseQty) < 0) {
+                    throw new IllegalStateException("Reserved balance for product " + key.productId()
+                            + " in warehouse " + key.warehouseId() + " (" + balance.getReservedDecimal()
+                            + ") is less than allocation release quantity: " + releaseQty);
                 }
             }
 
@@ -295,12 +276,13 @@ public class ReservationExpirationService {
 
             int entryNumber = 1;
             for (ProductWarehouseKey key : sortedKeys) {
-                long releaseQty = totalReservedByPw.get(key);
+                BigDecimal releaseQty = NumericQuantityValidator.normalize(totalReservedByPw.get(key));
                 InventoryBalance balance = balanceMap.get(key);
 
                 jdbcReservationOperations.updateInventoryBalanceRelease(balance.getId(), organizationId, releaseQty);
                 jdbcReservationOperations.insertInventoryLedgerEntry(
-                        UUID.randomUUID(), organizationId, txId, entryNumber++, key.productId(), key.warehouseId(), 0L, -releaseQty
+                        UUID.randomUUID(), organizationId, txId, entryNumber++, key.productId(), key.warehouseId(),
+                        BigDecimal.ZERO, releaseQty.negate()
                 );
             }
         }

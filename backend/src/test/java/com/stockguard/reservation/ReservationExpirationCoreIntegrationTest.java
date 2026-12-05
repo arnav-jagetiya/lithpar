@@ -157,8 +157,8 @@ class ReservationExpirationCoreIntegrationTest {
                 "CUST-EXP-1", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 25L, new BigDecimal("10.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, null);
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Simulate expiration in PostgreSQL database clock
         jdbcTemplate.update("UPDATE reservations SET expires_at = NOW() - INTERVAL '5 minutes' WHERE id = ?", res.id());
@@ -213,8 +213,8 @@ class ReservationExpirationCoreIntegrationTest {
                 "CUST-EXP-SPLIT", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 30L, new BigDecimal("10.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, null);
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Mark expired
         jdbcTemplate.update("UPDATE reservations SET expires_at = NOW() - INTERVAL '10 seconds' WHERE id = ?", res.id());
@@ -247,9 +247,9 @@ class ReservationExpirationCoreIntegrationTest {
     void confirmedOrderWithNullExpiresAtRemainsUntouched() {
         inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-CONF", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), null);
-        reservationService.createReservation(orgId, actorUserId, order.id(), null);
-        orderService.confirmOrder(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-CONF", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        orderService.confirmOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         ExpirationBatchResult result = expirationService.sweepExpiredReservations(orgId);
         assertThat(result.examinedCount()).isEqualTo(0);
@@ -266,8 +266,8 @@ class ReservationExpirationCoreIntegrationTest {
     void pendingOrderWithFutureExpiryRemainsUntouched() {
         inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-FUTURE", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), null);
-        reservationService.createReservation(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-FUTURE", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Ensure expires_at is in the future
         jdbcTemplate.update("UPDATE reservations SET expires_at = NOW() + INTERVAL '10 minutes' WHERE order_id = ?", order.id());
@@ -287,9 +287,9 @@ class ReservationExpirationCoreIntegrationTest {
     void cancelledOrderRemainsUntouched() {
         inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-CANC", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), null);
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
-        orderService.cancelOrder(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-CANC", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        orderService.cancelOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Set past expiry on cancelled reservation
         jdbcTemplate.update("UPDATE reservations SET expires_at = NOW() - INTERVAL '5 minutes' WHERE id = ?", res.id());
@@ -306,10 +306,10 @@ class ReservationExpirationCoreIntegrationTest {
     void fulfilledOrderRemainsUntouched() {
         inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-FULF", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), null);
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
-        orderService.confirmOrder(orgId, actorUserId, order.id(), null);
-        orderService.fulfillOrder(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-FULF", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        orderService.confirmOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        orderService.fulfillOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Set past expiry on consumed reservation
         jdbcTemplate.update("UPDATE reservations SET expires_at = NOW() - INTERVAL '5 minutes' WHERE id = ?", res.id());
@@ -326,8 +326,8 @@ class ReservationExpirationCoreIntegrationTest {
     void alreadyExpiredOrderNotProcessedAgain() {
         inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-EXP-TWICE", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), null);
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-EXP-TWICE", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
         jdbcTemplate.update("UPDATE reservations SET expires_at = NOW() - INTERVAL '5 minutes' WHERE id = ?", res.id());
 
         // Sweep 1 expires it
@@ -344,7 +344,7 @@ class ReservationExpirationCoreIntegrationTest {
     void orderWithoutActiveReservationNotProcessed() {
         inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-NO-RES", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-NO-RES", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
 
         Integer ledgerCountBefore = jdbcTemplate.queryForObject("SELECT count(*) FROM inventory_ledger_entries WHERE organization_id = ?", Integer.class, orgId);
 
@@ -368,8 +368,8 @@ class ReservationExpirationCoreIntegrationTest {
                 "CUST-ROLLBACK", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 30L, new BigDecimal("10.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, null);
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
         jdbcTemplate.update("UPDATE reservations SET expires_at = NOW() - INTERVAL '5 minutes' WHERE id = ?", res.id());
 
         InventoryBalance balBefore = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productA.getId(), warehouse1.getId()).orElseThrow();
@@ -423,13 +423,13 @@ class ReservationExpirationCoreIntegrationTest {
         inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productB.getId(), warehouse1.getId(), 200L, "Stock B"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Candidate 1 (product A, will fail due to corrupted balance)
-        OrderResponse o1 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-FAIL-1", null, "USD", List.of(new OrderItemRequest(productA.getId(), 20L, new BigDecimal("10.0000")))), null);
-        ReservationResponse r1 = reservationService.createReservation(orgId, actorUserId, o1.id(), null);
+        OrderResponse o1 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-FAIL-1", null, "USD", List.of(new OrderItemRequest(productA.getId(), 20L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse r1 = reservationService.createReservation(orgId, actorUserId, o1.id(), com.stockguard.testutil.TestIdempotency.nextKey());
         jdbcTemplate.update("UPDATE reservations SET expires_at = NOW() - INTERVAL '10 minutes' WHERE id = ?", r1.id());
 
         // Candidate 2 (product B, will succeed)
-        OrderResponse o2 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-SUCC-2", null, "USD", List.of(new OrderItemRequest(productB.getId(), 30L, new BigDecimal("10.0000")))), null);
-        ReservationResponse r2 = reservationService.createReservation(orgId, actorUserId, o2.id(), null);
+        OrderResponse o2 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-SUCC-2", null, "USD", List.of(new OrderItemRequest(productB.getId(), 30L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse r2 = reservationService.createReservation(orgId, actorUserId, o2.id(), com.stockguard.testutil.TestIdempotency.nextKey());
         jdbcTemplate.update("UPDATE reservations SET expires_at = NOW() - INTERVAL '5 minutes' WHERE id = ?", r2.id());
 
         // Corrupt product A's reserved balance so Candidate 1 fails
@@ -468,8 +468,8 @@ class ReservationExpirationCoreIntegrationTest {
         try {
             // Create 5 expired orders
             for (int i = 1; i <= 5; i++) {
-                OrderResponse o = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-BATCH-" + i, null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), null);
-                ReservationResponse r = reservationService.createReservation(orgId, actorUserId, o.id(), null);
+                OrderResponse o = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-BATCH-" + i, null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+                ReservationResponse r = reservationService.createReservation(orgId, actorUserId, o.id(), com.stockguard.testutil.TestIdempotency.nextKey());
                 jdbcTemplate.update("UPDATE reservations SET expires_at = NOW() - INTERVAL '" + (10 - i) + " minutes' WHERE id = ?", r.id());
             }
 
@@ -498,5 +498,31 @@ class ReservationExpirationCoreIntegrationTest {
         } finally {
             reservationProperties.getExpiration().setBatchSize(originalBatchSize);
         }
+    }
+
+    @Test
+    @DisplayName("M4: Fractional reservation expiration releases exact decimal reserved delta and reconciles cleanly")
+    void fractionalReservationExpirationReleasesDecimalQuantities() {
+        Product bulkProd = productRepository.save(new Product(orgId, "BULK-EXP-" + UUID.randomUUID().toString().substring(0, 5), "Bulk Liquid", null, "L", true, null));
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(bulkProd.getId(), warehouse1.getId(), new BigDecimal("50.750"), "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
+
+        CreateOrderRequest orderReq = new CreateOrderRequest(
+                "CUST-EXP-FRAC", null, "USD",
+                List.of(new OrderItemRequest(bulkProd.getId(), new BigDecimal("12.500"), new BigDecimal("8.0000")))
+        );
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+
+        jdbcTemplate.update("UPDATE reservations SET expires_at = NOW() - INTERVAL '5 minutes' WHERE id = ?", res.id());
+
+        ExpirationBatchResult result = expirationService.sweepExpiredReservations(orgId);
+        assertThat(result.successCount()).isEqualTo(1);
+
+        InventoryBalance bal = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, bulkProd.getId(), warehouse1.getId()).orElseThrow();
+        assertThat(bal.getOnHandDecimal()).isEqualByComparingTo("50.75");
+        assertThat(bal.getReservedDecimal()).isEqualByComparingTo("0");
+
+        ReconciliationReport report = reconciliationService.reconcile(orgId);
+        assertThat(report.discrepantBalances()).isEqualTo(0);
     }
 }

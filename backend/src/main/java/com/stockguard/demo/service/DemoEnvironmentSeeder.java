@@ -307,7 +307,11 @@ public class DemoEnvironmentSeeder {
     private Map<String, ProductResponse> seedProducts(UUID orgId) {
         Map<String, ProductResponse> products = new HashMap<>();
 
-        record ProdSpec(String sku, String name, String description) {}
+        record ProdSpec(String sku, String name, String description, String baseUom, boolean allowFractional, BigDecimal reorderThreshold) {
+            ProdSpec(String sku, String name, String description) {
+                this(sku, name, description, null, false, null);
+            }
+        }
         List<ProdSpec> specs = List.of(
                 // Fasteners and hardware
                 new ProdSpec("SKU-FAST-001", "Grade 8.8 Hex Bolts M12x50", "[Category: Fasteners and hardware] Heavy-duty grade 8.8 zinc-plated carbon steel hexagonal head bolts M12x50mm. Pack of 100."),
@@ -349,7 +353,7 @@ public class DemoEnvironmentSeeder {
                 new ProdSpec("SKU-MAINT-002", "Industrial Penetrating Lubricant Spray 400ml (Pack of 4)", "[Category: Maintenance supplies] Rapid penetrant for rust loosening, moisture displacement, and anti-corrosion protection."),
                 new ProdSpec("SKU-MAINT-003", "Anti-Seize Assembly Paste 500g", "[Category: Maintenance supplies] Copper-based high-temperature threaded connection lubricant operating up to 1100 deg C."),
                 new ProdSpec("SKU-MAINT-004", "Heavy Duty Degreaser & Cleaner Concentrate 5L", "[Category: Maintenance supplies] Biodegradable water-based alkaline industrial cleaner for machinery, workshop floors, and tooling."),
-                new ProdSpec("SKU-MAINT-005", "Microfiber Industrial Cleaning Rags (10kg Bale)", "[Category: Maintenance supplies] Lint-free absorbent commercial maintenance wipes for machinery overhaul and workshop upkeep.")
+                new ProdSpec("SKU-MAINT-005", "Microfiber Industrial Cleaning Rags (Bulk KG)", "[Category: Maintenance supplies] Lint-free absorbent commercial maintenance wipes dispensed by kilogram for machinery overhaul and workshop upkeep.", "KG", true, new BigDecimal("15.5000"))
         );
 
         for (ProdSpec spec : specs) {
@@ -359,7 +363,10 @@ public class DemoEnvironmentSeeder {
                     .orElseGet(() -> productService.createProduct(orgId, new CreateProductRequest(
                             spec.sku(),
                             spec.name(),
-                            spec.description()
+                            spec.description(),
+                            spec.baseUom(),
+                            spec.allowFractional(),
+                            spec.reorderThreshold()
                     )));
             products.put(spec.sku(), res);
         }
@@ -384,44 +391,48 @@ public class DemoEnvironmentSeeder {
             UUID prodId = entry.getValue().id();
 
             // Quantities tailored across warehouse tiers (WH1: primary, WH2: secondary, WH3: satellite)
-            long q1;
-            long q2;
-            long q3;
+            BigDecimal q1;
+            BigDecimal q2;
+            BigDecimal q3;
 
-            if (sku.startsWith("SKU-FAST-") || sku.startsWith("SKU-PACK-")) {
-                q1 = 400L;
-                q2 = 200L;
-                q3 = 80L;
+            if (sku.equals("SKU-MAINT-005")) {
+                q1 = new BigDecimal("150.5");
+                q2 = new BigDecimal("75.25");
+                q3 = new BigDecimal("30.5");
+            } else if (sku.startsWith("SKU-FAST-") || sku.startsWith("SKU-PACK-")) {
+                q1 = BigDecimal.valueOf(400L);
+                q2 = BigDecimal.valueOf(200L);
+                q3 = BigDecimal.valueOf(80L);
             } else if (sku.startsWith("SKU-SAFE-") || sku.startsWith("SKU-MAINT-")) {
-                q1 = 150L;
-                q2 = 75L;
-                q3 = 30L;
+                q1 = BigDecimal.valueOf(150L);
+                q2 = BigDecimal.valueOf(75L);
+                q3 = BigDecimal.valueOf(30L);
             } else if (sku.startsWith("SKU-ELEC-")) {
-                q1 = 70L;
-                q2 = 35L;
+                q1 = BigDecimal.valueOf(70L);
+                q2 = BigDecimal.valueOf(35L);
                 // Leave cable out-of-stock in satellite warehouse for realistic variety
-                q3 = sku.equals("SKU-ELEC-002") ? 0L : 15L;
+                q3 = sku.equals("SKU-ELEC-002") ? BigDecimal.ZERO : BigDecimal.valueOf(15L);
             } else {
                 // Heavy industrial equipment
-                q1 = 25L;
-                q2 = 10L;
+                q1 = BigDecimal.valueOf(25L);
+                q2 = BigDecimal.valueOf(10L);
                 // Zero stock in satellite facility for heavy pumps & motors
-                q3 = (sku.equals("SKU-EQUIP-001") || sku.equals("SKU-EQUIP-002")) ? 0L : 4L;
+                q3 = (sku.equals("SKU-EQUIP-001") || sku.equals("SKU-EQUIP-002")) ? BigDecimal.ZERO : BigDecimal.valueOf(4L);
             }
 
-            if (q1 > 0 && !jdbcInventoryOperations.hasOpeningBalanceBeenRecorded(orgId, prodId, wh1.id())) {
+            if (q1.compareTo(BigDecimal.ZERO) > 0 && !jdbcInventoryOperations.hasOpeningBalanceBeenRecorded(orgId, prodId, wh1.id())) {
                 inventoryService.recordOpeningBalance(orgId, adminUserId,
                         new OpeningBalanceRequest(prodId, wh1.id(), q1, "Opening balance initial inventory"),
                         "INIT-" + sku + "-WH1");
                 openingCount++;
             }
-            if (q2 > 0 && !jdbcInventoryOperations.hasOpeningBalanceBeenRecorded(orgId, prodId, wh2.id())) {
+            if (q2.compareTo(BigDecimal.ZERO) > 0 && !jdbcInventoryOperations.hasOpeningBalanceBeenRecorded(orgId, prodId, wh2.id())) {
                 inventoryService.recordOpeningBalance(orgId, adminUserId,
                         new OpeningBalanceRequest(prodId, wh2.id(), q2, "Opening balance initial inventory"),
                         "INIT-" + sku + "-WH2");
                 openingCount++;
             }
-            if (q3 > 0 && !jdbcInventoryOperations.hasOpeningBalanceBeenRecorded(orgId, prodId, wh3.id())) {
+            if (q3.compareTo(BigDecimal.ZERO) > 0 && !jdbcInventoryOperations.hasOpeningBalanceBeenRecorded(orgId, prodId, wh3.id())) {
                 inventoryService.recordOpeningBalance(orgId, adminUserId,
                         new OpeningBalanceRequest(prodId, wh3.id(), q3, "Opening balance initial inventory"),
                         "INIT-" + sku + "-WH3");
@@ -493,59 +504,60 @@ public class DemoEnvironmentSeeder {
                 String ref,
                 String extRef,
                 List<String> skus,
-                List<Long> quantities,
+                List<BigDecimal> quantities,
                 String targetState // PENDING_UNRESERVED, PENDING_RESERVED, CONFIRMED, FULFILLED, CANCELLED_RESERVED, CANCELLED_UNRESERVED, EXPIRED
         ) {}
 
         List<OrderSpec> specs = List.of(
                 // 1. PENDING (Unreserved)
-                new OrderSpec("Larsen & Toubro Site A", "PO-LT-901", List.of("SKU-FAST-001"), List.of(20L), "PENDING_UNRESERVED"),
-                new OrderSpec("Godrej Construction", "PO-GD-902", List.of("SKU-ELEC-001", "SKU-ELEC-003"), List.of(5L, 4L), "PENDING_UNRESERVED"),
+                new OrderSpec("Larsen & Toubro Site A", "PO-LT-901", List.of("SKU-FAST-001"), List.of(BigDecimal.valueOf(20L)), "PENDING_UNRESERVED"),
+                new OrderSpec("Godrej Construction", "PO-GD-902", List.of("SKU-ELEC-001", "SKU-ELEC-003"), List.of(BigDecimal.valueOf(5L), BigDecimal.valueOf(4L)), "PENDING_UNRESERVED"),
 
                 // 2. PENDING (With Active Reservation)
-                new OrderSpec("Tata Projects Hub", "PO-TP-903", List.of("SKU-SAFE-001", "SKU-SAFE-002"), List.of(15L, 10L), "PENDING_RESERVED"),
-                new OrderSpec("Adani Logistics Terminal", "PO-AD-904", List.of("SKU-PACK-002"), List.of(25L), "PENDING_RESERVED"),
+                new OrderSpec("Tata Projects Hub", "PO-TP-903", List.of("SKU-SAFE-001", "SKU-SAFE-002"), List.of(BigDecimal.valueOf(15L), BigDecimal.valueOf(10L)), "PENDING_RESERVED"),
+                new OrderSpec("Adani Logistics Terminal", "PO-AD-904", List.of("SKU-PACK-002"), List.of(BigDecimal.valueOf(25L)), "PENDING_RESERVED"),
 
                 // 3. CONFIRMED (With Active Non-Expiring Reservation)
-                new OrderSpec("Mahindra Logistics Pune", "PO-MH-905", List.of("SKU-FAST-002"), List.of(30L), "CONFIRMED"),
-                new OrderSpec("BHEL Bhopal Unit 4", "PO-BH-906", List.of("SKU-EQUIP-003"), List.of(2L), "CONFIRMED"),
-                new OrderSpec("Schneider Electric India", "PO-SE-907", List.of("SKU-ELEC-004"), List.of(4L), "CONFIRMED"),
-                new OrderSpec("Jindal Steel & Power", "PO-JS-908", List.of("SKU-SAFE-003"), List.of(8L), "CONFIRMED"),
-                new OrderSpec("Reliance Retail Depot", "PO-RR-909", List.of("SKU-MAINT-001", "SKU-MAINT-002"), List.of(5L, 10L), "CONFIRMED"),
+                new OrderSpec("Mahindra Logistics Pune", "PO-MH-905", List.of("SKU-FAST-002"), List.of(BigDecimal.valueOf(30L)), "CONFIRMED"),
+                new OrderSpec("BHEL Bhopal Unit 4", "PO-BH-906", List.of("SKU-EQUIP-003"), List.of(BigDecimal.valueOf(2L)), "CONFIRMED"),
+                new OrderSpec("Schneider Electric India", "PO-SE-907", List.of("SKU-ELEC-004"), List.of(BigDecimal.valueOf(4L)), "CONFIRMED"),
+                new OrderSpec("Jindal Steel & Power", "PO-JS-908", List.of("SKU-SAFE-003"), List.of(BigDecimal.valueOf(8L)), "CONFIRMED"),
+                new OrderSpec("Reliance Retail Depot", "PO-RR-909", List.of("SKU-MAINT-001", "SKU-MAINT-002"), List.of(BigDecimal.valueOf(5L), BigDecimal.valueOf(10L)), "CONFIRMED"),
 
                 // 4. FULFILLED (With CONSUMED Reservation & Fulfillment Ledger Movements)
-                new OrderSpec("Bosch Chassis Systems", "PO-BS-910", List.of("SKU-FAST-001"), List.of(50L), "FULFILLED"),
-                new OrderSpec("Hero MotoCorp Haridwar", "PO-HM-911", List.of("SKU-FAST-004"), List.of(40L), "FULFILLED"),
-                new OrderSpec("Siemens Energy Aurangabad", "PO-SM-912", List.of("SKU-EQUIP-001"), List.of(3L), "FULFILLED"),
-                new OrderSpec("Kirloskar Brothers Kirloskarvadi", "PO-KB-913", List.of("SKU-ELEC-002"), List.of(2L), "FULFILLED"),
-                new OrderSpec("Wipro Infrastructure Engineering", "PO-WP-914", List.of("SKU-SAFE-005"), List.of(6L), "FULFILLED"),
-                new OrderSpec("ITC Packaging Divison Chennai", "PO-IT-915", List.of("SKU-PACK-001"), List.of(30L), "FULFILLED"),
-                new OrderSpec("Maruti Suzuki Manesar Plant", "PO-MS-916", List.of("SKU-MAINT-004"), List.of(8L), "FULFILLED"),
+                new OrderSpec("Bosch Chassis Systems", "PO-BS-910", List.of("SKU-FAST-001"), List.of(BigDecimal.valueOf(50L)), "FULFILLED"),
+                new OrderSpec("Hero MotoCorp Haridwar", "PO-HM-911", List.of("SKU-FAST-004"), List.of(BigDecimal.valueOf(40L)), "FULFILLED"),
+                new OrderSpec("Siemens Energy Aurangabad", "PO-SM-912", List.of("SKU-EQUIP-001"), List.of(BigDecimal.valueOf(3L)), "FULFILLED"),
+                new OrderSpec("Kirloskar Brothers Kirloskarvadi", "PO-KB-913", List.of("SKU-ELEC-002"), List.of(BigDecimal.valueOf(2L)), "FULFILLED"),
+                new OrderSpec("Wipro Infrastructure Engineering", "PO-WP-914", List.of("SKU-SAFE-005"), List.of(BigDecimal.valueOf(6L)), "FULFILLED"),
+                new OrderSpec("ITC Packaging Divison Chennai", "PO-IT-915", List.of("SKU-PACK-001"), List.of(BigDecimal.valueOf(30L)), "FULFILLED"),
+                new OrderSpec("Maruti Suzuki Manesar Plant", "PO-MS-916", List.of("SKU-MAINT-004"), List.of(BigDecimal.valueOf(8L)), "FULFILLED"),
 
                 // 5. CANCELLED (Reserved then Released, or Unreserved)
-                new OrderSpec("Ashok Leyland Hosur", "PO-AL-917", List.of("SKU-FAST-005"), List.of(10L), "CANCELLED_RESERVED"),
-                new OrderSpec("Voltas Electro-Mechanical", "PO-VT-918", List.of("SKU-EQUIP-004"), List.of(2L), "CANCELLED_RESERVED"),
-                new OrderSpec("Blue Star Commercial Aircon", "PO-BS-919", List.of("SKU-PACK-003"), List.of(5L), "CANCELLED_UNRESERVED"),
-                new OrderSpec("ABB India Nelamangala", "PO-AB-920", List.of("SKU-MAINT-003"), List.of(6L), "CANCELLED_UNRESERVED"),
+                new OrderSpec("Ashok Leyland Hosur", "PO-AL-917", List.of("SKU-FAST-005"), List.of(BigDecimal.valueOf(10L)), "CANCELLED_RESERVED"),
+                new OrderSpec("Voltas Electro-Mechanical", "PO-VT-918", List.of("SKU-EQUIP-004"), List.of(BigDecimal.valueOf(2L)), "CANCELLED_RESERVED"),
+                new OrderSpec("Blue Star Commercial Aircon", "PO-BS-919", List.of("SKU-PACK-003"), List.of(BigDecimal.valueOf(5L)), "CANCELLED_UNRESERVED"),
+                new OrderSpec("ABB India Nelamangala", "PO-AB-920", List.of("SKU-MAINT-003"), List.of(BigDecimal.valueOf(6L)), "CANCELLED_UNRESERVED"),
 
-                // 6. EXPIRED (With Expired Reservations & Stock Released)
-                new OrderSpec("Thermax Energy Systems", "PO-TX-921", List.of("SKU-PACK-004"), List.of(15L), "EXPIRED"),
-                new OrderSpec("Cummins India Kothrud", "PO-CM-922", List.of("SKU-SAFE-004"), List.of(20L), "EXPIRED")
+                // 6. EXPIRED (With Expired Reservations & Stock Released — includes fractional bulk KG line)
+                new OrderSpec("Thermax Energy Systems", "PO-TX-921", List.of("SKU-PACK-004"), List.of(BigDecimal.valueOf(15L)), "EXPIRED"),
+                new OrderSpec("Cummins India Kothrud", "PO-CM-922", List.of("SKU-SAFE-004", "SKU-MAINT-005"), List.of(BigDecimal.valueOf(20L), new BigDecimal("12.5")), "EXPIRED")
         );
 
         int orderIdx = 0;
         for (OrderSpec spec : specs) {
             orderIdx++;
+            String idxSuffix = String.format("%02d", orderIdx);
             List<OrderItemRequest> itemRequests = new ArrayList<>();
             for (int i = 0; i < spec.skus().size(); i++) {
                 String sku = spec.skus().get(i);
-                Long qty = spec.quantities().get(i);
+                BigDecimal qty = spec.quantities().get(i);
                 UUID prodId = productMap.get(sku).id();
                 BigDecimal price = prices.get(sku);
                 itemRequests.add(new OrderItemRequest(prodId, qty, price));
             }
 
-            String orderIdemKey = "DEMO-ORD-" + orderIdx;
+            String orderIdemKey = "SEED-DEMO-ORDER-" + idxSuffix;
             OrderResponse order = orderService.createOrder(
                     orgId,
                     adminUserId,
@@ -560,26 +572,26 @@ public class DemoEnvironmentSeeder {
                     // Leaves order in PENDING without reservation
                 }
                 case "PENDING_RESERVED" -> {
-                    reservationService.createReservation(orgId, adminUserId, orderId, "DEMO-RES-" + orderIdx);
+                    reservationService.createReservation(orgId, adminUserId, orderId, "SEED-DEMO-RESERVE-" + idxSuffix);
                 }
                 case "CONFIRMED" -> {
-                    reservationService.createReservation(orgId, adminUserId, orderId, "DEMO-RES-" + orderIdx);
-                    orderService.confirmOrder(orgId, adminUserId, orderId, "DEMO-CONF-" + orderIdx);
+                    reservationService.createReservation(orgId, adminUserId, orderId, "SEED-DEMO-RESERVE-" + idxSuffix);
+                    orderService.confirmOrder(orgId, adminUserId, orderId, "SEED-DEMO-CONFIRM-" + idxSuffix);
                 }
                 case "FULFILLED" -> {
-                    reservationService.createReservation(orgId, adminUserId, orderId, "DEMO-RES-" + orderIdx);
-                    orderService.confirmOrder(orgId, adminUserId, orderId, "DEMO-CONF-" + orderIdx);
-                    orderService.fulfillOrder(orgId, adminUserId, orderId, "DEMO-FULF-" + orderIdx);
+                    reservationService.createReservation(orgId, adminUserId, orderId, "SEED-DEMO-RESERVE-" + idxSuffix);
+                    orderService.confirmOrder(orgId, adminUserId, orderId, "SEED-DEMO-CONFIRM-" + idxSuffix);
+                    orderService.fulfillOrder(orgId, adminUserId, orderId, "SEED-DEMO-FULFILL-" + idxSuffix);
                 }
                 case "CANCELLED_RESERVED" -> {
-                    reservationService.createReservation(orgId, adminUserId, orderId, "DEMO-RES-" + orderIdx);
-                    orderService.cancelOrder(orgId, adminUserId, orderId, "DEMO-CANC-" + orderIdx);
+                    reservationService.createReservation(orgId, adminUserId, orderId, "SEED-DEMO-RESERVE-" + idxSuffix);
+                    orderService.cancelOrder(orgId, adminUserId, orderId, "SEED-DEMO-CANCEL-" + idxSuffix);
                 }
                 case "CANCELLED_UNRESERVED" -> {
-                    orderService.cancelOrder(orgId, adminUserId, orderId, "DEMO-CANC-" + orderIdx);
+                    orderService.cancelOrder(orgId, adminUserId, orderId, "SEED-DEMO-CANCEL-" + idxSuffix);
                 }
                 case "EXPIRED" -> {
-                    ReservationResponse res = reservationService.createReservation(orgId, adminUserId, orderId, "DEMO-RES-" + orderIdx);
+                    ReservationResponse res = reservationService.createReservation(orgId, adminUserId, orderId, "SEED-DEMO-RESERVE-" + idxSuffix);
                     // Artificially move expiration back 2 minutes so candidate finder identifies it
                     jdbcTemplate.update(
                             "UPDATE reservations SET expires_at = ? WHERE id = ?",
@@ -610,6 +622,7 @@ public class DemoEnvironmentSeeder {
         ProductResponse safe1 = productMap.get("SKU-SAFE-001");
         ProductResponse elec1 = productMap.get("SKU-ELEC-001");
         ProductResponse maint1 = productMap.get("SKU-MAINT-001");
+        ProductResponse maint5 = productMap.get("SKU-MAINT-005");
 
         // Transfer 1: WH1 -> WH2
         transferService.transferStock(orgId, adminUserId, new CreateTransferRequest(
@@ -620,7 +633,7 @@ public class DemoEnvironmentSeeder {
                         new TransferItemRequest(equip1.id(), 5L)
                 ),
                 "Regular inter-facility stock replenishment: Bengaluru to Pune"
-        ), "DEMO-XFER-1");
+        ), "SEED-DEMO-TRANSFER-01");
 
         // Transfer 2: WH1 -> WH3
         transferService.transferStock(orgId, adminUserId, new CreateTransferRequest(
@@ -631,7 +644,7 @@ public class DemoEnvironmentSeeder {
                         new TransferItemRequest(safe1.id(), 20L)
                 ),
                 "Packaging & safety equipment staging for NCR satellite depot"
-        ), "DEMO-XFER-2");
+        ), "SEED-DEMO-TRANSFER-02");
 
         // Transfer 3: WH2 -> WH3
         transferService.transferStock(orgId, adminUserId, new CreateTransferRequest(
@@ -641,17 +654,18 @@ public class DemoEnvironmentSeeder {
                         new TransferItemRequest(elec1.id(), 15L)
                 ),
                 "Electrical components transfer: Chakan to Manesar"
-        ), "DEMO-XFER-3");
+        ), "SEED-DEMO-TRANSFER-03");
 
-        // Transfer 4: WH3 -> WH1
+        // Transfer 4: WH3 -> WH1 (includes fractional KG stock line)
         transferService.transferStock(orgId, adminUserId, new CreateTransferRequest(
                 wh3.id(),
                 wh1.id(),
                 List.of(
-                        new TransferItemRequest(maint1.id(), 8L)
+                        new TransferItemRequest(maint1.id(), BigDecimal.valueOf(8L)),
+                        new TransferItemRequest(maint5.id(), new BigDecimal("5.25"))
                 ),
-                "Surplus maintenance grease consolidation back to Bengaluru"
-        ), "DEMO-XFER-4");
+                "Surplus maintenance grease & bulk wipes consolidation back to Bengaluru"
+        ), "SEED-DEMO-TRANSFER-04");
 
         return 4;
     }

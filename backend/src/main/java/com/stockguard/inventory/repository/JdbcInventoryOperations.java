@@ -484,6 +484,19 @@ public class JdbcInventoryOperations {
             UUID productId,
             long quantity
     ) {
+        insertTransferItem(id, organizationId, transferId, productId, BigDecimal.valueOf(quantity));
+    }
+
+    /**
+     * Inserts a transfer item line row with fixed-scale decimal quantity.
+     */
+    public void insertTransferItem(
+            UUID id,
+            UUID organizationId,
+            UUID transferId,
+            UUID productId,
+            BigDecimal quantity
+    ) {
         String sql = """
                 INSERT INTO transfer_items (
                     id, organization_id, transfer_id, product_id, quantity, created_at
@@ -506,6 +519,28 @@ public class JdbcInventoryOperations {
             UUID warehouseId,
             long onHandDelta,
             long reservedDelta,
+            UUID transferItemId,
+            String transferDirection
+    ) {
+        insertTransferLedgerEntry(
+                entryId, organizationId, transactionId, entryNumber, productId, warehouseId,
+                BigDecimal.valueOf(onHandDelta), BigDecimal.valueOf(reservedDelta),
+                transferItemId, transferDirection
+        );
+    }
+
+    /**
+     * Inserts a transfer-specific append-only ledger entry with fixed-scale decimal deltas.
+     */
+    public void insertTransferLedgerEntry(
+            UUID entryId,
+            UUID organizationId,
+            UUID transactionId,
+            int entryNumber,
+            UUID productId,
+            UUID warehouseId,
+            BigDecimal onHandDelta,
+            BigDecimal reservedDelta,
             UUID transferItemId,
             String transferDirection
     ) {
@@ -583,7 +618,7 @@ public class JdbcInventoryOperations {
         return jdbcTemplate.query(sql, (rs, rowNum) -> new TransferItemResponse(
                 UUID.fromString(rs.getString("id")),
                 UUID.fromString(rs.getString("product_id")),
-                rs.getLong("quantity"),
+                NumericQuantityValidator.normalize(rs.getBigDecimal("quantity")),
                 rs.getTimestamp("created_at").toInstant()
         ), organizationId, transferId);
     }
@@ -656,8 +691,8 @@ public class JdbcInventoryOperations {
             int entryNumber,
             UUID productId,
             UUID warehouseId,
-            long onHandDelta,
-            long reservedDelta,
+            BigDecimal onHandDelta,
+            BigDecimal reservedDelta,
             UUID transferItemId,
             String transferDirection,
             Instant createdAt
@@ -676,12 +711,61 @@ public class JdbcInventoryOperations {
                 rs.getInt("entry_number"),
                 UUID.fromString(rs.getString("product_id")),
                 UUID.fromString(rs.getString("warehouse_id")),
-                rs.getLong("on_hand_delta"),
-                rs.getLong("reserved_delta"),
+                NumericQuantityValidator.normalize(rs.getBigDecimal("on_hand_delta")),
+                NumericQuantityValidator.normalize(rs.getBigDecimal("reserved_delta")),
                 rs.getString("transfer_item_id") != null ? UUID.fromString(rs.getString("transfer_item_id")) : null,
                 rs.getString("transfer_direction"),
                 rs.getTimestamp("created_at").toInstant()
         ), organizationId, transactionId);
+    }
+
+    public List<LockedProductPolicy> lockAndGetProductPolicies(UUID organizationId, List<UUID> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<UUID> sorted = new ArrayList<>(new HashSet<>(productIds));
+        Collections.sort(sorted);
+        String inSql = String.join(",", Collections.nCopies(sorted.size(), "?"));
+        String sql = "SELECT id, sku, active, allow_fractional FROM products WHERE organization_id = ? AND id IN ("
+                + inSql + ") ORDER BY id ASC FOR SHARE";
+
+        List<Object> params = new ArrayList<>();
+        params.add(organizationId);
+        params.addAll(sorted);
+
+        return jdbcTemplate.query(sql, (rs, rowNum) -> new LockedProductPolicy(
+                UUID.fromString(rs.getString("id")),
+                rs.getString("sku"),
+                rs.getBoolean("active"),
+                rs.getBoolean("allow_fractional")
+        ), params.toArray());
+    }
+
+    public List<InventoryBalance> lockAndGetExistingBalancesForWarehouses(
+            UUID organizationId,
+            List<UUID> productIds,
+            UUID warehouseId1,
+            UUID warehouseId2
+    ) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<UUID> sortedProducts = new ArrayList<>(new HashSet<>(productIds));
+        Collections.sort(sortedProducts);
+        String inSql = String.join(",", Collections.nCopies(sortedProducts.size(), "?"));
+
+        String sql = "SELECT id, organization_id, product_id, warehouse_id, on_hand, reserved, updated_at "
+                + "FROM inventory_balances "
+                + "WHERE organization_id = ? AND product_id IN (" + inSql + ") AND warehouse_id IN (?, ?) "
+                + "ORDER BY product_id ASC, warehouse_id ASC FOR UPDATE";
+
+        List<Object> params = new ArrayList<>();
+        params.add(organizationId);
+        params.addAll(sortedProducts);
+        params.add(warehouseId1);
+        params.add(warehouseId2);
+
+        return jdbcTemplate.query(sql, new InventoryBalanceRowMapper(), params.toArray());
     }
 
     public record LockedWarehouseInfo(UUID id, String code, boolean active) {}

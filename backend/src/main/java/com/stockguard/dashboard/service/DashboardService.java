@@ -55,6 +55,7 @@ public class DashboardService {
         long confirmedOrders = orderCounts.getOrDefault("CONFIRMED", 0L);
         long fulfilledOrders = orderCounts.getOrDefault("FULFILLED", 0L);
         long cancelledOrders = orderCounts.getOrDefault("CANCELLED", 0L);
+        long expiredOrders = orderCounts.getOrDefault("EXPIRED", 0L);
 
         // Q6: Open Discrepancies Count
         long openDiscrepancies = jdbcDashboardOperations.getOpenDiscrepanciesCount(organizationId);
@@ -83,7 +84,8 @@ public class DashboardService {
                         pendingOrders,
                         confirmedOrders,
                         fulfilledOrders,
-                        cancelledOrders
+                        cancelledOrders,
+                        expiredOrders
                 ),
                 new DashboardSummaryResponse.IntegritySummary(openDiscrepancies),
                 recentMovements

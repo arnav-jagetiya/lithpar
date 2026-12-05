@@ -3,7 +3,6 @@ package com.stockguard.reservation.service;
 import com.stockguard.audit.service.AuditLogService;
 import com.stockguard.inventory.domain.InventoryBalance;
 import com.stockguard.inventory.repository.JdbcInventoryOperations.ProductWarehouseKey;
-import com.stockguard.order.domain.OrderItem;
 import com.stockguard.order.domain.OrderStatus;
 import com.stockguard.order.exception.InvalidOrderStateException;
 import com.stockguard.order.repository.OrderItemRepository;
@@ -16,8 +15,11 @@ import com.stockguard.reservation.dto.ReservationAllocationResponse;
 import com.stockguard.reservation.dto.ReservationResponse;
 import com.stockguard.reservation.repository.JdbcReservationOperations;
 import com.stockguard.reservation.repository.JdbcReservationOperations.InsertedReservationHeader;
+import com.stockguard.reservation.repository.JdbcReservationOperations.LockedAllocationInfo;
 import com.stockguard.reservation.repository.JdbcReservationOperations.LockedOrderInfo;
+import com.stockguard.reservation.repository.JdbcReservationOperations.LockedOrderItemAllocationRow;
 import com.stockguard.reservation.repository.JdbcReservationOperations.LockedProductInfo;
+import com.stockguard.reservation.repository.JdbcReservationOperations.LockedReservationByIdInfo;
 import com.stockguard.reservation.repository.JdbcReservationOperations.LockedReservationInfo;
 import com.stockguard.reservation.repository.JdbcReservationOperations.LockedWarehouseInfo;
 import com.stockguard.reservation.repository.ReservationAllocationRepository;
@@ -26,20 +28,23 @@ import com.stockguard.shared.exception.InsufficientStockException;
 import com.stockguard.shared.exception.InvalidOperationException;
 import com.stockguard.shared.exception.ResourceNotFoundException;
 import com.stockguard.shared.idempotency.IdempotencyService;
-import com.stockguard.transfer.service.TransferService;
+import com.stockguard.shared.idempotency.IdempotencyService.IdempotentOutcome;
+import com.stockguard.shared.idempotency.OperationOutcome;
+import com.stockguard.shared.transaction.RetryableTransactionExecutor;
+import com.stockguard.shared.validation.NumericQuantityValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 
 /**
- * Service managing deterministic multi-warehouse inventory reservations.
+ * Service managing deterministic multi-warehouse inventory reservations and releases.
  * <p>
  * Key invariants:
  * <ul>
@@ -53,14 +58,18 @@ import java.util.*;
 @Service
 public class ReservationService {
 
+    public static final String SCOPE_ORDER_RESERVATION = "ORDER_RESERVATION";
+    public static final String SCOPE_RESERVATION_RELEASE = "RESERVATION_RELEASE";
+
     private static final Logger log = LoggerFactory.getLogger(ReservationService.class);
 
     private final JdbcReservationOperations jdbcReservationOperations;
     private final ReservationRepository reservationRepository;
     private final ReservationAllocationRepository reservationAllocationRepository;
+    @SuppressWarnings("unused")
     private final OrderItemRepository orderItemRepository;
     private final IdempotencyService idempotencyService;
-    private final PlatformTransactionManager transactionManager;
+    private final RetryableTransactionExecutor retryableTransactionExecutor;
     private final long defaultTtlMinutes;
     private final AuditLogService auditLogService;
 
@@ -71,16 +80,16 @@ public class ReservationService {
             ReservationAllocationRepository reservationAllocationRepository,
             OrderItemRepository orderItemRepository,
             IdempotencyService idempotencyService,
-            PlatformTransactionManager transactionManager,
+            RetryableTransactionExecutor retryableTransactionExecutor,
             ReservationProperties reservationProperties,
             AuditLogService auditLogService
     ) {
         this.jdbcReservationOperations = Objects.requireNonNull(jdbcReservationOperations, "jdbcReservationOperations must not be null");
         this.reservationRepository = Objects.requireNonNull(reservationRepository, "reservationRepository must not be null");
         this.reservationAllocationRepository = Objects.requireNonNull(reservationAllocationRepository, "reservationAllocationRepository must not be null");
-        this.orderItemRepository = Objects.requireNonNull(orderItemRepository, "orderItemRepository must not be null");
+        this.orderItemRepository = orderItemRepository;
         this.idempotencyService = Objects.requireNonNull(idempotencyService, "idempotencyService must not be null");
-        this.transactionManager = Objects.requireNonNull(transactionManager, "transactionManager must not be null");
+        this.retryableTransactionExecutor = Objects.requireNonNull(retryableTransactionExecutor, "retryableTransactionExecutor must not be null");
         Objects.requireNonNull(reservationProperties, "reservationProperties must not be null");
         if (reservationProperties.getDefaultTtlMinutes() <= 0) {
             throw new IllegalArgumentException("stockguard.reservation.default-ttl-minutes must be strictly greater than zero");
@@ -96,15 +105,39 @@ public class ReservationService {
             OrderItemRepository orderItemRepository,
             IdempotencyService idempotencyService,
             PlatformTransactionManager transactionManager,
+            ReservationProperties reservationProperties,
+            AuditLogService auditLogService
+    ) {
+        this(
+                jdbcReservationOperations,
+                reservationRepository,
+                reservationAllocationRepository,
+                orderItemRepository,
+                idempotencyService,
+                new RetryableTransactionExecutor(Objects.requireNonNull(transactionManager, "transactionManager must not be null")),
+                reservationProperties,
+                auditLogService
+        );
+    }
+
+    public ReservationService(
+            JdbcReservationOperations jdbcReservationOperations,
+            ReservationRepository reservationRepository,
+            ReservationAllocationRepository reservationAllocationRepository,
+            OrderItemRepository orderItemRepository,
+            IdempotencyService idempotencyService,
+            PlatformTransactionManager transactionManager,
             long defaultTtlMinutes,
             AuditLogService auditLogService
     ) {
         this.jdbcReservationOperations = Objects.requireNonNull(jdbcReservationOperations, "jdbcReservationOperations must not be null");
         this.reservationRepository = Objects.requireNonNull(reservationRepository, "reservationRepository must not be null");
         this.reservationAllocationRepository = Objects.requireNonNull(reservationAllocationRepository, "reservationAllocationRepository must not be null");
-        this.orderItemRepository = Objects.requireNonNull(orderItemRepository, "orderItemRepository must not be null");
+        this.orderItemRepository = orderItemRepository;
         this.idempotencyService = Objects.requireNonNull(idempotencyService, "idempotencyService must not be null");
-        this.transactionManager = Objects.requireNonNull(transactionManager, "transactionManager must not be null");
+        this.retryableTransactionExecutor = new RetryableTransactionExecutor(
+                Objects.requireNonNull(transactionManager, "transactionManager must not be null")
+        );
         if (defaultTtlMinutes <= 0) {
             throw new IllegalArgumentException("stockguard.reservation.default-ttl-minutes must be strictly greater than zero");
         }
@@ -135,10 +168,9 @@ public class ReservationService {
     }
 
     /**
-     * Executes atomic multi-warehouse inventory reservation with fresh-transaction retry
-     * for transient concurrency failures.
+     * Executes atomic multi-warehouse inventory reservation and returns the idempotent HTTP outcome.
      */
-    public ReservationResponse createReservation(
+    public IdempotentOutcome<ReservationResponse> createReservationOutcome(
             UUID organizationId,
             UUID actorUserId,
             UUID orderId,
@@ -147,73 +179,74 @@ public class ReservationService {
         if (orderId == null) {
             throw new InvalidOperationException("Order ID must not be null");
         }
+        String validKey = IdempotencyService.validateMandatoryKey(idempotencyKey);
 
-        int maxAttempts = 3;
-        int attempt = 0;
-        while (true) {
-            attempt++;
-            try {
-                return executeReservationInTransaction(organizationId, actorUserId, orderId, idempotencyKey);
-            } catch (Exception ex) {
-                if (attempt < maxAttempts && TransferService.isTransientLockFailure(ex)) {
-                    log.warn("Transient lock failure on reservation attempt {}/{}: {}. Retrying in fresh transaction...",
-                            attempt, maxAttempts, ex.getMessage());
-                    try {
-                        Thread.sleep(25L * attempt + (long) (Math.random() * 25));
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        throw new IllegalStateException("Reservation interrupted during retry backoff", ie);
-                    }
-                } else {
-                    throw ex;
-                }
-            }
-        }
+        return retryableTransactionExecutor.executeWithRetry(
+                SCOPE_ORDER_RESERVATION,
+                () -> idempotencyService.executeOutcome(
+                        organizationId,
+                        actorUserId,
+                        SCOPE_ORDER_RESERVATION,
+                        Map.of("orderId", orderId.toString()),
+                        validKey,
+                        new CreateReservationRequest(orderId),
+                        ReservationResponse.class,
+                        () -> executeReservationOutcome(organizationId, actorUserId, orderId)
+                )
+        );
     }
 
-    private ReservationResponse executeReservationInTransaction(
+    public ReservationResponse createReservation(
             UUID organizationId,
             UUID actorUserId,
             UUID orderId,
             String idempotencyKey
     ) {
-        TransactionTemplate template = new TransactionTemplate(transactionManager);
-        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-
-        return template.execute(status -> idempotencyService.execute(
-                organizationId,
-                actorUserId,
-                "ORDER_RESERVATION",
-                idempotencyKey,
-                new CreateReservationRequest(orderId),
-                ReservationResponse.class,
-                200, // HTTP 200 OK
-                () -> executeReservationLogic(organizationId, actorUserId, orderId)
-        ));
+        return unwrapOrThrow(createReservationOutcome(organizationId, actorUserId, orderId, idempotencyKey));
     }
 
-    private ReservationResponse executeReservationLogic(
+    private OperationOutcome<ReservationResponse> executeReservationOutcome(
             UUID organizationId,
             UUID actorUserId,
             UUID orderId
     ) {
         // 1. Lock order row FOR UPDATE and revalidate
-        LockedOrderInfo order = jdbcReservationOperations.lockOrder(organizationId, orderId)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
+        Optional<LockedOrderInfo> orderOpt = jdbcReservationOperations.lockOrder(organizationId, orderId);
+        if (orderOpt.isEmpty()) {
+            return OperationOutcome.rejected(
+                    HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND",
+                    "Order not found: " + orderId,
+                    orderId, Collections.emptyMap()
+            );
+        }
+        LockedOrderInfo order = orderOpt.get();
 
         if (order.status() != OrderStatus.PENDING) {
-            throw new InvalidOrderStateException("Order must be in PENDING status to reserve inventory, but is " + order.status());
+            return OperationOutcome.rejected(
+                    HttpStatus.CONFLICT, "INVALID_ORDER_STATE",
+                    "Order must be in PENDING status to reserve inventory, but is " + order.status(),
+                    orderId, Map.of("currentStatus", order.status().name())
+            );
         }
 
-        List<OrderItem> orderItems = orderItemRepository.findAllByOrganizationIdAndOrderIdOrderByLineNumberAsc(organizationId, orderId);
+        List<LockedOrderItemAllocationRow> orderItems =
+                jdbcReservationOperations.findOrderItemsForReservation(organizationId, orderId);
         if (orderItems.isEmpty()) {
-            throw new InvalidOperationException("Order has no line items to reserve");
+            return OperationOutcome.rejected(
+                    HttpStatus.BAD_REQUEST, "EMPTY_ORDER_ITEMS",
+                    "Order has no line items to reserve",
+                    orderId, Collections.emptyMap()
+            );
         }
 
-        // 2. Lock reservation row FOR UPDATE and revalidate no reservation exists
-        Optional<LockedReservationInfo> existingRes = jdbcReservationOperations.lockReservationForOrder(organizationId, orderId);
+        // 2. Lock ACTIVE reservation row FOR UPDATE (released/expired historical reservations do not block re-reservation of PENDING orders)
+        Optional<LockedReservationInfo> existingRes = jdbcReservationOperations.lockActiveReservationForOrder(organizationId, orderId);
         if (existingRes.isPresent()) {
-            throw new InvalidOrderStateException("Order already has a reservation with status: " + existingRes.get().status());
+            return OperationOutcome.rejected(
+                    HttpStatus.CONFLICT, "INVALID_ORDER_STATE",
+                    "Order already has a reservation with status: " + existingRes.get().status(),
+                    existingRes.get().id(), Map.of("orderId", orderId)
+            );
         }
 
         // 3. Lock warehouse rows using FOR SHARE, sorted by warehouse ID ascending
@@ -223,7 +256,11 @@ public class ReservationService {
                 .toList();
 
         if (activeWarehouses.isEmpty()) {
-            throw new InsufficientStockException("No active warehouses available for reservation");
+            return OperationOutcome.rejected(
+                    HttpStatus.CONFLICT, "INSUFFICIENT_STOCK",
+                    "No active warehouses available for reservation",
+                    orderId, Collections.emptyMap()
+            );
         }
 
         // Business allocation priority: priority ASC, normalized_code ASC
@@ -235,7 +272,7 @@ public class ReservationService {
 
         // 4. Lock product rows using FOR SHARE, sorted by product ID ascending
         List<UUID> distinctProductIds = orderItems.stream()
-                .map(OrderItem::getProductId)
+                .map(LockedOrderItemAllocationRow::productId)
                 .distinct()
                 .sorted()
                 .toList();
@@ -249,15 +286,22 @@ public class ReservationService {
         for (UUID pid : distinctProductIds) {
             LockedProductInfo p = productMap.get(pid);
             if (p == null) {
-                throw new ResourceNotFoundException("Product not found: " + pid);
+                return OperationOutcome.rejected(
+                        HttpStatus.NOT_FOUND, "PRODUCT_NOT_FOUND",
+                        "Product not found: " + pid,
+                        pid, Collections.emptyMap()
+                );
             }
             if (!p.active()) {
-                throw new InvalidOperationException("Product is inactive: " + p.sku());
+                return OperationOutcome.rejected(
+                        HttpStatus.CONFLICT, "PRODUCT_INACTIVE",
+                        "Product is inactive: " + p.sku(),
+                        p.id(), Map.of("sku", p.sku())
+                );
             }
         }
 
         // 5. Lock inventory balance rows using FOR UPDATE, sorted by product_id ASC, warehouse_id ASC
-        // Missing rows represent zero stock and are NOT auto-created
         List<InventoryBalance> lockedBalances = jdbcReservationOperations.lockAndGetExistingBalances(organizationId, distinctProductIds);
         Map<ProductWarehouseKey, InventoryBalance> balanceMap = new HashMap<>();
         for (InventoryBalance b : lockedBalances) {
@@ -265,30 +309,34 @@ public class ReservationService {
         }
 
         // Initialize shared mutable availability map across all warehouses and products
-        Map<ProductWarehouseKey, Long> availableStock = new HashMap<>();
+        Map<ProductWarehouseKey, BigDecimal> availableStock = new HashMap<>();
         for (UUID pid : distinctProductIds) {
             for (LockedWarehouseInfo wh : activeWarehouses) {
                 ProductWarehouseKey key = new ProductWarehouseKey(pid, wh.id());
                 InventoryBalance b = balanceMap.get(key);
-                long avail = (b != null) ? Math.max(0L, b.getOnHand() - b.getReserved()) : 0L;
+                BigDecimal avail = BigDecimal.ZERO;
+                if (b != null) {
+                    BigDecimal diff = b.getOnHandDecimal().subtract(b.getReservedDecimal());
+                    avail = diff.compareTo(BigDecimal.ZERO) > 0 ? NumericQuantityValidator.normalize(diff) : BigDecimal.ZERO;
+                }
                 availableStock.put(key, avail);
             }
         }
 
-        // 6. Multi-warehouse deterministic allocation algorithm
+        // 6. Multi-warehouse deterministic allocation algorithm (BigDecimal)
         List<PlannedAllocation> plannedAllocations = new ArrayList<>();
 
-        for (OrderItem item : orderItems) {
-            UUID orderItemId = item.getId();
-            UUID productId = item.getProductId();
-            long requestedQty = item.getQuantity();
+        for (LockedOrderItemAllocationRow item : orderItems) {
+            UUID orderItemId = item.id();
+            UUID productId = item.productId();
+            BigDecimal requestedQty = NumericQuantityValidator.normalize(item.quantity());
 
             // Preference: single warehouse that can fulfill the entire line
             LockedWarehouseInfo singleWh = null;
             for (LockedWarehouseInfo wh : allocationWarehouses) {
                 ProductWarehouseKey key = new ProductWarehouseKey(productId, wh.id());
-                long currentAvail = availableStock.getOrDefault(key, 0L);
-                if (currentAvail >= requestedQty) {
+                BigDecimal currentAvail = availableStock.getOrDefault(key, BigDecimal.ZERO);
+                if (currentAvail.compareTo(requestedQty) >= 0) {
                     singleWh = wh;
                     break;
                 }
@@ -296,59 +344,61 @@ public class ReservationService {
 
             if (singleWh != null) {
                 ProductWarehouseKey key = new ProductWarehouseKey(productId, singleWh.id());
-                long currentAvail = availableStock.get(key);
-                availableStock.put(key, currentAvail - requestedQty);
+                BigDecimal currentAvail = availableStock.get(key);
+                availableStock.put(key, NumericQuantityValidator.normalize(currentAvail.subtract(requestedQty)));
                 plannedAllocations.add(new PlannedAllocation(orderItemId, productId, singleWh.id(), requestedQty));
             } else {
                 // Split line across eligible warehouses in priority order
-                long remainingNeeded = requestedQty;
+                BigDecimal remainingNeeded = requestedQty;
                 for (LockedWarehouseInfo wh : allocationWarehouses) {
-                    if (remainingNeeded == 0) {
+                    if (remainingNeeded.compareTo(BigDecimal.ZERO) == 0) {
                         break;
                     }
                     ProductWarehouseKey key = new ProductWarehouseKey(productId, wh.id());
-                    long currentAvail = availableStock.getOrDefault(key, 0L);
-                    if (currentAvail > 0) {
-                        long allocQty = Math.min(remainingNeeded, currentAvail);
-                        availableStock.put(key, currentAvail - allocQty);
-                        remainingNeeded -= allocQty;
+                    BigDecimal currentAvail = availableStock.getOrDefault(key, BigDecimal.ZERO);
+                    if (currentAvail.compareTo(BigDecimal.ZERO) > 0) {
+                        BigDecimal allocQty = remainingNeeded.min(currentAvail);
+                        availableStock.put(key, NumericQuantityValidator.normalize(currentAvail.subtract(allocQty)));
+                        remainingNeeded = NumericQuantityValidator.normalize(remainingNeeded.subtract(allocQty));
                         plannedAllocations.add(new PlannedAllocation(orderItemId, productId, wh.id(), allocQty));
                     }
                 }
 
-                if (remainingNeeded > 0) {
-                    throw new InsufficientStockException(
-                            "Insufficient stock to reserve order item " + item.getId() +
-                            " (SKU: " + item.getSkuSnapshot() + "). Requested: " + requestedQty +
-                            ", unfulfilled: " + remainingNeeded
+                if (remainingNeeded.compareTo(BigDecimal.ZERO) > 0) {
+                    return OperationOutcome.rejected(
+                            HttpStatus.CONFLICT, "INSUFFICIENT_STOCK",
+                            "Insufficient stock to reserve order item " + item.id()
+                                    + " (SKU: " + item.skuSnapshot() + "). Requested: "
+                                    + NumericQuantityValidator.toPlainString(requestedQty)
+                                    + ", unfulfilled: " + NumericQuantityValidator.toPlainString(remainingNeeded),
+                            productId, Map.of("orderItemId", item.id(), "sku", item.skuSnapshot())
                     );
                 }
             }
         }
 
         // Verify total allocated for each line equals requested
-        for (OrderItem item : orderItems) {
-            long totalAlloc = plannedAllocations.stream()
-                    .filter(a -> a.orderItemId().equals(item.getId()))
-                    .mapToLong(PlannedAllocation::quantity)
-                    .sum();
-            if (totalAlloc != item.getQuantity()) {
-                throw new IllegalStateException("Allocation quantity mismatch for order item " + item.getId() +
-                        ": requested=" + item.getQuantity() + ", allocated=" + totalAlloc);
+        for (LockedOrderItemAllocationRow item : orderItems) {
+            BigDecimal totalAlloc = plannedAllocations.stream()
+                    .filter(a -> a.orderItemId().equals(item.id()))
+                    .map(PlannedAllocation::quantity)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            if (totalAlloc.compareTo(item.quantity()) != 0) {
+                throw new IllegalStateException("Allocation quantity mismatch for order item " + item.id()
+                        + ": requested=" + NumericQuantityValidator.toPlainString(item.quantity())
+                        + ", allocated=" + NumericQuantityValidator.toPlainString(totalAlloc));
             }
         }
 
         // 7. Atomic database operations
         UUID reservationId = UUID.randomUUID();
 
-        // A. Insert reservation header (PostgreSQL calculates expires_at using its database clock via NOW() + (? * INTERVAL '1 minute'))
         InsertedReservationHeader header = jdbcReservationOperations.insertReservation(
                 reservationId, organizationId, orderId, defaultTtlMinutes
         );
         Instant dbCreatedAt = header.createdAt();
         Instant dbExpiresAt = header.expiresAt();
 
-        // B. Insert reservation allocations
         List<ReservationAllocationResponse> allocationResponses = new ArrayList<>(plannedAllocations.size());
         for (PlannedAllocation a : plannedAllocations) {
             UUID allocId = UUID.randomUUID();
@@ -360,17 +410,15 @@ public class ReservationService {
             ));
         }
 
-        // C. Insert inventory transaction header
         UUID txId = UUID.randomUUID();
         jdbcReservationOperations.insertInventoryTransaction(
                 txId, organizationId, "RESERVATION", "ORDER", orderId, "Inventory hold for order " + orderId, actorUserId
         );
 
-        // D. Aggregate reserved deltas per product-warehouse and update balances and ledgers in canonical order
-        Map<ProductWarehouseKey, Long> totalReservedByPw = new LinkedHashMap<>();
+        Map<ProductWarehouseKey, BigDecimal> totalReservedByPw = new LinkedHashMap<>();
         for (PlannedAllocation a : plannedAllocations) {
             ProductWarehouseKey key = new ProductWarehouseKey(a.productId(), a.warehouseId());
-            totalReservedByPw.merge(key, a.quantity(), Long::sum);
+            totalReservedByPw.merge(key, a.quantity(), BigDecimal::add);
         }
 
         List<ProductWarehouseKey> sortedKeys = new ArrayList<>(totalReservedByPw.keySet());
@@ -378,7 +426,7 @@ public class ReservationService {
 
         int entryNumber = 1;
         for (ProductWarehouseKey key : sortedKeys) {
-            long reservedDelta = totalReservedByPw.get(key);
+            BigDecimal reservedDelta = NumericQuantityValidator.normalize(totalReservedByPw.get(key));
             InventoryBalance balance = balanceMap.get(key);
             if (balance == null) {
                 throw new IllegalStateException("Unexpected missing balance for allocated product " + key.productId());
@@ -386,13 +434,14 @@ public class ReservationService {
 
             jdbcReservationOperations.updateInventoryBalanceReserved(balance.getId(), organizationId, reservedDelta);
             jdbcReservationOperations.insertInventoryLedgerEntry(
-                    UUID.randomUUID(), organizationId, txId, entryNumber++, key.productId(), key.warehouseId(), 0L, reservedDelta
+                    UUID.randomUUID(), organizationId, txId, entryNumber++, key.productId(), key.warehouseId(),
+                    BigDecimal.ZERO, reservedDelta
             );
         }
 
-        long totalReservedQty = plannedAllocations.stream()
-                .mapToLong(PlannedAllocation::quantity)
-                .sum();
+        BigDecimal totalReservedQty = plannedAllocations.stream()
+                .map(PlannedAllocation::quantity)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         auditLogService.logReservationCreated(
                 organizationId,
                 actorUserId,
@@ -404,7 +453,7 @@ public class ReservationService {
                 txId
         );
 
-        return new ReservationResponse(
+        ReservationResponse response = new ReservationResponse(
                 reservationId,
                 organizationId,
                 orderId,
@@ -414,12 +463,270 @@ public class ReservationService {
                 dbCreatedAt,
                 header.updatedAt()
         );
+        return OperationOutcome.ok(response, reservationId);
+    }
+
+    /**
+     * Releases an ACTIVE reservation by reservation ID without modifying order status (order remains PENDING
+     * so it can be re-reserved). Rejects CONFIRMED/FULFILLED/CANCELLED/EXPIRED orders cleanly.
+     */
+    public IdempotentOutcome<ReservationResponse> releaseReservationOutcome(
+            UUID organizationId,
+            UUID actorUserId,
+            UUID reservationId,
+            String idempotencyKey
+    ) {
+        if (reservationId == null) {
+            throw new InvalidOperationException("Reservation ID must not be null");
+        }
+        String validKey = IdempotencyService.validateMandatoryKey(idempotencyKey);
+
+        return retryableTransactionExecutor.executeWithRetry(
+                SCOPE_RESERVATION_RELEASE,
+                () -> idempotencyService.executeOutcome(
+                        organizationId,
+                        actorUserId,
+                        SCOPE_RESERVATION_RELEASE,
+                        Map.of("reservationId", reservationId.toString()),
+                        validKey,
+                        Map.of("reservationId", reservationId.toString()),
+                        ReservationResponse.class,
+                        () -> executeReleaseByReservationIdOutcome(organizationId, actorUserId, reservationId)
+                )
+        );
+    }
+
+    public ReservationResponse releaseReservation(
+            UUID organizationId,
+            UUID actorUserId,
+            UUID reservationId,
+            String idempotencyKey
+    ) {
+        return unwrapOrThrow(releaseReservationOutcome(organizationId, actorUserId, reservationId, idempotencyKey));
+    }
+
+    /**
+     * Releases an ACTIVE reservation for an order ID without modifying order status (order remains PENDING
+     * so it can be re-reserved).
+     */
+    public IdempotentOutcome<ReservationResponse> releaseReservationForOrderOutcome(
+            UUID organizationId,
+            UUID actorUserId,
+            UUID orderId,
+            String idempotencyKey
+    ) {
+        if (orderId == null) {
+            throw new InvalidOperationException("Order ID must not be null");
+        }
+        String validKey = IdempotencyService.validateMandatoryKey(idempotencyKey);
+
+        return retryableTransactionExecutor.executeWithRetry(
+                SCOPE_RESERVATION_RELEASE,
+                () -> idempotencyService.executeOutcome(
+                        organizationId,
+                        actorUserId,
+                        SCOPE_RESERVATION_RELEASE,
+                        Map.of("orderId", orderId.toString()),
+                        validKey,
+                        Map.of("orderId", orderId.toString()),
+                        ReservationResponse.class,
+                        () -> executeReleaseUnderOrderOutcome(organizationId, actorUserId, orderId, null)
+                )
+        );
+    }
+
+    public ReservationResponse releaseReservationForOrder(
+            UUID organizationId,
+            UUID actorUserId,
+            UUID orderId,
+            String idempotencyKey
+    ) {
+        return unwrapOrThrow(releaseReservationForOrderOutcome(organizationId, actorUserId, orderId, idempotencyKey));
+    }
+
+    private OperationOutcome<ReservationResponse> executeReleaseByReservationIdOutcome(
+            UUID organizationId,
+            UUID actorUserId,
+            UUID reservationId
+    ) {
+        // Read order_id without locking first so canonical Order -> Reservation lock order is preserved
+        Optional<UUID> orderIdOpt = jdbcReservationOperations.findOrderIdByReservationId(organizationId, reservationId);
+        if (orderIdOpt.isEmpty()) {
+            return OperationOutcome.rejected(
+                    HttpStatus.NOT_FOUND, "RESERVATION_NOT_FOUND",
+                    "Reservation not found: " + reservationId,
+                    reservationId, Collections.emptyMap()
+            );
+        }
+        return executeReleaseUnderOrderOutcome(organizationId, actorUserId, orderIdOpt.get(), reservationId);
+    }
+
+    private OperationOutcome<ReservationResponse> executeReleaseUnderOrderOutcome(
+            UUID organizationId,
+            UUID actorUserId,
+            UUID orderId,
+            UUID expectedReservationId
+    ) {
+        // 1. Lock order FOR UPDATE (Tier 1)
+        Optional<LockedOrderInfo> orderOpt = jdbcReservationOperations.lockOrder(organizationId, orderId);
+        if (orderOpt.isEmpty()) {
+            return OperationOutcome.rejected(
+                    HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND",
+                    "Order not found: " + orderId,
+                    orderId, Collections.emptyMap()
+            );
+        }
+        LockedOrderInfo order = orderOpt.get();
+
+        // 2. Lock reservation FOR UPDATE (Tier 2)
+        UUID targetReservationId;
+        String currentResStatus;
+        if (expectedReservationId != null) {
+            Optional<LockedReservationByIdInfo> resOpt = jdbcReservationOperations.lockReservationById(organizationId, expectedReservationId);
+            if (resOpt.isEmpty()) {
+                return OperationOutcome.rejected(
+                        HttpStatus.NOT_FOUND, "RESERVATION_NOT_FOUND",
+                        "Reservation not found: " + expectedReservationId,
+                        expectedReservationId, Collections.emptyMap()
+                );
+            }
+            targetReservationId = resOpt.get().id();
+            currentResStatus = resOpt.get().status();
+        } else {
+            Optional<LockedReservationInfo> resOpt = jdbcReservationOperations.lockActiveReservationForOrder(organizationId, orderId);
+            if (resOpt.isEmpty()) {
+                if (order.status() != OrderStatus.PENDING) {
+                    return OperationOutcome.rejected(
+                            HttpStatus.CONFLICT, "INVALID_ORDER_STATE",
+                            "Reservations cannot be released when order is in status: " + order.status(),
+                            orderId, Map.of("currentStatus", order.status().name())
+                    );
+                }
+                return OperationOutcome.rejected(
+                        HttpStatus.CONFLICT, "INVALID_RESERVATION_STATE",
+                        "Order has no ACTIVE reservation to release: " + orderId,
+                        orderId, Collections.emptyMap()
+                );
+            }
+            targetReservationId = resOpt.get().id();
+            currentResStatus = resOpt.get().status();
+        }
+
+        if (order.status() != OrderStatus.PENDING) {
+            return OperationOutcome.rejected(
+                    HttpStatus.CONFLICT, "INVALID_ORDER_STATE",
+                    "Only PENDING orders may release reservations directly, but order status is: " + order.status(),
+                    orderId, Map.of("currentStatus", order.status().name())
+            );
+        }
+
+        if (!"ACTIVE".equals(currentResStatus)) {
+            return OperationOutcome.rejected(
+                    HttpStatus.CONFLICT, "INVALID_RESERVATION_STATE",
+                    "Reservation must be ACTIVE to release, but was: " + currentResStatus,
+                    targetReservationId, Map.of("currentStatus", currentResStatus)
+            );
+        }
+
+        // 3. Retrieve allocations and lock balances in canonical order
+        List<LockedAllocationInfo> allocations =
+                jdbcReservationOperations.getReservationAllocations(organizationId, targetReservationId);
+
+        UUID releaseTxId = null;
+        if (!allocations.isEmpty()) {
+            Map<ProductWarehouseKey, BigDecimal> totalReservedByPw = new LinkedHashMap<>();
+            Set<UUID> distinctProductIds = new TreeSet<>();
+            for (LockedAllocationInfo a : allocations) {
+                ProductWarehouseKey key = new ProductWarehouseKey(a.productId(), a.warehouseId());
+                totalReservedByPw.merge(key, NumericQuantityValidator.normalize(a.quantity()), BigDecimal::add);
+                distinctProductIds.add(a.productId());
+            }
+
+            List<InventoryBalance> lockedBalances = jdbcReservationOperations.lockAndGetExistingBalances(
+                    organizationId, new ArrayList<>(distinctProductIds)
+            );
+            Map<ProductWarehouseKey, InventoryBalance> balanceMap = new HashMap<>();
+            for (InventoryBalance b : lockedBalances) {
+                balanceMap.put(new ProductWarehouseKey(b.getProductId(), b.getWarehouseId()), b);
+            }
+
+            for (Map.Entry<ProductWarehouseKey, BigDecimal> entry : totalReservedByPw.entrySet()) {
+                ProductWarehouseKey key = entry.getKey();
+                BigDecimal releaseQty = entry.getValue();
+                InventoryBalance balance = balanceMap.get(key);
+                if (balance == null) {
+                    throw new IllegalStateException("Missing inventory balance for allocated product " + key.productId());
+                }
+                if (balance.getReservedDecimal().compareTo(releaseQty) < 0) {
+                    throw new IllegalStateException("Reserved balance for product " + key.productId()
+                            + " in warehouse " + key.warehouseId() + " (" + balance.getReservedDecimal()
+                            + ") is less than release quantity: " + releaseQty);
+                }
+            }
+
+            UUID txId = UUID.randomUUID();
+            releaseTxId = txId;
+            jdbcReservationOperations.insertInventoryTransaction(
+                    txId, organizationId, "RELEASE", "ORDER", orderId,
+                    "Manual release for reservation " + targetReservationId, actorUserId
+            );
+
+            List<ProductWarehouseKey> sortedKeys = new ArrayList<>(totalReservedByPw.keySet());
+            Collections.sort(sortedKeys);
+
+            int entryNumber = 1;
+            for (ProductWarehouseKey key : sortedKeys) {
+                BigDecimal releaseQty = NumericQuantityValidator.normalize(totalReservedByPw.get(key));
+                InventoryBalance balance = balanceMap.get(key);
+                jdbcReservationOperations.updateInventoryBalanceRelease(balance.getId(), organizationId, releaseQty);
+                jdbcReservationOperations.insertInventoryLedgerEntry(
+                        UUID.randomUUID(), organizationId, txId, entryNumber++, key.productId(), key.warehouseId(),
+                        BigDecimal.ZERO, releaseQty.negate()
+                );
+            }
+        }
+
+        // 4. Mark reservation RELEASED while preserving Order PENDING status
+        jdbcReservationOperations.updateReservationStatus(organizationId, targetReservationId, ReservationStatus.RELEASED);
+
+        auditLogService.logReservationReleased(
+                organizationId,
+                actorUserId,
+                targetReservationId,
+                orderId,
+                "Manual reservation release",
+                releaseTxId
+        );
+
+        ReservationResponse released = jdbcReservationOperations.findReservationSummary(organizationId, targetReservationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Reservation not found after release: " + targetReservationId));
+        return OperationOutcome.ok(released, targetReservationId);
+    }
+
+    private static ReservationResponse unwrapOrThrow(IdempotentOutcome<ReservationResponse> outcome) {
+        if (!outcome.isRejected()) {
+            return outcome.body();
+        }
+        Map<String, Object> errorBody = outcome.errorBody() != null ? outcome.errorBody() : Collections.emptyMap();
+        String code = Objects.toString(errorBody.get("code"), "INVALID_OPERATION");
+        String message = Objects.toString(errorBody.get("message"), "Reservation operation rejected");
+
+        if (outcome.statusCode() == HttpStatus.NOT_FOUND.value()) {
+            throw new ResourceNotFoundException(message);
+        }
+        if ("INVALID_ORDER_STATE".equals(code)) {
+            throw new InvalidOrderStateException(message);
+        }
+        if ("INSUFFICIENT_STOCK".equals(code)) {
+            throw new InsufficientStockException(message);
+        }
+        throw new InvalidOperationException(message);
     }
 
     private record PlannedAllocation(
             UUID orderItemId,
             UUID productId,
             UUID warehouseId,
-            long quantity
+            BigDecimal quantity
     ) {}
 }

@@ -174,5 +174,15 @@ class ReservationExpirationConfigurationTest {
 
         var resError = worker.runExpirationSweep();
         assertThat(resError.failureCount()).isEqualTo(1);
+
+        // 4. ContextClosedEvent triggers graceful shutdown stop without invoking expirationService
+        org.mockito.Mockito.reset(mockService);
+        var ctx = new org.springframework.context.support.StaticApplicationContext();
+        ctx.refresh();
+        worker.onApplicationEvent(new org.springframework.context.event.ContextClosedEvent(ctx));
+        var resShutdown = worker.runExpirationSweep();
+        assertThat(resShutdown.examinedCount()).isEqualTo(0);
+        org.mockito.Mockito.verifyNoInteractions(mockService);
+        ctx.close();
     }
 }

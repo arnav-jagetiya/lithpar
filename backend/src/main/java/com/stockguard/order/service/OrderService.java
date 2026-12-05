@@ -3,8 +3,16 @@ package com.stockguard.order.service;
 import com.stockguard.audit.service.AuditLogService;
 import com.stockguard.inventory.domain.InventoryBalance;
 import com.stockguard.inventory.repository.JdbcInventoryOperations.ProductWarehouseKey;
-import com.stockguard.order.domain.*;
-import com.stockguard.order.dto.*;
+import com.stockguard.order.domain.MonetaryValidator;
+import com.stockguard.order.domain.Order;
+import com.stockguard.order.domain.OrderItem;
+import com.stockguard.order.domain.OrderStatus;
+import com.stockguard.order.dto.CreateOrderRequest;
+import com.stockguard.order.dto.OrderDetailResponse;
+import com.stockguard.order.dto.OrderItemRequest;
+import com.stockguard.order.dto.OrderItemResponse;
+import com.stockguard.order.dto.OrderLifecycleActionRequest;
+import com.stockguard.order.dto.OrderResponse;
 import com.stockguard.order.exception.InvalidOrderStateException;
 import com.stockguard.order.repository.JdbcOrderOperations;
 import com.stockguard.order.repository.OrderItemRepository;
@@ -14,30 +22,39 @@ import com.stockguard.reservation.repository.JdbcReservationOperations;
 import com.stockguard.reservation.repository.JdbcReservationOperations.LockedAllocationInfo;
 import com.stockguard.reservation.repository.JdbcReservationOperations.LockedOrderInfo;
 import com.stockguard.reservation.repository.JdbcReservationOperations.LockedReservationInfo;
+import com.stockguard.shared.exception.DuplicateResourceException;
 import com.stockguard.shared.exception.InsufficientStockException;
 import com.stockguard.shared.exception.InvalidOperationException;
 import com.stockguard.shared.exception.ResourceNotFoundException;
 import com.stockguard.shared.idempotency.IdempotencyService;
-import com.stockguard.transfer.service.TransferService;
+import com.stockguard.shared.idempotency.IdempotencyService.IdempotentOutcome;
+import com.stockguard.shared.idempotency.OperationOutcome;
+import com.stockguard.shared.transaction.RetryableTransactionExecutor;
+import com.stockguard.shared.validation.NumericQuantityValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.*;
 
 /**
- * Service managing customer order creation, line item persistence with immutable snapshots,
- * order lifecycle transitions (confirmation, cancellation, fulfillment), and retrieval
- * within tenant organization boundaries.
+ * Service managing customer order creation, line item persistence with immutable snapshots
+ * (including unit of measure), order lifecycle transitions (confirmation, cancellation,
+ * fulfillment), and retrieval within tenant organization boundaries.
  */
 @Service
 public class OrderService {
+
+    public static final String SCOPE_ORDER_CREATE = "ORDER_CREATE";
+    public static final String SCOPE_ORDER_CONFIRM = "ORDER_CONFIRMATION";
+    public static final String SCOPE_ORDER_CANCEL = "ORDER_CANCELLATION";
+    public static final String SCOPE_ORDER_FULFILL = "ORDER_FULFILLMENT";
 
     private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 
@@ -46,7 +63,7 @@ public class OrderService {
     private final JdbcOrderOperations jdbcOrderOperations;
     private final JdbcReservationOperations jdbcReservationOperations;
     private final IdempotencyService idempotencyService;
-    private final PlatformTransactionManager transactionManager;
+    private final RetryableTransactionExecutor retryableTransactionExecutor;
     private final AuditLogService auditLogService;
 
     @Autowired
@@ -56,7 +73,7 @@ public class OrderService {
             JdbcOrderOperations jdbcOrderOperations,
             JdbcReservationOperations jdbcReservationOperations,
             IdempotencyService idempotencyService,
-            PlatformTransactionManager transactionManager,
+            RetryableTransactionExecutor retryableTransactionExecutor,
             AuditLogService auditLogService
     ) {
         this.orderRepository = Objects.requireNonNull(orderRepository, "orderRepository must not be null");
@@ -64,8 +81,28 @@ public class OrderService {
         this.jdbcOrderOperations = Objects.requireNonNull(jdbcOrderOperations, "jdbcOrderOperations must not be null");
         this.jdbcReservationOperations = jdbcReservationOperations;
         this.idempotencyService = Objects.requireNonNull(idempotencyService, "idempotencyService must not be null");
-        this.transactionManager = Objects.requireNonNull(transactionManager, "transactionManager must not be null");
+        this.retryableTransactionExecutor = Objects.requireNonNull(retryableTransactionExecutor, "retryableTransactionExecutor must not be null");
         this.auditLogService = Objects.requireNonNull(auditLogService, "auditLogService must not be null");
+    }
+
+    public OrderService(
+            OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
+            JdbcOrderOperations jdbcOrderOperations,
+            JdbcReservationOperations jdbcReservationOperations,
+            IdempotencyService idempotencyService,
+            PlatformTransactionManager transactionManager,
+            AuditLogService auditLogService
+    ) {
+        this(
+                orderRepository,
+                orderItemRepository,
+                jdbcOrderOperations,
+                jdbcReservationOperations,
+                idempotencyService,
+                new RetryableTransactionExecutor(Objects.requireNonNull(transactionManager, "transactionManager must not be null")),
+                auditLogService
+        );
     }
 
     public OrderService(
@@ -76,56 +113,57 @@ public class OrderService {
             PlatformTransactionManager transactionManager,
             AuditLogService auditLogService
     ) {
-        this(orderRepository, orderItemRepository, jdbcOrderOperations, null, idempotencyService, transactionManager, auditLogService);
+        this(
+                orderRepository,
+                orderItemRepository,
+                jdbcOrderOperations,
+                null,
+                idempotencyService,
+                new RetryableTransactionExecutor(Objects.requireNonNull(transactionManager, "transactionManager must not be null")),
+                auditLogService
+        );
     }
 
     /**
-     * Creates a new customer order with line items in PENDING status.
-     * Enforces monetary precision, locks referenced products under FOR SHARE, captures
-     * immutable snapshots, and guarantees atomic execution with IdempotencyService.
+     * Creates a new customer order with line items in PENDING status and returns the idempotent HTTP outcome.
      */
-    public OrderResponse createOrder(
+    public IdempotentOutcome<OrderResponse> createOrderOutcome(
             UUID organizationId,
             UUID actorUserId,
             CreateOrderRequest request,
             String idempotencyKey
     ) {
         validateCreateOrderRequest(request);
+        String validKey = IdempotencyService.validateMandatoryKey(idempotencyKey);
 
-        String currency = (request.currency() != null && !request.currency().isBlank())
-                ? request.currency().trim().toUpperCase(Locale.ROOT)
-                : "USD";
-
-        // Calculate total amount authoritatively using BigDecimal
-        BigDecimal totalAmount = BigDecimal.ZERO;
-        for (OrderItemRequest item : request.items()) {
-            BigDecimal validatedPrice = MonetaryValidator.validate(item.unitPrice(), "unitPrice");
-            BigDecimal lineTotal = validatedPrice.multiply(BigDecimal.valueOf(item.quantity()));
-            totalAmount = totalAmount.add(lineTotal);
-        }
-        final BigDecimal validatedTotal = MonetaryValidator.validate(totalAmount, "totalAmount");
-
-        TransactionTemplate template = new TransactionTemplate(transactionManager);
-        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-
-        return template.execute(status -> idempotencyService.execute(
-                organizationId,
-                actorUserId,
-                "ORDER_CREATE",
-                idempotencyKey,
-                request,
-                OrderResponse.class,
-                201, // HTTP 201 Created
-                () -> executeOrderCreationLogic(organizationId, actorUserId, request, currency, validatedTotal)
-        ));
+        return retryableTransactionExecutor.executeWithRetry(
+                SCOPE_ORDER_CREATE,
+                () -> idempotencyService.executeOutcome(
+                        organizationId,
+                        actorUserId,
+                        SCOPE_ORDER_CREATE,
+                        Collections.emptyMap(),
+                        validKey,
+                        request,
+                        OrderResponse.class,
+                        () -> executeOrderCreationOutcome(organizationId, actorUserId, request)
+                )
+        );
     }
 
-    private OrderResponse executeOrderCreationLogic(
+    public OrderResponse createOrder(
             UUID organizationId,
             UUID actorUserId,
             CreateOrderRequest request,
-            String currency,
-            BigDecimal totalAmount
+            String idempotencyKey
+    ) {
+        return unwrapOrThrow(createOrderOutcome(organizationId, actorUserId, request, idempotencyKey));
+    }
+
+    private OperationOutcome<OrderResponse> executeOrderCreationOutcome(
+            UUID organizationId,
+            UUID actorUserId,
+            CreateOrderRequest request
     ) {
         List<UUID> productIds = request.items().stream()
                 .map(OrderItemRequest::productId)
@@ -140,15 +178,75 @@ public class OrderService {
             snapshotMap.put(p.id(), p);
         }
 
-        // 2. Validate product existence and active status
-        for (UUID pid : productIds) {
-            JdbcOrderOperations.LockedProductSnapshot p = snapshotMap.get(pid);
+        // 2. Validate product existence, active status, fractional quantity policy, and compute authoritative total
+        List<BigDecimal> validatedQuantities = new ArrayList<>(request.items().size());
+        List<BigDecimal> validatedPrices = new ArrayList<>(request.items().size());
+        BigDecimal totalAmount = BigDecimal.ZERO;
+
+        for (OrderItemRequest item : request.items()) {
+            JdbcOrderOperations.LockedProductSnapshot p = snapshotMap.get(item.productId());
             if (p == null) {
-                throw new ResourceNotFoundException("Product not found: " + pid);
+                return OperationOutcome.rejected(
+                        HttpStatus.NOT_FOUND, "PRODUCT_NOT_FOUND",
+                        "Product not found: " + item.productId(),
+                        item.productId(), Collections.emptyMap()
+                );
             }
             if (!p.active()) {
-                throw new InvalidOperationException("Product is inactive: " + p.sku());
+                return OperationOutcome.rejected(
+                        HttpStatus.CONFLICT, "PRODUCT_INACTIVE",
+                        "Product is inactive: " + p.sku(),
+                        p.id(), Map.of("sku", p.sku())
+                );
             }
+
+            BigDecimal validatedQty;
+            try {
+                validatedQty = NumericQuantityValidator.validatePositive(
+                        item.quantity(), "quantity", p.allowFractional()
+                );
+            } catch (InvalidOperationException ex) {
+                return OperationOutcome.rejected(
+                        HttpStatus.BAD_REQUEST, "INVALID_QUANTITY",
+                        ex.getMessage(),
+                        p.id(), Map.of("allowFractional", p.allowFractional())
+                );
+            }
+
+            BigDecimal validatedPrice = MonetaryValidator.validate(item.unitPrice(), "unitPrice");
+            BigDecimal lineTotal = validatedPrice.multiply(validatedQty)
+                    .setScale(MonetaryValidator.MAX_SCALE, RoundingMode.HALF_UP);
+            totalAmount = totalAmount.add(lineTotal);
+
+            validatedQuantities.add(validatedQty);
+            validatedPrices.add(validatedPrice);
+        }
+
+        final BigDecimal validatedTotal;
+        try {
+            validatedTotal = MonetaryValidator.validate(totalAmount, "totalAmount");
+        } catch (InvalidOperationException ex) {
+            return OperationOutcome.rejected(
+                    HttpStatus.BAD_REQUEST, "INVALID_ORDER_TOTAL",
+                    ex.getMessage(),
+                    null, Collections.emptyMap()
+            );
+        }
+
+        String currency = (request.currency() != null && !request.currency().isBlank())
+                ? request.currency().trim().toUpperCase(Locale.ROOT)
+                : jdbcOrderOperations.getOrganizationDefaultCurrency(organizationId);
+
+        String externalRef = (request.externalOrderReference() != null && !request.externalOrderReference().isBlank())
+                ? request.externalOrderReference().trim()
+                : null;
+
+        if (externalRef != null && jdbcOrderOperations.existsActiveOrderByExternalReference(organizationId, externalRef)) {
+            return OperationOutcome.rejected(
+                    HttpStatus.CONFLICT, "DUPLICATE_EXTERNAL_ORDER_REFERENCE",
+                    "An active order with external reference already exists: " + externalRef,
+                    null, Map.of("externalOrderReference", externalRef)
+            );
         }
 
         // 3. Collision-safe conflict-aware order number insertion inside the same transaction
@@ -163,9 +261,9 @@ public class OrderService {
                     organizationId,
                     candidateOrderNumber,
                     request.customerReference(),
-                    request.externalOrderReference(),
+                    externalRef,
                     currency,
-                    totalAmount,
+                    validatedTotal,
                     actorUserId
             );
 
@@ -173,6 +271,16 @@ public class OrderService {
                 finalOrderNumber = candidateOrderNumber;
                 break;
             }
+
+            // Re-check whether ON CONFLICT DO NOTHING fired due to concurrent active external reference
+            if (externalRef != null && jdbcOrderOperations.existsActiveOrderByExternalReference(organizationId, externalRef)) {
+                return OperationOutcome.rejected(
+                        HttpStatus.CONFLICT, "DUPLICATE_EXTERNAL_ORDER_REFERENCE",
+                        "An active order with external reference already exists: " + externalRef,
+                        null, Map.of("externalOrderReference", externalRef)
+                );
+            }
+
             log.warn("Order number collision on {} (attempt {}/{}). Retrying...", candidateOrderNumber, attempt, maxAttempts);
         }
 
@@ -180,21 +288,22 @@ public class OrderService {
             throw new IllegalStateException("Failed to generate unique order number after " + maxAttempts + " attempts");
         }
 
-        // 4. Insert order items with immutable snapshots inside the same transaction
-        int lineNumber = 1;
-        for (OrderItemRequest item : request.items()) {
+        // 4. Insert order items with immutable snapshots (including base_uom) inside the same transaction
+        for (int i = 0; i < request.items().size(); i++) {
+            OrderItemRequest item = request.items().get(i);
             JdbcOrderOperations.LockedProductSnapshot p = snapshotMap.get(item.productId());
-            BigDecimal validatedPrice = MonetaryValidator.validate(item.unitPrice(), "unitPrice");
+            String uomSnapshot = (p.baseUom() != null && !p.baseUom().isBlank()) ? p.baseUom() : "UNIT";
             jdbcOrderOperations.insertOrderItem(
                     UUID.randomUUID(),
                     organizationId,
                     orderId,
-                    lineNumber++,
+                    i + 1,
                     item.productId(),
                     p.sku(),
                     p.name(),
-                    item.quantity(),
-                    validatedPrice
+                    uomSnapshot,
+                    validatedQuantities.get(i),
+                    validatedPrices.get(i)
             );
         }
 
@@ -204,26 +313,32 @@ public class OrderService {
                 orderId,
                 finalOrderNumber,
                 currency,
-                totalAmount,
+                validatedTotal,
                 request.items().size(),
                 request.customerReference(),
-                request.externalOrderReference()
+                externalRef
         );
 
-        Instant now = Instant.now();
-        return new OrderResponse(
-                orderId,
-                organizationId,
-                finalOrderNumber,
-                request.customerReference(),
-                request.externalOrderReference(),
-                OrderStatus.PENDING,
-                currency,
-                totalAmount,
-                request.items().size(),
-                now,
-                now
-        );
+        final String createdOrderNumber = finalOrderNumber;
+        OrderResponse created = jdbcOrderOperations.findOrderSummary(organizationId, orderId)
+                .orElseGet(() -> {
+                    Instant now = Instant.now();
+                    return new OrderResponse(
+                            orderId,
+                            organizationId,
+                            createdOrderNumber,
+                            request.customerReference(),
+                            externalRef,
+                            OrderStatus.PENDING,
+                            currency,
+                            validatedTotal,
+                            request.items().size(),
+                            now,
+                            now
+                    );
+                });
+
+        return OperationOutcome.created(created, orderId);
     }
 
     public OrderDetailResponse getOrder(UUID organizationId, UUID orderId) {
@@ -239,6 +354,9 @@ public class OrderService {
     }
 
     public List<OrderResponse> listOrders(UUID organizationId, OrderStatus status, int limit) {
+        if (status == OrderStatus.FULFILLING) {
+            throw new InvalidOperationException("Order status FULFILLING is deprecated and unsupported for filtering");
+        }
         int boundedLimit = Math.max(1, Math.min(limit, 200));
         List<Order> orders = orderRepository.listOrders(organizationId, status);
 
@@ -262,25 +380,16 @@ public class OrderService {
             if (item.productId() == null) {
                 throw new InvalidOperationException("Product ID must not be null");
             }
-            if (item.quantity() == null || item.quantity() <= 0) {
-                throw new InvalidOperationException("Quantity must be strictly positive: " + item.quantity());
-            }
+            // Syntactic bounds/scale check; product allowFractional policy checked under FOR SHARE inside TX
+            NumericQuantityValidator.validatePositive(item.quantity(), "quantity", true);
             MonetaryValidator.validate(item.unitPrice(), "unitPrice");
         }
     }
 
     /**
-     * Confirms an order (PENDING -> CONFIRMED).
-     * <p>
-     * Requirements:
-     * <ul>
-     *   <li>Order must be in PENDING status.</li>
-     *   <li>Order must have an ACTIVE reservation.</li>
-     *   <li>Clears reservation expires_at (making it non-expiring).</li>
-     *   <li>Leaves inventory balances and ledgers untouched.</li>
-     * </ul>
+     * Confirms an order (PENDING -> CONFIRMED) and returns the idempotent HTTP outcome.
      */
-    public OrderResponse confirmOrder(
+    public IdempotentOutcome<OrderResponse> confirmOrderOutcome(
             UUID organizationId,
             UUID actorUserId,
             UUID orderId,
@@ -290,71 +399,66 @@ public class OrderService {
             throw new InvalidOperationException("Order ID must not be null");
         }
         ensureReservationOperationsAvailable();
+        String validKey = IdempotencyService.validateMandatoryKey(idempotencyKey);
 
-        int maxAttempts = 3;
-        int attempt = 0;
-        while (true) {
-            attempt++;
-            try {
-                return executeConfirmOrderInTransaction(organizationId, actorUserId, orderId, idempotencyKey);
-            } catch (Exception ex) {
-                if (attempt < maxAttempts && TransferService.isTransientLockFailure(ex)) {
-                    log.warn("Transient lock failure on order confirmation attempt {}/{}: {}. Retrying...",
-                            attempt, maxAttempts, ex.getMessage());
-                    try {
-                        Thread.sleep(25L * attempt + (long) (Math.random() * 25));
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        throw new IllegalStateException("Order confirmation interrupted during retry backoff", ie);
-                    }
-                } else {
-                    throw ex;
-                }
-            }
-        }
+        return retryableTransactionExecutor.executeWithRetry(
+                SCOPE_ORDER_CONFIRM,
+                () -> idempotencyService.executeOutcome(
+                        organizationId,
+                        actorUserId,
+                        SCOPE_ORDER_CONFIRM,
+                        Map.of("orderId", orderId.toString()),
+                        validKey,
+                        new OrderLifecycleActionRequest(orderId),
+                        OrderResponse.class,
+                        () -> executeConfirmOrderOutcome(organizationId, actorUserId, orderId)
+                )
+        );
     }
 
-    private OrderResponse executeConfirmOrderInTransaction(
+    public OrderResponse confirmOrder(
             UUID organizationId,
             UUID actorUserId,
             UUID orderId,
             String idempotencyKey
     ) {
-        TransactionTemplate template = new TransactionTemplate(transactionManager);
-        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-
-        return template.execute(status -> idempotencyService.execute(
-                organizationId,
-                actorUserId,
-                "ORDER_CONFIRMATION",
-                idempotencyKey,
-                new OrderLifecycleActionRequest(orderId),
-                OrderResponse.class,
-                200,
-                () -> executeConfirmOrderLogic(organizationId, actorUserId, orderId)
-        ));
+        return unwrapOrThrow(confirmOrderOutcome(organizationId, actorUserId, orderId, idempotencyKey));
     }
 
-    private OrderResponse executeConfirmOrderLogic(
+    private OperationOutcome<OrderResponse> executeConfirmOrderOutcome(
             UUID organizationId,
             UUID actorUserId,
             UUID orderId
     ) {
         // 1. Lock order FOR UPDATE
-        LockedOrderInfo order = jdbcReservationOperations.lockOrder(organizationId, orderId)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
+        Optional<LockedOrderInfo> orderOpt = jdbcReservationOperations.lockOrder(organizationId, orderId);
+        if (orderOpt.isEmpty()) {
+            return OperationOutcome.rejected(
+                    HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND",
+                    "Order not found: " + orderId,
+                    orderId, Collections.emptyMap()
+            );
+        }
+        LockedOrderInfo order = orderOpt.get();
 
         if (order.status() != OrderStatus.PENDING) {
-            throw new InvalidOrderStateException("Order must be in PENDING status to confirm, but was: " + order.status());
+            return OperationOutcome.rejected(
+                    HttpStatus.CONFLICT, "INVALID_ORDER_STATE",
+                    "Order must be in PENDING status to confirm, but was: " + order.status(),
+                    orderId, Map.of("currentStatus", order.status().name())
+            );
         }
 
-        // 2. Lock reservation FOR UPDATE
-        LockedReservationInfo reservation = jdbcReservationOperations.lockReservationForOrder(organizationId, orderId)
-                .orElseThrow(() -> new InvalidOrderStateException("Order cannot be confirmed without an ACTIVE reservation"));
-
-        if (!"ACTIVE".equals(reservation.status())) {
-            throw new InvalidOrderStateException("Order reservation must be ACTIVE to confirm, but was: " + reservation.status());
+        // 2. Lock ACTIVE reservation FOR UPDATE
+        Optional<LockedReservationInfo> resOpt = jdbcReservationOperations.lockActiveReservationForOrder(organizationId, orderId);
+        if (resOpt.isEmpty()) {
+            return OperationOutcome.rejected(
+                    HttpStatus.CONFLICT, "INVALID_ORDER_STATE",
+                    "Order cannot be confirmed without an ACTIVE reservation",
+                    orderId, Collections.emptyMap()
+            );
         }
+        LockedReservationInfo reservation = resOpt.get();
 
         // 3. Clear reservation expires_at (making it non-expiring)
         jdbcReservationOperations.clearReservationExpiresAt(organizationId, reservation.id());
@@ -362,28 +466,24 @@ public class OrderService {
         // 4. Update order status to CONFIRMED
         jdbcOrderOperations.updateOrderStatus(organizationId, orderId, OrderStatus.CONFIRMED);
 
-        int itemCount = orderItemRepository.countByOrganizationIdAndOrderId(organizationId, orderId);
-        Order updated = orderRepository.findByIdAndOrganizationId(orderId, organizationId)
+        OrderResponse updated = jdbcOrderOperations.findOrderSummary(organizationId, orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
 
         auditLogService.logOrderConfirmed(
                 organizationId,
                 actorUserId,
                 orderId,
-                updated.getOrderNumber(),
+                updated.orderNumber(),
                 reservation.id()
         );
 
-        return OrderResponse.fromDomain(updated, itemCount);
+        return OperationOutcome.ok(updated, orderId);
     }
 
     /**
-     * Cancels an order (PENDING or CONFIRMED -> CANCELLED).
-     * <p>
-     * If an ACTIVE reservation exists, releases all reserved stock and records RELEASE ledger entries.
-     * If an unreserved PENDING order is cancelled, transitions directly without stock mutations.
+     * Cancels an order (PENDING or CONFIRMED -> CANCELLED) and returns the idempotent HTTP outcome.
      */
-    public OrderResponse cancelOrder(
+    public IdempotentOutcome<OrderResponse> cancelOrderOutcome(
             UUID organizationId,
             UUID actorUserId,
             UUID orderId,
@@ -393,84 +493,72 @@ public class OrderService {
             throw new InvalidOperationException("Order ID must not be null");
         }
         ensureReservationOperationsAvailable();
+        String validKey = IdempotencyService.validateMandatoryKey(idempotencyKey);
 
-        int maxAttempts = 3;
-        int attempt = 0;
-        while (true) {
-            attempt++;
-            try {
-                return executeCancelOrderInTransaction(organizationId, actorUserId, orderId, idempotencyKey);
-            } catch (Exception ex) {
-                if (attempt < maxAttempts && TransferService.isTransientLockFailure(ex)) {
-                    log.warn("Transient lock failure on order cancellation attempt {}/{}: {}. Retrying...",
-                            attempt, maxAttempts, ex.getMessage());
-                    try {
-                        Thread.sleep(25L * attempt + (long) (Math.random() * 25));
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        throw new IllegalStateException("Order cancellation interrupted during retry backoff", ie);
-                    }
-                } else {
-                    throw ex;
-                }
-            }
-        }
+        return retryableTransactionExecutor.executeWithRetry(
+                SCOPE_ORDER_CANCEL,
+                () -> idempotencyService.executeOutcome(
+                        organizationId,
+                        actorUserId,
+                        SCOPE_ORDER_CANCEL,
+                        Map.of("orderId", orderId.toString()),
+                        validKey,
+                        new OrderLifecycleActionRequest(orderId),
+                        OrderResponse.class,
+                        () -> executeCancelOrderOutcome(organizationId, actorUserId, orderId)
+                )
+        );
     }
 
-    private OrderResponse executeCancelOrderInTransaction(
+    public OrderResponse cancelOrder(
             UUID organizationId,
             UUID actorUserId,
             UUID orderId,
             String idempotencyKey
     ) {
-        TransactionTemplate template = new TransactionTemplate(transactionManager);
-        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-
-        return template.execute(status -> idempotencyService.execute(
-                organizationId,
-                actorUserId,
-                "ORDER_CANCELLATION",
-                idempotencyKey,
-                new OrderLifecycleActionRequest(orderId),
-                OrderResponse.class,
-                200,
-                () -> executeCancelOrderLogic(organizationId, actorUserId, orderId)
-        ));
+        return unwrapOrThrow(cancelOrderOutcome(organizationId, actorUserId, orderId, idempotencyKey));
     }
 
-    private OrderResponse executeCancelOrderLogic(
+    private OperationOutcome<OrderResponse> executeCancelOrderOutcome(
             UUID organizationId,
             UUID actorUserId,
             UUID orderId
     ) {
         // 1. Lock order FOR UPDATE
-        LockedOrderInfo order = jdbcReservationOperations.lockOrder(organizationId, orderId)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
+        Optional<LockedOrderInfo> orderOpt = jdbcReservationOperations.lockOrder(organizationId, orderId);
+        if (orderOpt.isEmpty()) {
+            return OperationOutcome.rejected(
+                    HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND",
+                    "Order not found: " + orderId,
+                    orderId, Collections.emptyMap()
+            );
+        }
+        LockedOrderInfo order = orderOpt.get();
 
         if (order.status() != OrderStatus.PENDING && order.status() != OrderStatus.CONFIRMED) {
-            throw new InvalidOrderStateException("Order in status " + order.status() + " cannot be cancelled");
+            return OperationOutcome.rejected(
+                    HttpStatus.CONFLICT, "INVALID_ORDER_STATE",
+                    "Order in status " + order.status() + " cannot be cancelled",
+                    orderId, Map.of("currentStatus", order.status().name())
+            );
         }
 
-        // 2. Lock reservation FOR UPDATE
-        Optional<LockedReservationInfo> resOpt = jdbcReservationOperations.lockReservationForOrder(organizationId, orderId);
+        // 2. Lock ACTIVE reservation FOR UPDATE (if any)
+        Optional<LockedReservationInfo> resOpt = jdbcReservationOperations.lockActiveReservationForOrder(organizationId, orderId);
 
         UUID releaseTxId = null;
         if (resOpt.isPresent()) {
             LockedReservationInfo res = resOpt.get();
-            if (!"ACTIVE".equals(res.status())) {
-                throw new InvalidOrderStateException("Order reservation is in status " + res.status() + ", cannot cancel order");
-            }
 
             // 3. Retrieve allocations
             List<LockedAllocationInfo> allocations = jdbcReservationOperations.getReservationAllocations(organizationId, res.id());
 
             if (!allocations.isEmpty()) {
-                // Aggregate quantities by product-warehouse
-                Map<ProductWarehouseKey, Long> totalReservedByPw = new LinkedHashMap<>();
+                Map<ProductWarehouseKey, BigDecimal> totalReservedByPw = new LinkedHashMap<>();
                 Set<UUID> distinctProductIds = new TreeSet<>();
                 for (LockedAllocationInfo a : allocations) {
                     ProductWarehouseKey key = new ProductWarehouseKey(a.productId(), a.warehouseId());
-                    totalReservedByPw.merge(key, a.quantity(), Long::sum);
+                    totalReservedByPw.merge(key, NumericQuantityValidator.normalize(a.quantity()), BigDecimal::add);
                     distinctProductIds.add(a.productId());
                 }
 
@@ -483,7 +571,6 @@ public class OrderService {
                     balanceMap.put(new ProductWarehouseKey(b.getProductId(), b.getWarehouseId()), b);
                 }
 
-                // Insert inventory transaction header
                 UUID txId = UUID.randomUUID();
                 releaseTxId = txId;
                 jdbcReservationOperations.insertInventoryTransaction(
@@ -495,7 +582,7 @@ public class OrderService {
 
                 int entryNumber = 1;
                 for (ProductWarehouseKey key : sortedKeys) {
-                    long releaseQty = totalReservedByPw.get(key);
+                    BigDecimal releaseQty = totalReservedByPw.get(key);
                     InventoryBalance balance = balanceMap.get(key);
                     if (balance == null) {
                         throw new IllegalStateException("Missing inventory balance for allocated product " + key.productId());
@@ -503,32 +590,33 @@ public class OrderService {
 
                     jdbcReservationOperations.updateInventoryBalanceRelease(balance.getId(), organizationId, releaseQty);
                     jdbcReservationOperations.insertInventoryLedgerEntry(
-                            UUID.randomUUID(), organizationId, txId, entryNumber++, key.productId(), key.warehouseId(), 0L, -releaseQty
+                            UUID.randomUUID(), organizationId, txId, entryNumber++, key.productId(), key.warehouseId(),
+                            BigDecimal.ZERO, releaseQty.negate()
                     );
                 }
             }
 
             // Mark reservation RELEASED
             jdbcReservationOperations.updateReservationStatus(organizationId, res.id(), ReservationStatus.RELEASED);
-        } else {
-            // Unreserved order
-            if (order.status() == OrderStatus.CONFIRMED) {
-                throw new InvalidOrderStateException("Confirmed order missing reservation");
-            }
+        } else if (order.status() == OrderStatus.CONFIRMED) {
+            return OperationOutcome.rejected(
+                    HttpStatus.CONFLICT, "INVALID_ORDER_STATE",
+                    "Confirmed order missing reservation",
+                    orderId, Collections.emptyMap()
+            );
         }
 
         // Mark order CANCELLED
         jdbcOrderOperations.updateOrderStatus(organizationId, orderId, OrderStatus.CANCELLED);
 
-        int itemCount = orderItemRepository.countByOrganizationIdAndOrderId(organizationId, orderId);
-        Order updated = orderRepository.findByIdAndOrganizationId(orderId, organizationId)
+        OrderResponse updated = jdbcOrderOperations.findOrderSummary(organizationId, orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
 
         auditLogService.logOrderCancelled(
                 organizationId,
                 actorUserId,
                 orderId,
-                updated.getOrderNumber(),
+                updated.orderNumber(),
                 order.status().name(),
                 "Order cancelled",
                 resOpt.isPresent()
@@ -544,22 +632,13 @@ public class OrderService {
             );
         }
 
-        return OrderResponse.fromDomain(updated, itemCount);
+        return OperationOutcome.ok(updated, orderId);
     }
 
     /**
-     * Fulfills an order (CONFIRMED -> FULFILLED).
-     * <p>
-     * Requirements:
-     * <ul>
-     *   <li>Order must be in CONFIRMED status.</li>
-     *   <li>Order must have an ACTIVE reservation.</li>
-     *   <li>Decreases on_hand and reserved by allocated quantities.</li>
-     *   <li>Records FULFILLMENT ledger entries (-Q on_hand, -Q reserved).</li>
-     *   <li>Marks reservation CONSUMED and order FULFILLED.</li>
-     * </ul>
+     * Fulfills an order (CONFIRMED -> FULFILLED) and returns the idempotent HTTP outcome.
      */
-    public OrderResponse fulfillOrder(
+    public IdempotentOutcome<OrderResponse> fulfillOrderOutcome(
             UUID organizationId,
             UUID actorUserId,
             UUID orderId,
@@ -569,84 +648,82 @@ public class OrderService {
             throw new InvalidOperationException("Order ID must not be null");
         }
         ensureReservationOperationsAvailable();
+        String validKey = IdempotencyService.validateMandatoryKey(idempotencyKey);
 
-        int maxAttempts = 3;
-        int attempt = 0;
-        while (true) {
-            attempt++;
-            try {
-                return executeFulfillOrderInTransaction(organizationId, actorUserId, orderId, idempotencyKey);
-            } catch (Exception ex) {
-                if (attempt < maxAttempts && TransferService.isTransientLockFailure(ex)) {
-                    log.warn("Transient lock failure on order fulfillment attempt {}/{}: {}. Retrying...",
-                            attempt, maxAttempts, ex.getMessage());
-                    try {
-                        Thread.sleep(25L * attempt + (long) (Math.random() * 25));
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        throw new IllegalStateException("Order fulfillment interrupted during retry backoff", ie);
-                    }
-                } else {
-                    throw ex;
-                }
-            }
-        }
+        return retryableTransactionExecutor.executeWithRetry(
+                SCOPE_ORDER_FULFILL,
+                () -> idempotencyService.executeOutcome(
+                        organizationId,
+                        actorUserId,
+                        SCOPE_ORDER_FULFILL,
+                        Map.of("orderId", orderId.toString()),
+                        validKey,
+                        new OrderLifecycleActionRequest(orderId),
+                        OrderResponse.class,
+                        () -> executeFulfillOrderOutcome(organizationId, actorUserId, orderId)
+                )
+        );
     }
 
-    private OrderResponse executeFulfillOrderInTransaction(
+    public OrderResponse fulfillOrder(
             UUID organizationId,
             UUID actorUserId,
             UUID orderId,
             String idempotencyKey
     ) {
-        TransactionTemplate template = new TransactionTemplate(transactionManager);
-        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-
-        return template.execute(status -> idempotencyService.execute(
-                organizationId,
-                actorUserId,
-                "ORDER_FULFILLMENT",
-                idempotencyKey,
-                new OrderLifecycleActionRequest(orderId),
-                OrderResponse.class,
-                200,
-                () -> executeFulfillOrderLogic(organizationId, actorUserId, orderId)
-        ));
+        return unwrapOrThrow(fulfillOrderOutcome(organizationId, actorUserId, orderId, idempotencyKey));
     }
 
-    private OrderResponse executeFulfillOrderLogic(
+    private OperationOutcome<OrderResponse> executeFulfillOrderOutcome(
             UUID organizationId,
             UUID actorUserId,
             UUID orderId
     ) {
         // 1. Lock order FOR UPDATE
-        LockedOrderInfo order = jdbcReservationOperations.lockOrder(organizationId, orderId)
-                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
+        Optional<LockedOrderInfo> orderOpt = jdbcReservationOperations.lockOrder(organizationId, orderId);
+        if (orderOpt.isEmpty()) {
+            return OperationOutcome.rejected(
+                    HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND",
+                    "Order not found: " + orderId,
+                    orderId, Collections.emptyMap()
+            );
+        }
+        LockedOrderInfo order = orderOpt.get();
 
         if (order.status() != OrderStatus.CONFIRMED) {
-            throw new InvalidOrderStateException("Order must be in CONFIRMED status to fulfill, but was: " + order.status());
+            return OperationOutcome.rejected(
+                    HttpStatus.CONFLICT, "INVALID_ORDER_STATE",
+                    "Order must be in CONFIRMED status to fulfill, but was: " + order.status(),
+                    orderId, Map.of("currentStatus", order.status().name())
+            );
         }
 
-        // 2. Lock reservation FOR UPDATE
-        LockedReservationInfo res = jdbcReservationOperations.lockReservationForOrder(organizationId, orderId)
-                .orElseThrow(() -> new InvalidOrderStateException("Order cannot be fulfilled without an ACTIVE reservation"));
-
-        if (!"ACTIVE".equals(res.status())) {
-            throw new InvalidOrderStateException("Order reservation must be ACTIVE to fulfill, but was: " + res.status());
+        // 2. Lock ACTIVE reservation FOR UPDATE
+        Optional<LockedReservationInfo> resOpt = jdbcReservationOperations.lockActiveReservationForOrder(organizationId, orderId);
+        if (resOpt.isEmpty()) {
+            return OperationOutcome.rejected(
+                    HttpStatus.CONFLICT, "INVALID_ORDER_STATE",
+                    "Order cannot be fulfilled without an ACTIVE reservation",
+                    orderId, Collections.emptyMap()
+            );
         }
+        LockedReservationInfo res = resOpt.get();
 
         // 3. Retrieve allocations
         List<LockedAllocationInfo> allocations = jdbcReservationOperations.getReservationAllocations(organizationId, res.id());
         if (allocations.isEmpty()) {
-            throw new InvalidOperationException("Active reservation has no allocations to fulfill");
+            return OperationOutcome.rejected(
+                    HttpStatus.BAD_REQUEST, "EMPTY_RESERVATION_ALLOCATIONS",
+                    "Active reservation has no allocations to fulfill",
+                    orderId, Collections.emptyMap()
+            );
         }
 
-        // Aggregate quantities by product-warehouse
-        Map<ProductWarehouseKey, Long> totalFulfillByPw = new LinkedHashMap<>();
+        Map<ProductWarehouseKey, BigDecimal> totalFulfillByPw = new LinkedHashMap<>();
         Set<UUID> distinctProductIds = new TreeSet<>();
         for (LockedAllocationInfo a : allocations) {
             ProductWarehouseKey key = new ProductWarehouseKey(a.productId(), a.warehouseId());
-            totalFulfillByPw.merge(key, a.quantity(), Long::sum);
+            totalFulfillByPw.merge(key, NumericQuantityValidator.normalize(a.quantity()), BigDecimal::add);
             distinctProductIds.add(a.productId());
         }
 
@@ -660,16 +737,22 @@ public class OrderService {
         }
 
         // 5. Verify allocation / balance consistency
-        for (Map.Entry<ProductWarehouseKey, Long> entry : totalFulfillByPw.entrySet()) {
+        for (Map.Entry<ProductWarehouseKey, BigDecimal> entry : totalFulfillByPw.entrySet()) {
             ProductWarehouseKey key = entry.getKey();
-            long needed = entry.getValue();
+            BigDecimal needed = entry.getValue();
             InventoryBalance balance = balanceMap.get(key);
             if (balance == null) {
                 throw new IllegalStateException("Missing inventory balance for allocated product " + key.productId());
             }
-            if (balance.getOnHand() < needed || balance.getReserved() < needed) {
-                throw new InsufficientStockException("Inventory balance inconsistent for fulfillment of product " +
-                        key.productId() + ": onHand=" + balance.getOnHand() + ", reserved=" + balance.getReserved() + ", needed=" + needed);
+            if (balance.getOnHandDecimal().compareTo(needed) < 0 || balance.getReservedDecimal().compareTo(needed) < 0) {
+                return OperationOutcome.rejected(
+                        HttpStatus.CONFLICT, "INSUFFICIENT_STOCK",
+                        "Inventory balance inconsistent for fulfillment of product " + key.productId()
+                                + ": onHand=" + NumericQuantityValidator.toPlainString(balance.getOnHandDecimal())
+                                + ", reserved=" + NumericQuantityValidator.toPlainString(balance.getReservedDecimal())
+                                + ", needed=" + NumericQuantityValidator.toPlainString(needed),
+                        orderId, Map.of("productId", key.productId(), "warehouseId", key.warehouseId())
+                );
             }
         }
 
@@ -685,12 +768,13 @@ public class OrderService {
 
         int entryNumber = 1;
         for (ProductWarehouseKey key : sortedKeys) {
-            long fulfillQty = totalFulfillByPw.get(key);
+            BigDecimal fulfillQty = totalFulfillByPw.get(key);
             InventoryBalance balance = balanceMap.get(key);
 
             jdbcReservationOperations.updateInventoryBalanceFulfill(balance.getId(), organizationId, fulfillQty);
             jdbcReservationOperations.insertInventoryLedgerEntry(
-                    UUID.randomUUID(), organizationId, txId, entryNumber++, key.productId(), key.warehouseId(), -fulfillQty, -fulfillQty
+                    UUID.randomUUID(), organizationId, txId, entryNumber++, key.productId(), key.warehouseId(),
+                    fulfillQty.negate(), fulfillQty.negate()
             );
         }
 
@@ -700,15 +784,14 @@ public class OrderService {
         // 9. Mark order FULFILLED
         jdbcOrderOperations.updateOrderStatus(organizationId, orderId, OrderStatus.FULFILLED);
 
-        int itemCount = orderItemRepository.countByOrganizationIdAndOrderId(organizationId, orderId);
-        Order updated = orderRepository.findByIdAndOrganizationId(orderId, organizationId)
+        OrderResponse updated = jdbcOrderOperations.findOrderSummary(organizationId, orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
 
         auditLogService.logOrderFulfilled(
                 organizationId,
                 actorUserId,
                 orderId,
-                updated.getOrderNumber(),
+                updated.orderNumber(),
                 res.id(),
                 txId
         );
@@ -720,12 +803,35 @@ public class OrderService {
                 txId
         );
 
-        return OrderResponse.fromDomain(updated, itemCount);
+        return OperationOutcome.ok(updated, orderId);
     }
 
     private void ensureReservationOperationsAvailable() {
         if (this.jdbcReservationOperations == null) {
             throw new IllegalStateException("JdbcReservationOperations is required for order lifecycle operations");
         }
+    }
+
+    private static OrderResponse unwrapOrThrow(IdempotentOutcome<OrderResponse> outcome) {
+        if (!outcome.isRejected()) {
+            return outcome.body();
+        }
+        Map<String, Object> errorBody = outcome.errorBody() != null ? outcome.errorBody() : Collections.emptyMap();
+        String code = Objects.toString(errorBody.get("code"), "INVALID_OPERATION");
+        String message = Objects.toString(errorBody.get("message"), "Order operation rejected");
+
+        if (outcome.statusCode() == HttpStatus.NOT_FOUND.value()) {
+            throw new ResourceNotFoundException(message);
+        }
+        if ("INVALID_ORDER_STATE".equals(code)) {
+            throw new InvalidOrderStateException(message);
+        }
+        if ("DUPLICATE_EXTERNAL_ORDER_REFERENCE".equals(code)) {
+            throw new DuplicateResourceException(message);
+        }
+        if ("INSUFFICIENT_STOCK".equals(code)) {
+            throw new InsufficientStockException(message);
+        }
+        throw new InvalidOperationException(message);
     }
 }

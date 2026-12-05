@@ -175,9 +175,9 @@
 ## Milestone M4 — Transfers, Orders, Reservations, Workers & Dashboard
 
 ### `R1A-M4-01` — Refactor `TransferService` & DTOs (`BigDecimal` + `OperationOutcome<T>`)
-- **1. Task ID / Milestone:** `R1A-M4-01` (`M4`)
+- **1. Task ID / Milestone:** `R1A-M4-01` (`M4`) — **[IMPLEMENTED]**
 - **3. Objective:** Convert `TransferService` and transfer DTOs to `BigDecimal`, pure JDBC validation (`Warehouses ASC FOR SHARE → Products ASC FOR SHARE → check discrete/active`), and `OperationOutcome<T>`.
-- **4. Current Repo State:** `TransferService.java:385-399` calls JPA `warehouseRepository`/`productRepository` pre-TX in `validateRequest`; throws unchecked exceptions on insufficient stock; uses `long`.
+- **4. Current Repo State:** Converted `TransferItemRequest`, `TransferItemResponse`, and `JdbcInventoryOperations` transfer/ledger paths to `BigDecimal` + `QuantityPlainStringSerializer`; refactored `TransferService` (`transferStockOutcome` + `RetryableTransactionExecutor` + `IdempotencyService.executeOutcome`, canonical `Warehouses ASC FOR SHARE → Products ASC FOR SHARE → Balances FOR UPDATE`, `NumericQuantityValidator`, zero-orphan-row `INSUFFICIENT_STOCK` check, `BigDecimal` conservation verification); updated `TransferController` to unwrap `OperationOutcome<T>`.
 - **5. Affected Files:** `transfer/dto/{TransferItemRequest,TransferItemResponse,TransferResponse}.java`, `transfer/service/TransferService.java`, `transfer/controller/TransferController.java`, `JdbcInventoryOperations.java`.
 - **6. Required Work:** Move active/domain validation cleanly into Step 2 JDBC `FOR SHARE` checks (keep only pure null/distinct-warehouse syntactic checks outside TX); enforce `allowFractional` on `item.quantity`; convert `available = onHand.subtract(reserved)` checks & `OUT`/`IN` ledger entries to `BigDecimal`; unwrap `OperationOutcome<T>` in `TransferController`.
 - **7. Dependencies:** `R1A-M2-01`, `R1A-M2-02`, `R1A-M3-03`.
@@ -190,9 +190,9 @@
 - **14. Risks/Rollback:** Ensure `listTransfers` / `getTransfer` SQL mappers read `BigDecimal` consistently.
 
 ### `R1A-M4-02` — Refactor `OrderService`, Retire Active `FULFILLING`, Add `uomSnapshot` & `defaultCurrency`
-- **1. Task ID / Milestone:** `R1A-M4-02` (`M4`)
+- **1. Task ID / Milestone:** `R1A-M4-02` (`M4`) — **[IMPLEMENTED]**
 - **3. Objective:** Update `OrderService` to `BigDecimal`, capture `uom_snapshot`, default `currency` to `organization.default_currency`, handle `external_order_reference` uniqueness cleanly, use `OperationOutcome<T>`, and retire `FULFILLING` from active lifecycle.
-- **4. Current Repo State:** `OrderService` defaults currency to `"USD"` (`L97`), uses `long` quantities, omits `uomSnapshot`, calls `orderRepository` inside TX, declares `OrderStatus.FULFILLING` (`OrderStatus.java:9`), throws unchecked exceptions.
+- **4. Current Repo State:** Deprecated `OrderStatus.FULFILLING` and rejected `status=FULFILLING` filtering; added `uomSnapshot` to `OrderItem`/`OrderItemResponse`; converted `OrderItemRequest`/`OrderItemResponse`/`JdbcOrderOperations` to `BigDecimal` + `QuantityPlainStringSerializer`; refactored `OrderService` (`createOrderOutcome`, `confirmOrderOutcome`, `cancelOrderOutcome`, `fulfillOrderOutcome`) to `RetryableTransactionExecutor` + `IdempotencyService.executeOutcome`, org `default_currency` fallback, `uq_orders_external_ref_active` conflict handling (`ON CONFLICT DO NOTHING RETURNING id` + `409 DUPLICATE_EXTERNAL_ORDER_REFERENCE`), and pure JDBC `findOrderSummary`/`lockActiveReservationForOrder`; updated `OrderController` to return `OperationOutcome<T>`.
 - **5. Affected Files:** `order/domain/{OrderItem,OrderStatus}.java`, `order/dto/{OrderItemRequest,OrderItemResponse,OrderResponse}.java`, `order/repository/JdbcOrderOperations.java`, `order/service/OrderService.java`, `order/controller/OrderController.java`.
 - **6. Required Work:** Add `uomSnapshot` (`OrderItem` & DTOs); fallback `currency` to `organization.default_currency` when null/blank; lock `products ASC FOR SHARE` checking active + `allowFractional`; handle `uq_orders_external_ref_active` via pre-check/`ON CONFLICT DO NOTHING` returning deterministic `OperationOutcome.rejected(409, DUPLICATE_EXTERNAL_ORDER_REFERENCE)` cleanly without TX abort; use pure JDBC reads inside `confirmOrder`/`cancelOrder`/`fulfillOrder` (`Order FOR UPDATE → Reservation(ACTIVE) FOR UPDATE → Balances(prod ASC, wh ASC) FOR UPDATE`), returning `OperationOutcome<T>`; keep `OrderStatus.FULFILLING` deprecated/unreachable (or reject filter/transition in active API).
 - **7. Dependencies:** `R1A-M1-01`, `R1A-M2-01`, `R1A-M2-02`, `R1A-M2-03`, `R1A-M3-01`.
@@ -205,9 +205,9 @@
 - **14. Risks/Rollback:** Check existing `Orders` tests if any mock `FULFILLING` or rely on `'USD'` default when org uses `'USD'` backfill.
 
 ### `R1A-M4-03` — Update `ReservationService`, Partial Index Support & Manual `releaseReservation`
-- **1. Task ID / Milestone:** `R1A-M4-03` (`M4`)
+- **1. Task ID / Milestone:** `R1A-M4-03` (`M4`) — **[IMPLEMENTED]**
 - **3. Objective:** Migrate `ReservationService` to `BigDecimal` & `OperationOutcome<T>`, switch queries to `ACTIVE` partial unique index (allowing re-reserve after release), and implement `POST /api/reservations/{reservationId}/release` (+ `/api/orders/{orderId}/release`).
-- **4. Current Repo State:** `ReservationController` omits release endpoint (`Permission.RESERVATION_RELEASE` dormant); `findByOrganizationIdAndOrderId` assumes unique row per order; `ReservationService` reads `orderItemRepository` and uses `long` split allocation.
+- **4. Current Repo State:** Updated `ReservationRepository.findByOrganizationIdAndOrderId` (`ACTIVE`-first native query) and `JdbcReservationOperations` (`lockActiveReservationForOrder`, `lockReservationById`, `findOrderIdByReservationId`, `findOrderItemsForReservation`, `findReservationSummary`, `BigDecimal` ledger/allocation ops); converted `ReservationAllocationResponse` to `BigDecimal`; refactored `ReservationService` to `RetryableTransactionExecutor` + `IdempotencyService.executeOutcome` + `BigDecimal.min` allocation splitting and added `releaseReservationOutcome`/`releaseReservationForOrderOutcome` (`Order FOR UPDATE -> Reservation FOR UPDATE -> Balances FOR UPDATE`); exposed `POST /api/reservations/{id}/release` & `POST /api/orders/{orderId}/release` (`@PreAuthorize("hasAuthority('reservation:release')")`).
 - **5. Affected Files:** `reservation/domain/ReservationAllocation.java`, `reservation/dto/*`, `reservation/repository/{ReservationRepository,JdbcReservationOperations}.java`, `reservation/service/ReservationService.java`, `reservation/controller/ReservationController.java`.
 - **6. Required Work:** Update repo lookup for active vs latest reservation per order; refactor `createReservation` allocation (`BigDecimal.min`) using pure JDBC `Order FOR UPDATE → Reservation(ACTIVE) FOR UPDATE → Warehouses ASC FOR SHARE → Products ASC FOR SHARE → Balances FOR UPDATE`, returning `OperationOutcome<T>`; implement `releaseReservation` (`reservation:release`, `Idempotency-Key` mandatory, locks `Order FOR UPDATE → Reservation(ACTIVE) FOR UPDATE → Balances FOR UPDATE`, rejects if `order.status != PENDING` cleanly via `OperationOutcome`, decrements `reserved`, writes `RELEASE` ledger + `RESERVATION_RELEASED` audit, marks reservation `RELEASED` while leaving `order = PENDING`).
 - **7. Dependencies:** `R1A-M1-01`, `R1A-M4-02`.
@@ -220,9 +220,9 @@
 - **14. Risks/Rollback:** Ensure `GET /api/orders/{orderId}/reservation` picks active or most recent reservation deterministically (`ORDER BY created_at DESC LIMIT 1`).
 
 ### `R1A-M4-04` — Harden `ReservationExpirationWorker` & `ReservationExpirationService`
-- **1. Task ID / Milestone:** `R1A-M4-04` (`M4`)
+- **1. Task ID / Milestone:** `R1A-M4-04` (`M4`) — **[IMPLEMENTED]**
 - **3. Objective:** Guard `ReservationExpirationWorker` with `@Profile("!test")` & `ContextClosedEvent` graceful shutdown, eliminate redundant `lockOrder`, and convert `ReservationExpirationService` to `BigDecimal`.
-- **4. Current Repo State:** `ReservationExpirationWorker.java` lacks `@Profile("!test")` & `ContextClosedEvent`; `ReservationExpirationService.java:228` acquires redundant `lockOrder`; uses `long`.
+- **4. Current Repo State:** Added `@Profile("!test")` and `ApplicationListener<ContextClosedEvent>` (`AtomicBoolean isShuttingDown`) to `ReservationExpirationWorker` and `ReservationExpirationService`; removed redundant `lockOrder` in `executeExpirationUnderLocks` (relies on `FOR UPDATE OF o SKIP LOCKED` / `FOR UPDATE OF o`); migrated reservation expiration release deltas to `BigDecimal`.
 - **5. Affected Files:** `reservation/worker/ReservationExpirationWorker.java`, `reservation/service/ReservationExpirationService.java`, `JdbcReservationOperations.java`.
 - **6. Required Work:** Add `@Profile("!test")` and `AtomicBoolean isShuttingDown` (`ContextClosedEvent` listener) matching `ScheduledReconciliationWorker`; remove duplicate `lockOrder` in `executeExpirationUnderLocks` (use `Order` status from `findNextExpiredCandidate`/`findExpiredCandidateForOrder` `FOR UPDATE OF o`); migrate release deltas to `BigDecimal`.
 - **7. Dependencies:** `R1A-M4-03`.
@@ -235,9 +235,9 @@
 - **14. Risks/Rollback:** Check `ReservationExpirationConfigurationTest` expectations when `!test` profile is enabled/disabled.
 
 ### `R1A-M4-05` — Update `DashboardService`, `JdbcDashboardOperations` & `DemoEnvironmentSeeder`
-- **1. Task ID / Milestone:** `R1A-M4-05` (`M4`)
+- **1. Task ID / Milestone:** `R1A-M4-05` (`M4`) — **[IMPLEMENTED]**
 - **3. Objective:** Migrate dashboard quantity aggregates to `BigDecimal`, add `expiredCount` to `OrderPipelineSummary`, and update `DemoEnvironmentSeeder` for decimal quantities & a fractional sample SKU (`R1A-DEC-01`).
-- **4. Current Repo State:** `DashboardService` / `JdbcDashboardOperations` compute `long` totals & omit `EXPIRED` orders; `DemoEnvironmentSeeder` seeds integer quantities cleanly.
+- **4. Current Repo State:** Converted `DashboardSummaryResponse` & `WarehouseDashboardResponse` stock aggregates to `BigDecimal` + `QuantityPlainStringSerializer` and added `expiredCount` to `OrderPipelineSummary`; updated `JdbcDashboardOperations` & `DashboardService` to normalize `BigDecimal` aggregates and populate `EXPIRED` order count; updated `DemoEnvironmentSeeder` with `>= 16`-char `Idempotency-Key` values and fractional `KG` SKU (`SKU-MAINT-005`, `allowFractional=true`, decimal stock, expired order & transfer lines).
 - **5. Affected Files:** `dashboard/dto/{DashboardSummaryResponse,WarehouseDashboardResponse}.java`, `dashboard/repository/JdbcDashboardOperations.java`, `dashboard/service/DashboardService.java`, `demo/service/DemoEnvironmentSeeder.java`.
 - **6. Required Work:** Convert stock aggregate fields to `BigDecimal`; include `EXPIRED` query count in `OrderPipelineSummary` (removing any `FULFILLING` expectation); update demo seeder to supply `Idempotency-Key` & include >=1 fractional SKU (`KG`, `allowFractional=true`, e.g., `12.5 KG` stock) if `R1A-DEC-01` approved.
 - **7. Dependencies:** `R1A-M4-01`, `R1A-M4-02`, `R1A-M4-03`.

@@ -3,6 +3,9 @@ package com.stockguard.reservation.repository;
 import com.stockguard.inventory.domain.InventoryBalance;
 import com.stockguard.order.domain.OrderStatus;
 import com.stockguard.reservation.domain.ReservationStatus;
+import com.stockguard.reservation.dto.ReservationAllocationResponse;
+import com.stockguard.reservation.dto.ReservationResponse;
+import com.stockguard.shared.validation.NumericQuantityValidator;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -10,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -68,16 +72,51 @@ public class JdbcReservationOperations {
      * 2. Lock any existing reservation for the order FOR UPDATE.
      */
     public Optional<LockedReservationInfo> lockReservationForOrder(UUID organizationId, UUID orderId) {
-        String sql = "SELECT id, status FROM reservations WHERE organization_id = ? AND order_id = ? FOR UPDATE";
-        try {
-            LockedReservationInfo res = jdbcTemplate.queryForObject(sql, (rs, rowNum) -> new LockedReservationInfo(
-                    UUID.fromString(rs.getString("id")),
-                    rs.getString("status")
-            ), organizationId, orderId);
-            return Optional.ofNullable(res);
-        } catch (EmptyResultDataAccessException e) {
-            return Optional.empty();
-        }
+        return lockActiveReservationForOrder(organizationId, orderId);
+    }
+
+    /**
+     * 2a. Lock the ACTIVE reservation row for the order FOR UPDATE (aligned with partial unique index).
+     */
+    public Optional<LockedReservationInfo> lockActiveReservationForOrder(UUID organizationId, UUID orderId) {
+        String sql = "SELECT id, status FROM reservations WHERE organization_id = ? AND order_id = ? AND status = 'ACTIVE' FOR UPDATE";
+        List<LockedReservationInfo> rows = jdbcTemplate.query(sql, (rs, rowNum) -> new LockedReservationInfo(
+                UUID.fromString(rs.getString("id")),
+                rs.getString("status")
+        ), organizationId, orderId);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
+    }
+
+    public record LockedReservationByIdInfo(UUID id, UUID orderId, String status) {}
+
+    /**
+     * 2b. Lock a reservation row by its ID FOR UPDATE.
+     */
+    public Optional<LockedReservationByIdInfo> lockReservationById(UUID organizationId, UUID reservationId) {
+        String sql = "SELECT id, order_id, status FROM reservations WHERE organization_id = ? AND id = ? FOR UPDATE";
+        List<LockedReservationByIdInfo> rows = jdbcTemplate.query(sql, (rs, rowNum) -> new LockedReservationByIdInfo(
+                UUID.fromString(rs.getString("id")),
+                UUID.fromString(rs.getString("order_id")),
+                rs.getString("status")
+        ), organizationId, reservationId);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
+    }
+
+    public record LockedOrderItemAllocationRow(UUID id, UUID productId, String skuSnapshot, BigDecimal quantity) {}
+
+    public List<LockedOrderItemAllocationRow> findOrderItemsForReservation(UUID organizationId, UUID orderId) {
+        String sql = """
+                SELECT id, product_id, sku_snapshot, quantity
+                FROM order_items
+                WHERE organization_id = ? AND order_id = ?
+                ORDER BY line_number ASC
+                """;
+        return jdbcTemplate.query(sql, (rs, rowNum) -> new LockedOrderItemAllocationRow(
+                UUID.fromString(rs.getString("id")),
+                UUID.fromString(rs.getString("product_id")),
+                rs.getString("sku_snapshot"),
+                NumericQuantityValidator.normalize(rs.getBigDecimal("quantity"))
+        ), organizationId, orderId);
     }
 
     /**
@@ -203,6 +242,19 @@ public class JdbcReservationOperations {
             UUID warehouseId,
             long quantity
     ) {
+        insertReservationAllocation(id, organizationId, reservationId, orderId, orderItemId, productId, warehouseId, BigDecimal.valueOf(quantity));
+    }
+
+    public void insertReservationAllocation(
+            UUID id,
+            UUID organizationId,
+            UUID reservationId,
+            UUID orderId,
+            UUID orderItemId,
+            UUID productId,
+            UUID warehouseId,
+            BigDecimal quantity
+    ) {
         String sql = """
                 INSERT INTO reservation_allocations (
                     id, organization_id, reservation_id, order_id, order_item_id,
@@ -250,6 +302,22 @@ public class JdbcReservationOperations {
             long onHandDelta,
             long reservedDelta
     ) {
+        insertInventoryLedgerEntry(
+                id, organizationId, transactionId, entryNumber, productId, warehouseId,
+                BigDecimal.valueOf(onHandDelta), BigDecimal.valueOf(reservedDelta)
+        );
+    }
+
+    public void insertInventoryLedgerEntry(
+            UUID id,
+            UUID organizationId,
+            UUID transactionId,
+            int entryNumber,
+            UUID productId,
+            UUID warehouseId,
+            BigDecimal onHandDelta,
+            BigDecimal reservedDelta
+    ) {
         String sql = """
                 INSERT INTO inventory_ledger_entries (
                     id, organization_id, transaction_id, entry_number, product_id, warehouse_id,
@@ -262,7 +330,7 @@ public class JdbcReservationOperations {
         jdbcTemplate.update(sql, id, organizationId, transactionId, entryNumber, productId, warehouseId, onHandDelta, reservedDelta);
     }
 
-    public record LockedAllocationInfo(UUID id, UUID orderItemId, UUID productId, UUID warehouseId, long quantity) {}
+    public record LockedAllocationInfo(UUID id, UUID orderItemId, UUID productId, UUID warehouseId, BigDecimal quantity) {}
 
     /**
      * Clears reservation expires_at (making the reservation non-expiring upon order confirmation).
@@ -305,7 +373,7 @@ public class JdbcReservationOperations {
                 UUID.fromString(rs.getString("order_item_id")),
                 UUID.fromString(rs.getString("product_id")),
                 UUID.fromString(rs.getString("warehouse_id")),
-                rs.getLong("quantity")
+                NumericQuantityValidator.normalize(rs.getBigDecimal("quantity"))
         ), organizationId, reservationId);
     }
 
@@ -313,6 +381,10 @@ public class JdbcReservationOperations {
      * Updates inventory balance for fulfillment: decreases both on_hand and reserved by quantity.
      */
     public void updateInventoryBalanceFulfill(UUID balanceId, UUID organizationId, long quantity) {
+        updateInventoryBalanceFulfill(balanceId, organizationId, BigDecimal.valueOf(quantity));
+    }
+
+    public void updateInventoryBalanceFulfill(UUID balanceId, UUID organizationId, BigDecimal quantity) {
         String sql = """
                 UPDATE inventory_balances
                 SET on_hand = on_hand - ?,
@@ -327,6 +399,10 @@ public class JdbcReservationOperations {
      * Updates inventory balance for release/cancellation: decreases reserved by quantity.
      */
     public void updateInventoryBalanceRelease(UUID balanceId, UUID organizationId, long quantity) {
+        updateInventoryBalanceRelease(balanceId, organizationId, BigDecimal.valueOf(quantity));
+    }
+
+    public void updateInventoryBalanceRelease(UUID balanceId, UUID organizationId, BigDecimal quantity) {
         String sql = """
                 UPDATE inventory_balances
                 SET reserved = reserved - ?,
@@ -340,6 +416,10 @@ public class JdbcReservationOperations {
      * Updates an existing locked inventory balance's reserved quantity.
      */
     public void updateInventoryBalanceReserved(UUID balanceId, UUID organizationId, long reservedDelta) {
+        updateInventoryBalanceReserved(balanceId, organizationId, BigDecimal.valueOf(reservedDelta));
+    }
+
+    public void updateInventoryBalanceReserved(UUID balanceId, UUID organizationId, BigDecimal reservedDelta) {
         String sql = """
                 UPDATE inventory_balances
                 SET reserved = reserved + ?,
@@ -453,6 +533,57 @@ public class JdbcReservationOperations {
         }
     }
 
+    public Optional<UUID> findOrderIdByReservationId(UUID organizationId, UUID reservationId) {
+        String sql = "SELECT order_id FROM reservations WHERE organization_id = ? AND id = ?";
+        List<UUID> rows = jdbcTemplate.query(
+                sql,
+                (rs, rowNum) -> UUID.fromString(rs.getString("order_id")),
+                organizationId, reservationId
+        );
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
+    }
+
+    public Optional<ReservationResponse> findReservationSummary(UUID organizationId, UUID reservationId) {
+        String headerSql = """
+                SELECT id, organization_id, order_id, status, expires_at, created_at, updated_at
+                FROM reservations
+                WHERE organization_id = ? AND id = ?
+                """;
+        List<ReservationResponse> headers = jdbcTemplate.query(headerSql, (rs, rowNum) -> {
+            Timestamp expiresTs = rs.getTimestamp("expires_at");
+            Timestamp createdTs = rs.getTimestamp("created_at");
+            Timestamp updatedTs = rs.getTimestamp("updated_at");
+            String allocSql = """
+                    SELECT id, order_item_id, product_id, warehouse_id, quantity, created_at
+                    FROM reservation_allocations
+                    WHERE organization_id = ? AND reservation_id = ?
+                    ORDER BY created_at ASC, id ASC
+                    """;
+            List<ReservationAllocationResponse> allocations = jdbcTemplate.query(allocSql, (ars, aRow) -> {
+                Timestamp allocCreatedTs = ars.getTimestamp("created_at");
+                return new ReservationAllocationResponse(
+                        UUID.fromString(ars.getString("id")),
+                        UUID.fromString(ars.getString("order_item_id")),
+                        UUID.fromString(ars.getString("product_id")),
+                        UUID.fromString(ars.getString("warehouse_id")),
+                        NumericQuantityValidator.normalize(ars.getBigDecimal("quantity")),
+                        allocCreatedTs != null ? allocCreatedTs.toInstant() : Instant.now()
+                );
+            }, organizationId, reservationId);
+            return new ReservationResponse(
+                    UUID.fromString(rs.getString("id")),
+                    UUID.fromString(rs.getString("organization_id")),
+                    UUID.fromString(rs.getString("order_id")),
+                    ReservationStatus.valueOf(rs.getString("status")),
+                    expiresTs != null ? expiresTs.toInstant() : null,
+                    allocations,
+                    createdTs != null ? createdTs.toInstant() : Instant.now(),
+                    updatedTs != null ? updatedTs.toInstant() : Instant.now()
+            );
+        }, organizationId, reservationId);
+        return headers.isEmpty() ? Optional.empty() : Optional.of(headers.get(0));
+    }
+
     private static class InventoryBalanceRowMapper implements RowMapper<InventoryBalance> {
         @Override
         public InventoryBalance mapRow(ResultSet rs, int rowNum) throws SQLException {
@@ -460,8 +591,8 @@ public class JdbcReservationOperations {
             UUID orgId = UUID.fromString(rs.getString("organization_id"));
             UUID prodId = UUID.fromString(rs.getString("product_id"));
             UUID whId = UUID.fromString(rs.getString("warehouse_id"));
-            long onHand = rs.getLong("on_hand");
-            long reserved = rs.getLong("reserved");
+            BigDecimal onHand = NumericQuantityValidator.normalize(rs.getBigDecimal("on_hand"));
+            BigDecimal reserved = NumericQuantityValidator.normalize(rs.getBigDecimal("reserved"));
 
             InventoryBalance balance = new InventoryBalance(orgId, prodId, whId, onHand, reserved);
             try {

@@ -179,28 +179,32 @@ class OrderLifecycleApiAndAuthorizationIntegrationTest {
         // 1. ADMIN succeeds (200)
         mockMvc.perform(post("/api/orders/" + o1.id() + "/confirm")
                         .header("Authorization", "Bearer " + adminJwt)
-                        .header("X-Organization-Id", orgId.toString()))
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CONFIRMED"));
 
         // 2. MANAGER succeeds (200)
         mockMvc.perform(post("/api/orders/" + o2.id() + "/confirm")
                         .header("Authorization", "Bearer " + managerJwt)
-                        .header("X-Organization-Id", orgId.toString()))
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CONFIRMED"));
 
         // 3. OPERATOR succeeds (200)
         mockMvc.perform(post("/api/orders/" + o3.id() + "/confirm")
                         .header("Authorization", "Bearer " + operatorJwt)
-                        .header("X-Organization-Id", orgId.toString()))
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CONFIRMED"));
 
         // 4. VIEWER is forbidden (403)
         mockMvc.perform(post("/api/orders/" + o4.id() + "/confirm")
                         .header("Authorization", "Bearer " + viewerJwt)
-                        .header("X-Organization-Id", orgId.toString()))
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isForbidden());
     }
 
@@ -215,28 +219,32 @@ class OrderLifecycleApiAndAuthorizationIntegrationTest {
         // 1. ADMIN succeeds (200)
         mockMvc.perform(post("/api/orders/" + o1.id() + "/cancel")
                         .header("Authorization", "Bearer " + adminJwt)
-                        .header("X-Organization-Id", orgId.toString()))
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
 
         // 2. MANAGER succeeds (200)
         mockMvc.perform(post("/api/orders/" + o2.id() + "/cancel")
                         .header("Authorization", "Bearer " + managerJwt)
-                        .header("X-Organization-Id", orgId.toString()))
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
 
         // 3. OPERATOR succeeds (200)
         mockMvc.perform(post("/api/orders/" + o3.id() + "/cancel")
                         .header("Authorization", "Bearer " + operatorJwt)
-                        .header("X-Organization-Id", orgId.toString()))
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
 
         // 4. VIEWER is forbidden (403)
         mockMvc.perform(post("/api/orders/" + o4.id() + "/cancel")
                         .header("Authorization", "Bearer " + viewerJwt)
-                        .header("X-Organization-Id", orgId.toString()))
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isForbidden());
     }
 
@@ -251,28 +259,32 @@ class OrderLifecycleApiAndAuthorizationIntegrationTest {
         // 1. ADMIN succeeds (200)
         mockMvc.perform(post("/api/orders/" + o1.id() + "/fulfill")
                         .header("Authorization", "Bearer " + adminJwt)
-                        .header("X-Organization-Id", orgId.toString()))
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("FULFILLED"));
 
         // 2. MANAGER succeeds (200)
         mockMvc.perform(post("/api/orders/" + o2.id() + "/fulfill")
                         .header("Authorization", "Bearer " + managerJwt)
-                        .header("X-Organization-Id", orgId.toString()))
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("FULFILLED"));
 
         // 3. OPERATOR succeeds (200)
         mockMvc.perform(post("/api/orders/" + o3.id() + "/fulfill")
                         .header("Authorization", "Bearer " + operatorJwt)
-                        .header("X-Organization-Id", orgId.toString()))
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("FULFILLED"));
 
         // 4. VIEWER is forbidden (403)
         mockMvc.perform(post("/api/orders/" + o4.id() + "/fulfill")
                         .header("Authorization", "Bearer " + viewerJwt)
-                        .header("X-Organization-Id", orgId.toString()))
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isForbidden());
     }
 
@@ -290,19 +302,22 @@ class OrderLifecycleApiAndAuthorizationIntegrationTest {
         // Org B confirms Org A's order -> 404
         mockMvc.perform(post("/api/orders/" + orderA.id() + "/confirm")
                         .header("Authorization", "Bearer " + jwtB)
-                        .header("X-Organization-Id", orgB.getId().toString()))
+                        .header("X-Organization-Id", orgB.getId().toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isNotFound());
 
         // Org B cancels Org A's order -> 404
         mockMvc.perform(post("/api/orders/" + orderA.id() + "/cancel")
                         .header("Authorization", "Bearer " + jwtB)
-                        .header("X-Organization-Id", orgB.getId().toString()))
+                        .header("X-Organization-Id", orgB.getId().toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isNotFound());
 
         // Org B fulfills Org A's order -> 404
         mockMvc.perform(post("/api/orders/" + orderA.id() + "/fulfill")
                         .header("Authorization", "Bearer " + jwtB)
-                        .header("X-Organization-Id", orgB.getId().toString()))
+                        .header("X-Organization-Id", orgB.getId().toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isNotFound());
     }
 
@@ -321,7 +336,8 @@ class OrderLifecycleApiAndAuthorizationIntegrationTest {
 
         mockMvc.perform(post("/api/orders/" + order.id() + "/confirm")
                         .header("Authorization", "Bearer " + inactiveJwt)
-                        .header("X-Organization-Id", orgId.toString()))
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey()))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("User has no active membership in organization: " + orgId));
     }
@@ -444,13 +460,13 @@ class OrderLifecycleApiAndAuthorizationIntegrationTest {
     }
 
     private OrderResponse createAndReserveOrder(String custRef) {
-        OrderResponse o = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest(custRef, null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), null);
-        reservationService.createReservation(orgId, adminUserId, o.id(), null);
+        OrderResponse o = orderService.createOrder(orgId, adminUserId, new CreateOrderRequest(custRef, null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        reservationService.createReservation(orgId, adminUserId, o.id(), com.stockguard.testutil.TestIdempotency.nextKey());
         return o;
     }
 
     private OrderResponse createAndConfirmOrder(String custRef) {
         OrderResponse o = createAndReserveOrder(custRef);
-        return orderService.confirmOrder(orgId, adminUserId, o.id(), null);
+        return orderService.confirmOrder(orgId, adminUserId, o.id(), com.stockguard.testutil.TestIdempotency.nextKey());
     }
 }

@@ -153,6 +153,7 @@ class OrderAuthorizationAndApiIntegrationTest {
         mockMvc.perform(post("/api/orders")
                         .header("Authorization", "Bearer " + adminJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(reqAdmin)))
                 .andExpect(status().isCreated())
@@ -168,6 +169,7 @@ class OrderAuthorizationAndApiIntegrationTest {
         mockMvc.perform(post("/api/orders")
                         .header("Authorization", "Bearer " + managerJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(reqMgr)))
                 .andExpect(status().isCreated());
@@ -180,6 +182,7 @@ class OrderAuthorizationAndApiIntegrationTest {
         mockMvc.perform(post("/api/orders")
                         .header("Authorization", "Bearer " + operatorJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(reqOp)))
                 .andExpect(status().isCreated());
@@ -192,6 +195,7 @@ class OrderAuthorizationAndApiIntegrationTest {
         mockMvc.perform(post("/api/orders")
                         .header("Authorization", "Bearer " + viewerJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(reqVw)))
                 .andExpect(status().isForbidden());
@@ -208,6 +212,7 @@ class OrderAuthorizationAndApiIntegrationTest {
         String createRes = mockMvc.perform(post("/api/orders")
                         .header("Authorization", "Bearer " + adminJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
@@ -223,13 +228,15 @@ class OrderAuthorizationAndApiIntegrationTest {
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$[0].id").value(orderId));
 
-        // VIEWER can get order detail
+        // VIEWER can get order detail (quantity serialized as plain string + uomSnapshot included)
         mockMvc.perform(get("/api/orders/" + orderId)
                         .header("Authorization", "Bearer " + viewerJwt)
                         .header("X-Organization-Id", orgId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(orderId))
-                .andExpect(jsonPath("$.items[0].skuSnapshot").value(product.getSku()));
+                .andExpect(jsonPath("$.items[0].skuSnapshot").value(product.getSku()))
+                .andExpect(jsonPath("$.items[0].uomSnapshot").value("UNIT"))
+                .andExpect(jsonPath("$.items[0].quantity").value("1"));
     }
 
     @Test
@@ -249,6 +256,7 @@ class OrderAuthorizationAndApiIntegrationTest {
         String createRes = mockMvc.perform(post("/api/orders")
                         .header("Authorization", "Bearer " + adminJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
@@ -376,6 +384,7 @@ class OrderAuthorizationAndApiIntegrationTest {
         mockMvc.perform(post("/api/orders")
                         .header("Authorization", "Bearer " + inactiveJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isForbidden())
@@ -387,5 +396,57 @@ class OrderAuthorizationAndApiIntegrationTest {
                         .header("X-Organization-Id", orgId.toString()))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("User has no active membership in organization: " + orgId));
+    }
+
+    @Test
+    @DisplayName("M4: POST /api/orders enforces Idempotency-Key, caches 409 duplicate external reference, and rejects deprecated FULFILLING filter")
+    void idempotencyRequiredDuplicateExternalRefAndFulfillingFilterRejected() throws Exception {
+        CreateOrderRequest req = new CreateOrderRequest(
+                "CUST-KEY-REQ", "EXT-API-DUP-1", "USD",
+                List.of(new OrderItemRequest(product.getId(), 2L, new BigDecimal("15.0000")))
+        );
+
+        mockMvc.perform(post("/api/orders")
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REQUIRED"));
+
+        mockMvc.perform(post("/api/orders")
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", com.stockguard.testutil.TestIdempotency.nextKey())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isCreated());
+
+        String dupKey = com.stockguard.testutil.TestIdempotency.nextKey();
+        String reject1 = mockMvc.perform(post("/api/orders")
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", dupKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE_EXTERNAL_ORDER_REFERENCE"))
+                .andReturn().getResponse().getContentAsString();
+
+        String reject2 = mockMvc.perform(post("/api/orders")
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", dupKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isConflict())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(objectMapper.readTree(reject2)).isEqualTo(objectMapper.readTree(reject1));
+
+        mockMvc.perform(get("/api/orders?status=FULFILLING")
+                        .header("Authorization", "Bearer " + viewerJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isBadRequest());
     }
 }

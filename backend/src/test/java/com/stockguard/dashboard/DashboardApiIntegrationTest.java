@@ -210,11 +210,12 @@ class DashboardApiIntegrationTest {
     }
 
     private void seedOrdersAndReservations(UUID orgId, UUID userId, UUID prodId, UUID whId) {
-        // Orders: PENDING, CONFIRMED, FULFILLED, CANCELLED
+        // Orders: PENDING, CONFIRMED, FULFILLED, CANCELLED, EXPIRED
         UUID order1 = UUID.randomUUID();
         UUID order2 = UUID.randomUUID();
         UUID order3 = UUID.randomUUID();
         UUID order4 = UUID.randomUUID();
+        UUID order5 = UUID.randomUUID();
 
         jdbcTemplate.update("INSERT INTO orders (id, organization_id, order_number, status, total_amount, currency) VALUES (?, ?, ?, 'PENDING', 50.00, 'USD')",
                 order1, orgId, "ORD-P-" + UUID.randomUUID().toString().substring(0, 6));
@@ -224,6 +225,8 @@ class DashboardApiIntegrationTest {
                 order3, orgId, "ORD-F-" + UUID.randomUUID().toString().substring(0, 6));
         jdbcTemplate.update("INSERT INTO orders (id, organization_id, order_number, status, total_amount, currency) VALUES (?, ?, ?, 'CANCELLED', 20.00, 'USD')",
                 order4, orgId, "ORD-X-" + UUID.randomUUID().toString().substring(0, 6));
+        jdbcTemplate.update("INSERT INTO orders (id, organization_id, order_number, status, total_amount, currency) VALUES (?, ?, ?, 'EXPIRED', 35.00, 'USD')",
+                order5, orgId, "ORD-E-" + UUID.randomUUID().toString().substring(0, 6));
 
         // Order items
         UUID item1 = UUID.randomUUID();
@@ -255,16 +258,17 @@ class DashboardApiIntegrationTest {
                 .andExpect(jsonPath("$.generatedAt").isNotEmpty())
                 .andExpect(jsonPath("$.catalog.activeProductsCount").value(2))
                 .andExpect(jsonPath("$.catalog.activeWarehousesCount").value(2))
-                .andExpect(jsonPath("$.inventory.totalOnHand").value(150))
-                .andExpect(jsonPath("$.inventory.totalReserved").value(30))
-                .andExpect(jsonPath("$.inventory.totalAvailable").value(120))
+                .andExpect(jsonPath("$.inventory.totalOnHand").value("150"))
+                .andExpect(jsonPath("$.inventory.totalReserved").value("30"))
+                .andExpect(jsonPath("$.inventory.totalAvailable").value("120"))
                 .andExpect(jsonPath("$.inventory.outOfStockActiveProductsCount").value(1))
                 .andExpect(jsonPath("$.reservations.activeReservationsCount").value(1))
-                .andExpect(jsonPath("$.reservations.totalReservedUnits").value(5))
+                .andExpect(jsonPath("$.reservations.totalReservedUnits").value("5"))
                 .andExpect(jsonPath("$.orders.pendingCount").value(1))
                 .andExpect(jsonPath("$.orders.confirmedCount").value(1))
                 .andExpect(jsonPath("$.orders.fulfilledCount").value(1))
                 .andExpect(jsonPath("$.orders.cancelledCount").value(1))
+                .andExpect(jsonPath("$.orders.expiredCount").value(1))
                 .andExpect(jsonPath("$.integrity.openDiscrepanciesCount").value(1))
                 .andExpect(jsonPath("$.recentMovements", hasSize(greaterThanOrEqualTo(1))))
                 .andExpect(jsonPath("$.recentMovements[0].transactionType").value("RECEIPT"));
@@ -288,8 +292,8 @@ class DashboardApiIntegrationTest {
                         .header("Authorization", "Bearer " + adminJwt)
                         .header("X-Organization-Id", orgAId.toString()))
                 .andExpect(status().isOk())
-                // Org B has on_hand 999; Org A must have strictly 150
-                .andExpect(jsonPath("$.inventory.totalOnHand").value(150));
+                // Org B has on_hand 999; Org A must have strictly "150"
+                .andExpect(jsonPath("$.inventory.totalOnHand").value("150"));
     }
 
     @Test
@@ -314,12 +318,12 @@ class DashboardApiIntegrationTest {
                 .andExpect(jsonPath("$.organizationId").value(orgAId.toString()))
                 .andExpect(jsonPath("$.warehouseId").value(warehouseA1Id.toString()))
                 .andExpect(jsonPath("$.active").value(true))
-                .andExpect(jsonPath("$.inventory.totalOnHand").value(100))
-                .andExpect(jsonPath("$.inventory.totalReserved").value(20))
-                .andExpect(jsonPath("$.inventory.totalAvailable").value(80))
+                .andExpect(jsonPath("$.inventory.totalOnHand").value("100"))
+                .andExpect(jsonPath("$.inventory.totalReserved").value("20"))
+                .andExpect(jsonPath("$.inventory.totalAvailable").value("80"))
                 .andExpect(jsonPath("$.inventory.outOfStockProductsCount").value(1))
                 .andExpect(jsonPath("$.reservations.activeAllocationsCount").value(1))
-                .andExpect(jsonPath("$.reservations.totalAllocatedUnits").value(5))
+                .andExpect(jsonPath("$.reservations.totalAllocatedUnits").value("5"))
                 .andExpect(jsonPath("$.integrity.openDiscrepanciesCount").value(1))
                 .andExpect(jsonPath("$.recentMovements", hasSize(greaterThanOrEqualTo(1))));
     }

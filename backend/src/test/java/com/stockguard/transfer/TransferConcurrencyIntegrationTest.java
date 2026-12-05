@@ -146,9 +146,7 @@ class TransferConcurrencyIntegrationTest {
                                     warehouse2.getId(),
                                     List.of(new TransferItemRequest(product1.getId(), 20L)),
                                     "Concurrent transfer competition"
-                            ),
-                            null
-                    );
+                            ), com.stockguard.testutil.TestIdempotency.nextKey());
                     successCount.incrementAndGet();
                 } catch (InsufficientStockException ex) {
                     insufficientCount.incrementAndGet();
@@ -208,9 +206,7 @@ class TransferConcurrencyIntegrationTest {
                                     warehouse2.getId(),
                                     List.of(new TransferItemRequest(product1.getId(), 10L)),
                                     "W1 to W2"
-                            ),
-                            null
-                    );
+                            ), com.stockguard.testutil.TestIdempotency.nextKey());
                     w1ToW2Success.incrementAndGet();
                 } catch (Exception ex) {
                     failureCount.incrementAndGet();
@@ -231,9 +227,7 @@ class TransferConcurrencyIntegrationTest {
                                     warehouse1.getId(),
                                     List.of(new TransferItemRequest(product1.getId(), 10L)),
                                     "W2 to W1"
-                            ),
-                            null
-                    );
+                            ), com.stockguard.testutil.TestIdempotency.nextKey());
                     w2ToW1Success.incrementAndGet();
                 } catch (Exception ex) {
                     failureCount.incrementAndGet();
@@ -295,9 +289,7 @@ class TransferConcurrencyIntegrationTest {
                                             new TransferItemRequest(product2.getId(), 10L)
                                     ),
                                     "A: W1 to W2"
-                            ),
-                            null
-                    );
+                            ), com.stockguard.testutil.TestIdempotency.nextKey());
                     successCount.incrementAndGet();
                 } catch (Exception ex) {
                     failures.incrementAndGet();
@@ -321,9 +313,7 @@ class TransferConcurrencyIntegrationTest {
                                             new TransferItemRequest(product1.getId(), 10L)
                                     ),
                                     "B: W2 to W1"
-                            ),
-                            null
-                    );
+                            ), com.stockguard.testutil.TestIdempotency.nextKey());
                     successCount.incrementAndGet();
                 } catch (Exception ex) {
                     failures.incrementAndGet();

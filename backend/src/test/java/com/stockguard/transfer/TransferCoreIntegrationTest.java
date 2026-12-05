@@ -39,6 +39,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -144,7 +145,7 @@ class TransferCoreIntegrationTest {
                 "Inter-warehouse replenishment"
         );
 
-        TransferResponse response = transferService.transferStock(orgId, actorUserId, request, null);
+        TransferResponse response = transferService.transferStock(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey());
 
         assertThat(response).isNotNull();
         assertThat(response.id()).isNotNull();
@@ -158,7 +159,7 @@ class TransferCoreIntegrationTest {
 
         UUID transferItemId = response.items().getFirst().id();
         assertThat(response.items().getFirst().productId()).isEqualTo(product1.getId());
-        assertThat(response.items().getFirst().quantity()).isEqualTo(35L);
+        assertThat(response.items().getFirst().quantity()).isEqualByComparingTo("35");
 
         // 3. Verify balances
         InventoryBalance srcBal = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, product1.getId(), sourceWarehouse.getId()).orElseThrow();
@@ -177,16 +178,16 @@ class TransferCoreIntegrationTest {
         assertThat(outEntry.entryNumber()).isEqualTo(1);
         assertThat(outEntry.productId()).isEqualTo(product1.getId());
         assertThat(outEntry.warehouseId()).isEqualTo(sourceWarehouse.getId());
-        assertThat(outEntry.onHandDelta()).isEqualTo(-35L);
-        assertThat(outEntry.reservedDelta()).isEqualTo(0L);
+        assertThat(outEntry.onHandDelta()).isEqualByComparingTo("-35");
+        assertThat(outEntry.reservedDelta()).isEqualByComparingTo("0");
         assertThat(outEntry.transferItemId()).isEqualTo(transferItemId);
 
         JdbcInventoryOperations.DetailedLedgerEntry inEntry = ledgers.stream().filter(l -> "IN".equals(l.transferDirection())).findFirst().orElseThrow();
         assertThat(inEntry.entryNumber()).isEqualTo(2);
         assertThat(inEntry.productId()).isEqualTo(product1.getId());
         assertThat(inEntry.warehouseId()).isEqualTo(destinationWarehouse.getId());
-        assertThat(inEntry.onHandDelta()).isEqualTo(35L);
-        assertThat(inEntry.reservedDelta()).isEqualTo(0L);
+        assertThat(inEntry.onHandDelta()).isEqualByComparingTo("35");
+        assertThat(inEntry.reservedDelta()).isEqualByComparingTo("0");
         assertThat(inEntry.transferItemId()).isEqualTo(transferItemId);
     }
 
@@ -208,7 +209,7 @@ class TransferCoreIntegrationTest {
                 "Bulk multi-item transfer"
         );
 
-        TransferResponse response = transferService.transferStock(orgId, actorUserId, request, null);
+        TransferResponse response = transferService.transferStock(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey());
         assertThat(response.items()).hasSize(3);
 
         // Verify balances across all products
@@ -227,12 +228,14 @@ class TransferCoreIntegrationTest {
 
         for (int i = 0; i < 6; i++) {
             assertThat(ledgers.get(i).entryNumber()).isEqualTo(i + 1);
-            assertThat(ledgers.get(i).reservedDelta()).isEqualTo(0L);
+            assertThat(ledgers.get(i).reservedDelta()).isEqualByComparingTo("0");
         }
 
         // Total physical on_hand delta across the transaction must be exactly 0
-        long totalDelta = ledgers.stream().mapToLong(JdbcInventoryOperations.DetailedLedgerEntry::onHandDelta).sum();
-        assertThat(totalDelta).isZero();
+        BigDecimal totalDelta = ledgers.stream()
+                .map(JdbcInventoryOperations.DetailedLedgerEntry::onHandDelta)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(totalDelta).isEqualByComparingTo("0");
     }
 
     @Test
@@ -250,7 +253,7 @@ class TransferCoreIntegrationTest {
                 "Transfer to cold warehouse"
         );
 
-        transferService.transferStock(orgId, actorUserId, request, null);
+        transferService.transferStock(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey());
 
         InventoryBalance dstBal = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, product1.getId(), destinationWarehouse.getId()).orElseThrow();
         assertThat(dstBal.getOnHand()).isEqualTo(25L);
@@ -269,7 +272,7 @@ class TransferCoreIntegrationTest {
                 "Over-transfer"
         );
 
-        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, request, null))
+        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InsufficientStockException.class)
                 .hasMessageContaining("Insufficient available stock");
 
@@ -299,7 +302,7 @@ class TransferCoreIntegrationTest {
                 "Try encroaching on reserved stock"
         );
 
-        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, overRequest, null))
+        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, overRequest, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InsufficientStockException.class)
                 .hasMessageContaining("available 20")
                 .hasMessageContaining("reserved=80");
@@ -312,7 +315,7 @@ class TransferCoreIntegrationTest {
                 "Transfer remaining available stock"
         );
 
-        transferService.transferStock(orgId, actorUserId, validRequest, null);
+        transferService.transferStock(orgId, actorUserId, validRequest, com.stockguard.testutil.TestIdempotency.nextKey());
 
         InventoryBalance srcBal = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, product1.getId(), sourceWarehouse.getId()).orElseThrow();
         assertThat(srcBal.getOnHand()).isEqualTo(80L);
@@ -329,7 +332,7 @@ class TransferCoreIntegrationTest {
                 "Self-transfer"
         );
 
-        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, request, null))
+        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("Source and destination warehouses cannot be the same");
     }
@@ -349,7 +352,7 @@ class TransferCoreIntegrationTest {
                 "Inactive dest"
         );
 
-        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, reqDestInactive, null))
+        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, reqDestInactive, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("Destination warehouse is inactive");
 
@@ -365,7 +368,7 @@ class TransferCoreIntegrationTest {
                 "Inactive prod"
         );
 
-        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, reqProdInactive, null))
+        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, reqProdInactive, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("Product is inactive");
     }
@@ -381,7 +384,7 @@ class TransferCoreIntegrationTest {
                 "Bad WH"
         );
 
-        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, reqBadWh, null))
+        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, reqBadWh, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("Source warehouse not found");
 
@@ -393,7 +396,7 @@ class TransferCoreIntegrationTest {
                 "Bad Prod"
         );
 
-        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, reqBadProd, null))
+        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, reqBadProd, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("Product not found");
     }
@@ -411,7 +414,7 @@ class TransferCoreIntegrationTest {
                 "Duplicate products"
         );
 
-        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, request, null))
+        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("Duplicate product ID in transfer request");
     }
@@ -437,7 +440,7 @@ class TransferCoreIntegrationTest {
                 "Partial failure test"
         );
 
-        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, request, null))
+        assertThatThrownBy(() -> transferService.transferStock(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InsufficientStockException.class);
 
         // Verify that NO partial state leaked: product1 stock at source was NOT decremented, transfers count unchanged
@@ -466,7 +469,7 @@ class TransferCoreIntegrationTest {
                         new TransferItemRequest(product2.getId(), 30L)
                 ),
                 "Transfer 1"
-        ), null);
+        ), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Transfer back 10 of P1 from destination to source
         transferService.transferStock(orgId, actorUserId, new CreateTransferRequest(
@@ -474,7 +477,7 @@ class TransferCoreIntegrationTest {
                 sourceWarehouse.getId(),
                 List.of(new TransferItemRequest(product1.getId(), 10L)),
                 "Transfer 2 (return)"
-        ), null);
+        ), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Execute mathematical reconciliation per ADR-004
         ReconciliationReport report = reconciliationService.reconcile(orgId);

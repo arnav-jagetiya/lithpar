@@ -15,6 +15,7 @@ import com.stockguard.security.domain.User;
 import com.stockguard.security.repository.AuthSessionRepository;
 import com.stockguard.security.repository.UserRepository;
 import com.stockguard.security.service.JwtService;
+import com.stockguard.testutil.TestIdempotency;
 import com.stockguard.transfer.dto.CreateTransferRequest;
 import com.stockguard.transfer.dto.TransferItemRequest;
 import com.stockguard.warehouse.domain.Warehouse;
@@ -35,10 +36,13 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -181,6 +185,7 @@ class TransferAuthorizationAndApiIntegrationTest {
         mockMvc.perform(post("/api/transfers")
                         .header("Authorization", "Bearer " + adminJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(reqAdmin)))
                 .andExpect(status().isCreated())
@@ -198,10 +203,11 @@ class TransferAuthorizationAndApiIntegrationTest {
         mockMvc.perform(post("/api/transfers")
                         .header("Authorization", "Bearer " + managerJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(reqMgr)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.items[0].quantity").value(15));
+                .andExpect(jsonPath("$.items[0].quantity").value("15"));
 
         // 3. OPERATOR succeeds (201)
         CreateTransferRequest reqOp = new CreateTransferRequest(
@@ -213,10 +219,11 @@ class TransferAuthorizationAndApiIntegrationTest {
         mockMvc.perform(post("/api/transfers")
                         .header("Authorization", "Bearer " + operatorJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(reqOp)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.items[0].quantity").value(20));
+                .andExpect(jsonPath("$.items[0].quantity").value("20"));
 
         // 4. VIEWER fails with 403 Forbidden
         CreateTransferRequest reqViewer = new CreateTransferRequest(
@@ -228,6 +235,7 @@ class TransferAuthorizationAndApiIntegrationTest {
         mockMvc.perform(post("/api/transfers")
                         .header("Authorization", "Bearer " + viewerJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(reqViewer)))
                 .andExpect(status().isForbidden());
@@ -247,6 +255,7 @@ class TransferAuthorizationAndApiIntegrationTest {
         String jsonResponse = mockMvc.perform(post("/api/transfers")
                         .header("Authorization", "Bearer " + adminJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
@@ -268,7 +277,7 @@ class TransferAuthorizationAndApiIntegrationTest {
                         .header("X-Organization-Id", orgId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(transferId))
-                .andExpect(jsonPath("$.items[0].quantity").value(25));
+                .andExpect(jsonPath("$.items[0].quantity").value("25"));
     }
 
     @Test
@@ -285,6 +294,7 @@ class TransferAuthorizationAndApiIntegrationTest {
         String jsonResponse = mockMvc.perform(post("/api/transfers")
                         .header("Authorization", "Bearer " + adminJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
@@ -452,5 +462,72 @@ class TransferAuthorizationAndApiIntegrationTest {
         );
         long matchingCount = allTransfers.stream().filter(t -> t.id().equals(transfer.id())).count();
         org.assertj.core.api.Assertions.assertThat(matchingCount).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Transfers support fractional SKUs, enforce mandatory Idempotency-Key, and replay deterministic 409 rejections")
+    void fractionalTransferAndDeterministicRejectionOutcome() throws Exception {
+        CreateTransferRequest req = new CreateTransferRequest(
+                warehouse1.getId(), warehouse2.getId(),
+                List.of(new TransferItemRequest(product.getId(), 5L)), "Missing key"
+        );
+        mockMvc.perform(post("/api/transfers")
+                        .header("Authorization", "Bearer " + operatorJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REQUIRED"));
+
+        Product fracProd = productRepository.save(new Product(
+                orgId, "P-MTR-" + UUID.randomUUID().toString().substring(0, 5), "Cable", null,
+                "M", true, BigDecimal.ZERO
+        ));
+        inventoryService.receiveStock(orgId, adminUserId,
+                new com.stockguard.inventory.dto.ReceiveStockRequest(fracProd.getId(), warehouse1.getId(), new BigDecimal("10.5000"), null, "Init"),
+                TestIdempotency.nextKey());
+
+        String rejectKey = TestIdempotency.nextKey();
+        CreateTransferRequest overReq = new CreateTransferRequest(
+                warehouse1.getId(), warehouse2.getId(),
+                List.of(new TransferItemRequest(fracProd.getId(), new BigDecimal("25.5"))), "Over transfer"
+        );
+        mockMvc.perform(post("/api/transfers")
+                        .header("Authorization", "Bearer " + operatorJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", rejectKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(overReq)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INSUFFICIENT_STOCK"));
+
+        assertThat(balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, fracProd.getId(), warehouse2.getId())).isEmpty();
+
+        mockMvc.perform(post("/api/transfers")
+                        .header("Authorization", "Bearer " + operatorJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", rejectKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(overReq)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INSUFFICIENT_STOCK"));
+
+        CreateTransferRequest fracReq = new CreateTransferRequest(
+                warehouse1.getId(), warehouse2.getId(),
+                List.of(new TransferItemRequest(fracProd.getId(), new BigDecimal("3.5000"))), "Cable cut"
+        );
+        mockMvc.perform(post("/api/transfers")
+                        .header("Authorization", "Bearer " + operatorJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", TestIdempotency.nextKey())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(fracReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.items[0].quantity").value("3.5"));
+
+        assertThat(balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, fracProd.getId(), warehouse1.getId())
+                .orElseThrow().getOnHandDecimal()).isEqualByComparingTo("7");
+        assertThat(balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, fracProd.getId(), warehouse2.getId())
+                .orElseThrow().getOnHandDecimal()).isEqualByComparingTo("3.5");
     }
 }

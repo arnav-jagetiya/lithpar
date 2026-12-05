@@ -36,6 +36,9 @@ public class OrderItem {
     @Column(name = "name_snapshot", nullable = false, length = 255, updatable = false)
     private String nameSnapshot;
 
+    @Column(name = "uom_snapshot", nullable = false, length = 20, updatable = false)
+    private String uomSnapshot = "UNIT";
+
     @Column(name = "quantity", nullable = false, precision = 19, scale = 4)
     private BigDecimal quantity;
 
@@ -59,7 +62,7 @@ public class OrderItem {
             long quantity,
             BigDecimal unitPrice
     ) {
-        this(organizationId, orderId, lineNumber, productId, skuSnapshot, nameSnapshot, BigDecimal.valueOf(quantity), unitPrice);
+        this(organizationId, orderId, lineNumber, productId, skuSnapshot, nameSnapshot, "UNIT", BigDecimal.valueOf(quantity), unitPrice);
     }
 
     public OrderItem(
@@ -72,12 +75,27 @@ public class OrderItem {
             BigDecimal quantity,
             BigDecimal unitPrice
     ) {
+        this(organizationId, orderId, lineNumber, productId, skuSnapshot, nameSnapshot, "UNIT", quantity, unitPrice);
+    }
+
+    public OrderItem(
+            UUID organizationId,
+            UUID orderId,
+            int lineNumber,
+            UUID productId,
+            String skuSnapshot,
+            String nameSnapshot,
+            String uomSnapshot,
+            BigDecimal quantity,
+            BigDecimal unitPrice
+    ) {
         this.organizationId = Objects.requireNonNull(organizationId, "organizationId must not be null");
         this.orderId = Objects.requireNonNull(orderId, "orderId must not be null");
         this.lineNumber = lineNumber;
         this.productId = Objects.requireNonNull(productId, "productId must not be null");
         this.skuSnapshot = Objects.requireNonNull(skuSnapshot, "skuSnapshot must not be null");
         this.nameSnapshot = Objects.requireNonNull(nameSnapshot, "nameSnapshot must not be null");
+        this.uomSnapshot = (uomSnapshot != null && !uomSnapshot.isBlank()) ? uomSnapshot : "UNIT";
         Objects.requireNonNull(quantity, "quantity must not be null");
         if (quantity.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Quantity must be strictly positive: " + quantity);
@@ -113,6 +131,10 @@ public class OrderItem {
 
     public String getNameSnapshot() {
         return nameSnapshot;
+    }
+
+    public String getUomSnapshot() {
+        return uomSnapshot;
     }
 
     public long getQuantity() {

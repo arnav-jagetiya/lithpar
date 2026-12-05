@@ -142,8 +142,8 @@ class OrderLifecycleCoreIntegrationTest {
                 "CUST-CONFIRM", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 25L, new BigDecimal("10.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, null);
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Before confirmation: reservation has expires_at NOT NULL
         assertThat(res.expiresAt()).isNotNull();
@@ -155,7 +155,7 @@ class OrderLifecycleCoreIntegrationTest {
         );
 
         // Execute Confirmation
-        OrderResponse confirmed = orderService.confirmOrder(orgId, actorUserId, order.id(), null);
+        OrderResponse confirmed = orderService.confirmOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         assertThat(confirmed.status()).isEqualTo(OrderStatus.CONFIRMED);
 
@@ -186,19 +186,19 @@ class OrderLifecycleCoreIntegrationTest {
                 "CUST-NO-RES", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))
         );
-        OrderResponse orderWithoutRes = orderService.createOrder(orgId, actorUserId, orderReq, null);
+        OrderResponse orderWithoutRes = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
         // 1. Order without reservation rejected
-        assertThatThrownBy(() -> orderService.confirmOrder(orgId, actorUserId, orderWithoutRes.id(), null))
+        assertThatThrownBy(() -> orderService.confirmOrder(orgId, actorUserId, orderWithoutRes.id(), com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOrderStateException.class)
                 .hasMessageContaining("ACTIVE reservation");
 
         // Reserve it and confirm
-        reservationService.createReservation(orgId, actorUserId, orderWithoutRes.id(), null);
-        orderService.confirmOrder(orgId, actorUserId, orderWithoutRes.id(), null);
+        reservationService.createReservation(orgId, actorUserId, orderWithoutRes.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        orderService.confirmOrder(orgId, actorUserId, orderWithoutRes.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // 2. Already confirmed order rejected (non-idempotent)
-        assertThatThrownBy(() -> orderService.confirmOrder(orgId, actorUserId, orderWithoutRes.id(), null))
+        assertThatThrownBy(() -> orderService.confirmOrder(orgId, actorUserId, orderWithoutRes.id(), com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOrderStateException.class)
                 .hasMessageContaining("PENDING");
     }
@@ -212,8 +212,8 @@ class OrderLifecycleCoreIntegrationTest {
                 "CUST-CANCEL-PEND", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 30L, new BigDecimal("10.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, null);
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Before cancellation: on_hand=100, reserved=30
         InventoryBalance balBefore = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productA.getId(), warehouse1.getId()).orElseThrow();
@@ -221,7 +221,7 @@ class OrderLifecycleCoreIntegrationTest {
         assertThat(balBefore.getReserved()).isEqualTo(30L);
 
         // Execute Cancellation
-        OrderResponse cancelled = orderService.cancelOrder(orgId, actorUserId, order.id(), null);
+        OrderResponse cancelled = orderService.cancelOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         assertThat(cancelled.status()).isEqualTo(OrderStatus.CANCELLED);
 
@@ -257,12 +257,12 @@ class OrderLifecycleCoreIntegrationTest {
                 "CUST-CANCEL-CONF", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 40L, new BigDecimal("10.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, null);
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
-        orderService.confirmOrder(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        orderService.confirmOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Execute Cancellation of CONFIRMED order
-        OrderResponse cancelled = orderService.cancelOrder(orgId, actorUserId, order.id(), null);
+        OrderResponse cancelled = orderService.cancelOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
         assertThat(cancelled.status()).isEqualTo(OrderStatus.CANCELLED);
 
         // Reservation is RELEASED
@@ -284,7 +284,7 @@ class OrderLifecycleCoreIntegrationTest {
                 "CUST-CANCEL-NO-RES", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 15L, new BigDecimal("10.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
         Integer ledgerCountBefore = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM inventory_ledger_entries WHERE organization_id = ?",
@@ -292,7 +292,7 @@ class OrderLifecycleCoreIntegrationTest {
         );
 
         // Cancel order without reservation
-        OrderResponse cancelled = orderService.cancelOrder(orgId, actorUserId, order.id(), null);
+        OrderResponse cancelled = orderService.cancelOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
         assertThat(cancelled.status()).isEqualTo(OrderStatus.CANCELLED);
 
         // Verify zero reservations exist
@@ -324,12 +324,12 @@ class OrderLifecycleCoreIntegrationTest {
                 "CUST-FULFILL", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 35L, new BigDecimal("10.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, null);
-        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
-        orderService.confirmOrder(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        orderService.confirmOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Execute Fulfillment
-        OrderResponse fulfilled = orderService.fulfillOrder(orgId, actorUserId, order.id(), null);
+        OrderResponse fulfilled = orderService.fulfillOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
         assertThat(fulfilled.status()).isEqualTo(OrderStatus.FULFILLED);
 
         // Reservation status is CONSUMED
@@ -367,19 +367,19 @@ class OrderLifecycleCoreIntegrationTest {
                 "CUST-FULFILL-PENDING", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, null);
-        reservationService.createReservation(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
+        reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // 1. PENDING order cannot be fulfilled
-        assertThatThrownBy(() -> orderService.fulfillOrder(orgId, actorUserId, order.id(), null))
+        assertThatThrownBy(() -> orderService.fulfillOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOrderStateException.class)
                 .hasMessageContaining("CONFIRMED");
 
         // Cancel order
-        orderService.cancelOrder(orgId, actorUserId, order.id(), null);
+        orderService.cancelOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // 2. CANCELLED order cannot be fulfilled
-        assertThatThrownBy(() -> orderService.fulfillOrder(orgId, actorUserId, order.id(), null))
+        assertThatThrownBy(() -> orderService.fulfillOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOrderStateException.class)
                 .hasMessageContaining("CONFIRMED");
     }
@@ -393,17 +393,17 @@ class OrderLifecycleCoreIntegrationTest {
                 "CUST-TERMINAL-CANCEL", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, null);
-        reservationService.createReservation(orgId, actorUserId, order.id(), null);
-        orderService.cancelOrder(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
+        reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        orderService.cancelOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
-        assertThatThrownBy(() -> orderService.confirmOrder(orgId, actorUserId, order.id(), null))
+        assertThatThrownBy(() -> orderService.confirmOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOrderStateException.class);
 
-        assertThatThrownBy(() -> orderService.fulfillOrder(orgId, actorUserId, order.id(), null))
+        assertThatThrownBy(() -> orderService.fulfillOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOrderStateException.class);
 
-        assertThatThrownBy(() -> orderService.cancelOrder(orgId, actorUserId, order.id(), null))
+        assertThatThrownBy(() -> orderService.cancelOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOrderStateException.class);
     }
 
@@ -416,18 +416,18 @@ class OrderLifecycleCoreIntegrationTest {
                 "CUST-TERMINAL-FULFILL", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, null);
-        reservationService.createReservation(orgId, actorUserId, order.id(), null);
-        orderService.confirmOrder(orgId, actorUserId, order.id(), null);
-        orderService.fulfillOrder(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
+        reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        orderService.confirmOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        orderService.fulfillOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
-        assertThatThrownBy(() -> orderService.confirmOrder(orgId, actorUserId, order.id(), null))
+        assertThatThrownBy(() -> orderService.confirmOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOrderStateException.class);
 
-        assertThatThrownBy(() -> orderService.cancelOrder(orgId, actorUserId, order.id(), null))
+        assertThatThrownBy(() -> orderService.cancelOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOrderStateException.class);
 
-        assertThatThrownBy(() -> orderService.fulfillOrder(orgId, actorUserId, order.id(), null))
+        assertThatThrownBy(() -> orderService.fulfillOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOrderStateException.class);
     }
 
@@ -442,12 +442,12 @@ class OrderLifecycleCoreIntegrationTest {
                 "CUST-SPLIT-FULFILL", null, "USD",
                 List.of(new OrderItemRequest(productA.getId(), 30L, new BigDecimal("10.0000")))
         );
-        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, null);
-        reservationService.createReservation(orgId, actorUserId, order.id(), null);
-        orderService.confirmOrder(orgId, actorUserId, order.id(), null);
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, orderReq, com.stockguard.testutil.TestIdempotency.nextKey());
+        reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        orderService.confirmOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Fulfill
-        OrderResponse fulfilled = orderService.fulfillOrder(orgId, actorUserId, order.id(), null);
+        OrderResponse fulfilled = orderService.fulfillOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
         assertThat(fulfilled.status()).isEqualTo(OrderStatus.FULFILLED);
 
         // WH1 balance: on_hand = 0, reserved = 0
@@ -476,29 +476,29 @@ class OrderLifecycleCoreIntegrationTest {
         assertThat(r1.discrepantBalances()).isEqualTo(0);
 
         // Order 1: Reserved -> Confirmed -> Fulfilled
-        OrderResponse o1 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("C-INT-1", null, "USD", List.of(new OrderItemRequest(productA.getId(), 50L, new BigDecimal("10.0000")))), null);
-        reservationService.createReservation(orgId, actorUserId, o1.id(), null);
+        OrderResponse o1 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("C-INT-1", null, "USD", List.of(new OrderItemRequest(productA.getId(), 50L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        reservationService.createReservation(orgId, actorUserId, o1.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Check 2: Reserved
         ReconciliationReport r2 = reconciliationService.reconcile(orgId);
         assertThat(r2.discrepantBalances()).isEqualTo(0);
 
-        orderService.confirmOrder(orgId, actorUserId, o1.id(), null);
+        orderService.confirmOrder(orgId, actorUserId, o1.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Check 3: Confirmed
         ReconciliationReport r3 = reconciliationService.reconcile(orgId);
         assertThat(r3.discrepantBalances()).isEqualTo(0);
 
-        orderService.fulfillOrder(orgId, actorUserId, o1.id(), null);
+        orderService.fulfillOrder(orgId, actorUserId, o1.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Check 4: Fulfilled (on_hand = 150, reserved = 0)
         ReconciliationReport r4 = reconciliationService.reconcile(orgId);
         assertThat(r4.discrepantBalances()).isEqualTo(0);
 
         // Order 2: Reserved -> Cancelled
-        OrderResponse o2 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("C-INT-2", null, "USD", List.of(new OrderItemRequest(productA.getId(), 30L, new BigDecimal("10.0000")))), null);
-        reservationService.createReservation(orgId, actorUserId, o2.id(), null);
-        orderService.cancelOrder(orgId, actorUserId, o2.id(), null);
+        OrderResponse o2 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("C-INT-2", null, "USD", List.of(new OrderItemRequest(productA.getId(), 30L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        reservationService.createReservation(orgId, actorUserId, o2.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        orderService.cancelOrder(orgId, actorUserId, o2.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Check 5: Cancelled (on_hand = 150, reserved = 0)
         ReconciliationReport r5 = reconciliationService.reconcile(orgId);

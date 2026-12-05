@@ -565,19 +565,37 @@ public class AuditLogService {
             Instant expiresAt,
             UUID transactionId
     ) {
+        logReservationCreated(
+                organizationId, actorUserId, reservationId, orderId, allocationCount,
+                BigDecimal.valueOf(totalQuantity), expiresAt, transactionId
+        );
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void logReservationCreated(
+            UUID organizationId,
+            UUID actorUserId,
+            UUID reservationId,
+            UUID orderId,
+            int allocationCount,
+            BigDecimal totalQuantity,
+            Instant expiresAt,
+            UUID transactionId
+    ) {
         Objects.requireNonNull(organizationId, "organizationId must not be null");
         Objects.requireNonNull(actorUserId, "actorUserId must not be null for user-initiated reservation creation");
         Objects.requireNonNull(reservationId, "reservationId must not be null");
+        BigDecimal qtyNorm = NumericQuantityValidator.normalize(Objects.requireNonNull(totalQuantity));
 
         Map<String, Object> afterState = new LinkedHashMap<>();
         afterState.put("status", "ACTIVE");
         afterState.put("allocationCount", allocationCount);
-        afterState.put("totalQuantity", totalQuantity);
+        afterState.put("totalQuantity", qtyNorm);
 
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("orderId", orderId.toString());
         metadata.put("allocationCount", allocationCount);
-        metadata.put("totalQuantity", totalQuantity);
+        metadata.put("totalQuantity", qtyNorm);
         if (expiresAt != null) {
             metadata.put("expiresAt", expiresAt.toString());
         }

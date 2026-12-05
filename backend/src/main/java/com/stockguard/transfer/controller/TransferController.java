@@ -5,8 +5,8 @@ import com.stockguard.security.context.OrganizationContextHolder;
 import com.stockguard.transfer.dto.CreateTransferRequest;
 import com.stockguard.transfer.dto.TransferResponse;
 import com.stockguard.transfer.service.TransferService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -26,18 +26,18 @@ public class TransferController {
 
     @PostMapping
     @PreAuthorize("hasAuthority('transfer:execute')")
-    public ResponseEntity<TransferResponse> executeTransfer(
+    public ResponseEntity<?> executeTransfer(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
-            @Valid @RequestBody CreateTransferRequest request
+            @Valid @RequestBody CreateTransferRequest request,
+            HttpServletRequest httpRequest
     ) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
-        TransferResponse response = transferService.transferStock(
+        return transferService.transferStockOutcome(
                 context.organizationId(),
                 context.userId(),
                 request,
                 idempotencyKey
-        );
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        ).toResponseEntity(httpRequest.getRequestURI());
     }
 
     @GetMapping

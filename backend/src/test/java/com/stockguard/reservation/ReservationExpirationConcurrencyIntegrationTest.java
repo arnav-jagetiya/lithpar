@@ -151,8 +151,8 @@ class ReservationExpirationConcurrencyIntegrationTest {
 
         int candidateCount = 10;
         for (int i = 0; i < candidateCount; i++) {
-            OrderResponse o = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-WORKER-" + i, null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), null);
-            ReservationResponse r = reservationService.createReservation(orgId, actorUserId, o.id(), null);
+            OrderResponse o = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-WORKER-" + i, null, "USD", List.of(new OrderItemRequest(product.getId(), 5L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+            ReservationResponse r = reservationService.createReservation(orgId, actorUserId, o.id(), com.stockguard.testutil.TestIdempotency.nextKey());
             jdbcTemplate.update("UPDATE reservations SET expires_at = NOW() - INTERVAL '" + (10 + i) + " minutes' WHERE id = ?", r.id());
         }
 
@@ -217,13 +217,13 @@ class ReservationExpirationConcurrencyIntegrationTest {
         inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product.getId(), warehouse.getId(), 500L, "Seed stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Candidate 1 (older expiry)
-        OrderResponse o1 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-SKIP-1", null, "USD", List.of(new OrderItemRequest(product.getId(), 10L, new BigDecimal("10.0000")))), null);
-        ReservationResponse r1 = reservationService.createReservation(orgId, actorUserId, o1.id(), null);
+        OrderResponse o1 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-SKIP-1", null, "USD", List.of(new OrderItemRequest(product.getId(), 10L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse r1 = reservationService.createReservation(orgId, actorUserId, o1.id(), com.stockguard.testutil.TestIdempotency.nextKey());
         jdbcTemplate.update("UPDATE reservations SET expires_at = NOW() - INTERVAL '10 minutes' WHERE id = ?", r1.id());
 
         // Candidate 2 (newer expiry)
-        OrderResponse o2 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-SKIP-2", null, "USD", List.of(new OrderItemRequest(product.getId(), 15L, new BigDecimal("10.0000")))), null);
-        ReservationResponse r2 = reservationService.createReservation(orgId, actorUserId, o2.id(), null);
+        OrderResponse o2 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-SKIP-2", null, "USD", List.of(new OrderItemRequest(product.getId(), 15L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+        ReservationResponse r2 = reservationService.createReservation(orgId, actorUserId, o2.id(), com.stockguard.testutil.TestIdempotency.nextKey());
         jdbcTemplate.update("UPDATE reservations SET expires_at = NOW() - INTERVAL '5 minutes' WHERE id = ?", r2.id());
 
         CountDownLatch o1LockedLatch = new CountDownLatch(1);
@@ -277,8 +277,8 @@ class ReservationExpirationConcurrencyIntegrationTest {
 
         int rounds = 6;
         for (int i = 0; i < rounds; i++) {
-            OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-RACE-" + i, null, "USD", List.of(new OrderItemRequest(product.getId(), 10L, new BigDecimal("10.0000")))), null);
-            ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
+            OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-RACE-" + i, null, "USD", List.of(new OrderItemRequest(product.getId(), 10L, new BigDecimal("10.0000")))), com.stockguard.testutil.TestIdempotency.nextKey());
+            ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
 
             // Mark expired so expiration worker is eligible
             jdbcTemplate.update("UPDATE reservations SET expires_at = NOW() - INTERVAL '1 second' WHERE id = ?", res.id());
@@ -294,7 +294,7 @@ class ReservationExpirationConcurrencyIntegrationTest {
             Future<?> fConfirm = executor.submit(() -> {
                 try {
                     startGate.await();
-                    orderService.confirmOrder(orgId, actorUserId, order.id(), null);
+                    orderService.confirmOrder(orgId, actorUserId, order.id(), com.stockguard.testutil.TestIdempotency.nextKey());
                     confirmationSucceeded.set(true);
                 } catch (InvalidOrderStateException e) {
                     confirmationThrewInvalidState.set(true);

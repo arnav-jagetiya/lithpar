@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -112,6 +113,15 @@ class CreateTransferRequestValidationTest {
         assertThat(zeroQtyViolations).isNotEmpty();
         assertThat(zeroQtyViolations)
                 .extracting(ConstraintViolation::getMessage)
-                .contains("Quantity must be at least 1");
+                .contains("Quantity must be strictly positive");
+
+        // Item with fractional positive quantity passes bean validation
+        CreateTransferRequest fracQtyReq = new CreateTransferRequest(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                List.of(new TransferItemRequest(UUID.randomUUID(), new BigDecimal("0.2500"))),
+                "Fractional item"
+        );
+        assertThat(validator.validate(fracQtyReq)).isEmpty();
     }
 }

@@ -8,32 +8,33 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.annotation.Profile;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 /**
  * Scheduled background worker executing automated reservation expiration sweeps.
- * <p>
- * Configuration:
- * <ul>
- *   <li>{@code stockguard.reservation.expiration.enabled}: Controls worker activation.</li>
- *   <li>{@code stockguard.reservation.expiration.fixed-delay-ms}: Interval between completion of previous sweep and start of next.</li>
- *   <li>{@code stockguard.reservation.expiration.initial-delay-ms}: Delay before first sweep on application startup.</li>
- * </ul>
+ * Disabled in the {@code test} profile and honors graceful Spring context shutdown.
  */
 @Component
+@Profile("!test")
 @ConditionalOnProperty(
         name = "stockguard.reservation.expiration.enabled",
         havingValue = "true",
         matchIfMissing = true
 )
-public class ReservationExpirationWorker {
+public class ReservationExpirationWorker implements ApplicationListener<ContextClosedEvent> {
 
     private static final Logger log = LoggerFactory.getLogger(ReservationExpirationWorker.class);
 
     private final ReservationExpirationService expirationService;
     private final ReservationProperties properties;
     private final StockGuardMetrics metrics;
+    private final AtomicBoolean isShuttingDown = new AtomicBoolean(false);
 
     public ReservationExpirationWorker(
             ReservationExpirationService expirationService,
@@ -53,11 +54,21 @@ public class ReservationExpirationWorker {
         this.metrics = metrics;
     }
 
+    @Override
+    public void onApplicationEvent(ContextClosedEvent event) {
+        log.info("Application context closing; stopping ReservationExpirationWorker.");
+        isShuttingDown.set(true);
+    }
+
     @Scheduled(
             fixedDelayString = "${stockguard.reservation.expiration.fixed-delay-ms:30000}",
             initialDelayString = "${stockguard.reservation.expiration.initial-delay-ms:10000}"
     )
     public ExpirationBatchResult runExpirationSweep() {
+        if (isShuttingDown.get()) {
+            log.debug("Reservation expiration worker skipping sweep due to application shutdown.");
+            return new ExpirationBatchResult(0, 0, 0, 0, 0);
+        }
         if (!properties.getExpiration().isEnabled()) {
             log.debug("Reservation expiration worker is disabled by property.");
             return new ExpirationBatchResult(0, 0, 0, 0, 0);

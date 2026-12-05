@@ -17,6 +17,7 @@ import com.stockguard.product.repository.ProductRepository;
 import com.stockguard.product.service.ProductService;
 import com.stockguard.security.domain.User;
 import com.stockguard.security.repository.UserRepository;
+import com.stockguard.shared.exception.DuplicateResourceException;
 import com.stockguard.shared.exception.InvalidOperationException;
 import com.stockguard.shared.exception.ResourceConflictException;
 import com.stockguard.shared.exception.ResourceNotFoundException;
@@ -162,13 +163,15 @@ class OrderCoreIntegrationTest {
         assertThat(detail.items()).hasSize(2);
         assertThat(detail.items().get(0).skuSnapshot()).isEqualTo(product1.getSku());
         assertThat(detail.items().get(0).nameSnapshot()).isEqualTo(product1.getName());
+        assertThat(detail.items().get(0).uomSnapshot()).isEqualTo("UNIT");
         assertThat(detail.items().get(0).unitPrice()).isEqualByComparingTo(new BigDecimal("19.9900"));
-        assertThat(detail.items().get(0).quantity()).isEqualTo(5L);
+        assertThat(detail.items().get(0).quantity()).isEqualByComparingTo("5");
 
         assertThat(detail.items().get(1).skuSnapshot()).isEqualTo(product2.getSku());
         assertThat(detail.items().get(1).nameSnapshot()).isEqualTo(product2.getName());
+        assertThat(detail.items().get(1).uomSnapshot()).isEqualTo("UNIT");
         assertThat(detail.items().get(1).unitPrice()).isEqualByComparingTo(new BigDecimal("49.5000"));
-        assertThat(detail.items().get(1).quantity()).isEqualTo(2L);
+        assertThat(detail.items().get(1).quantity()).isEqualByComparingTo("2");
     }
 
     @Test
@@ -184,7 +187,7 @@ class OrderCoreIntegrationTest {
                 List.of(new OrderItemRequest(product1.getId(), 1L, new BigDecimal("10.0000")))
         );
 
-        assertThatThrownBy(() -> orderService.createOrder(orgId, actorUserId, request, null))
+        assertThatThrownBy(() -> orderService.createOrder(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("Product is inactive");
     }
@@ -202,7 +205,7 @@ class OrderCoreIntegrationTest {
                 List.of(new OrderItemRequest(otherProduct.getId(), 1L, new BigDecimal("10.0000")))
         );
 
-        assertThatThrownBy(() -> orderService.createOrder(orgId, actorUserId, request, null))
+        assertThatThrownBy(() -> orderService.createOrder(orgId, actorUserId, request, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("Product not found");
     }
@@ -215,7 +218,7 @@ class OrderCoreIntegrationTest {
                 "CUST-NEG", null, "USD",
                 List.of(new OrderItemRequest(product1.getId(), 1L, new BigDecimal("-5.0000")))
         );
-        assertThatThrownBy(() -> orderService.createOrder(orgId, actorUserId, negativePrice, null))
+        assertThatThrownBy(() -> orderService.createOrder(orgId, actorUserId, negativePrice, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("must not be negative");
 
@@ -224,7 +227,7 @@ class OrderCoreIntegrationTest {
                 "CUST-SCALE", null, "USD",
                 List.of(new OrderItemRequest(product1.getId(), 1L, new BigDecimal("10.12345")))
         );
-        assertThatThrownBy(() -> orderService.createOrder(orgId, actorUserId, scaleOver, null))
+        assertThatThrownBy(() -> orderService.createOrder(orgId, actorUserId, scaleOver, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("fractional scale must not exceed 4");
 
@@ -233,7 +236,7 @@ class OrderCoreIntegrationTest {
                 "CUST-PREC", null, "USD",
                 List.of(new OrderItemRequest(product1.getId(), 1L, new BigDecimal("1000000000000000.0000"))) // 16 integer digits
         );
-        assertThatThrownBy(() -> orderService.createOrder(orgId, actorUserId, precisionOver, null))
+        assertThatThrownBy(() -> orderService.createOrder(orgId, actorUserId, precisionOver, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("integer digits must not exceed 15");
 
@@ -242,7 +245,7 @@ class OrderCoreIntegrationTest {
                 "CUST-QTY", null, "USD",
                 List.of(new OrderItemRequest(product1.getId(), 0L, new BigDecimal("10.0000")))
         );
-        assertThatThrownBy(() -> orderService.createOrder(orgId, actorUserId, zeroQty, null))
+        assertThatThrownBy(() -> orderService.createOrder(orgId, actorUserId, zeroQty, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("strictly positive");
 
@@ -251,7 +254,7 @@ class OrderCoreIntegrationTest {
                 "CUST-MAX", null, "USD",
                 List.of(new OrderItemRequest(product1.getId(), 1L, new BigDecimal("999999999999999.9999")))
         );
-        OrderResponse maxRes = orderService.createOrder(orgId, actorUserId, maxNumeric, null);
+        OrderResponse maxRes = orderService.createOrder(orgId, actorUserId, maxNumeric, com.stockguard.testutil.TestIdempotency.nextKey());
         assertThat(maxRes.totalAmount()).isEqualByComparingTo("999999999999999.9999");
 
         // Cumulative order-total overflow across multiple valid lines rejected
@@ -262,7 +265,7 @@ class OrderCoreIntegrationTest {
                         new OrderItemRequest(product2.getId(), 1L, new BigDecimal("500000000000000.0000"))
                 )
         );
-        assertThatThrownBy(() -> orderService.createOrder(orgId, actorUserId, cumulativeOverflow, null))
+        assertThatThrownBy(() -> orderService.createOrder(orgId, actorUserId, cumulativeOverflow, com.stockguard.testutil.TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("totalAmount");
 
@@ -271,7 +274,7 @@ class OrderCoreIntegrationTest {
                 "CUST-ZERO", null, "USD",
                 List.of(new OrderItemRequest(product1.getId(), 1L, new BigDecimal("0.0000")))
         );
-        OrderResponse zeroRes = orderService.createOrder(orgId, actorUserId, zeroPrice, null);
+        OrderResponse zeroRes = orderService.createOrder(orgId, actorUserId, zeroPrice, com.stockguard.testutil.TestIdempotency.nextKey());
         assertThat(zeroRes.totalAmount()).isEqualByComparingTo("0.0000");
 
         // Valid fractional prices accepted (e.g. 0.0001, 12.3456)
@@ -282,7 +285,7 @@ class OrderCoreIntegrationTest {
                         new OrderItemRequest(product2.getId(), 2L, new BigDecimal("12.3456"))
                 )
         );
-        OrderResponse fracRes = orderService.createOrder(orgId, actorUserId, fractionalPrice, null);
+        OrderResponse fracRes = orderService.createOrder(orgId, actorUserId, fractionalPrice, com.stockguard.testutil.TestIdempotency.nextKey());
         assertThat(fracRes.totalAmount()).isEqualByComparingTo("24.6913");
     }
 
@@ -382,8 +385,8 @@ class OrderCoreIntegrationTest {
         CreateOrderRequest req1 = new CreateOrderRequest("CUST-1", null, "USD", List.of(new OrderItemRequest(product1.getId(), 1L, new BigDecimal("10.0000"))));
         CreateOrderRequest req2 = new CreateOrderRequest("CUST-2", null, "USD", List.of(new OrderItemRequest(product2.getId(), 2L, new BigDecimal("20.0000"))));
 
-        OrderResponse o1 = orderService.createOrder(orgId, actorUserId, req1, null);
-        OrderResponse o2 = orderService.createOrder(orgId, actorUserId, req2, null);
+        OrderResponse o1 = orderService.createOrder(orgId, actorUserId, req1, com.stockguard.testutil.TestIdempotency.nextKey());
+        OrderResponse o2 = orderService.createOrder(orgId, actorUserId, req2, com.stockguard.testutil.TestIdempotency.nextKey());
 
         List<OrderResponse> all = orderService.listOrders(orgId, null, 50);
         assertThat(all).hasSize(2);
@@ -416,7 +419,7 @@ class OrderCoreIntegrationTest {
                             "CUST-CONC-" + idx, null, "USD",
                             List.of(new OrderItemRequest(product1.getId(), 1L, new BigDecimal("15.0000")))
                     );
-                    OrderResponse res = orderService.createOrder(orgId, actorUserId, req, null);
+                    OrderResponse res = orderService.createOrder(orgId, actorUserId, req, com.stockguard.testutil.TestIdempotency.nextKey());
                     orderNumbers.add(res.orderNumber());
                 } catch (Exception e) {
                     throw new RuntimeException(e);
@@ -455,7 +458,7 @@ class OrderCoreIntegrationTest {
                     orgId,
                     actorUserId,
                     new CreateOrderRequest("CUST-RACE", null, "USD", List.of(new OrderItemRequest(product1.getId(), 2L, new BigDecimal("25.0000")))),
-                    null
+                    com.stockguard.testutil.TestIdempotency.nextKey()
             );
         });
 
@@ -478,5 +481,60 @@ class OrderCoreIntegrationTest {
         assertThat(detail.items().get(0).nameSnapshot()).isEqualTo(product1.getName());
 
         executor.shutdown();
+    }
+
+    @Test
+    @DisplayName("M4: Order inherits org defaultCurrency when blank, snapshots baseUom immutably, and supports fractional SKU quantities")
+    void organizationDefaultCurrencyUomSnapshotAndFractionalQuantities() {
+        jdbcTemplate.update("UPDATE organizations SET default_currency = 'EUR' WHERE id = ?", orgId);
+
+        Product kgProduct = new Product(orgId, "BULK-KG-" + UUID.randomUUID().toString().substring(0, 6), "Bulk Grain", "Sold by weight", "KG", true, null);
+        kgProduct = productRepository.save(kgProduct);
+
+        // Discrete product1 must reject fractional quantity under FOR SHARE policy check
+        CreateOrderRequest invalidDiscrete = new CreateOrderRequest(
+                "CUST-DISC-FAIL", null, null,
+                List.of(new OrderItemRequest(product1.getId(), new BigDecimal("1.5"), new BigDecimal("10.0000")))
+        );
+        assertThatThrownBy(() -> orderService.createOrder(orgId, actorUserId, invalidDiscrete, com.stockguard.testutil.TestIdempotency.nextKey()))
+                .isInstanceOf(InvalidOperationException.class)
+                .hasMessageContaining("fractional");
+
+        // Fractional product with blank currency uses org default 'EUR', captures 'KG' UOM snapshot, and calculates decimal total
+        CreateOrderRequest validReq = new CreateOrderRequest(
+                "CUST-FRAC-KG", null, "  ",
+                List.of(new OrderItemRequest(kgProduct.getId(), new BigDecimal("12.500"), new BigDecimal("10.0000")))
+        );
+        OrderResponse order = orderService.createOrder(orgId, actorUserId, validReq, com.stockguard.testutil.TestIdempotency.nextKey());
+        assertThat(order.currency()).isEqualTo("EUR");
+        assertThat(order.totalAmount()).isEqualByComparingTo("125.0000");
+
+        OrderDetailResponse detail = orderService.getOrder(orgId, order.id());
+        assertThat(detail.items().get(0).uomSnapshot()).isEqualTo("KG");
+        assertThat(detail.items().get(0).quantity()).isEqualByComparingTo("12.5");
+    }
+
+    @Test
+    @DisplayName("M4: Duplicate active externalOrderReference is rejected (409), while cancelled order frees the reference for reuse")
+    void duplicateExternalOrderReferenceEnforcedAcrossActiveOrders() {
+        String extRef = "EXT-UNIQ-" + UUID.randomUUID().toString().substring(0, 8);
+        CreateOrderRequest req1 = new CreateOrderRequest(
+                "CUST-EXT-1", extRef, "USD",
+                List.of(new OrderItemRequest(product1.getId(), 1L, new BigDecimal("10.0000")))
+        );
+        OrderResponse first = orderService.createOrder(orgId, actorUserId, req1, com.stockguard.testutil.TestIdempotency.nextKey());
+
+        CreateOrderRequest reqDuplicate = new CreateOrderRequest(
+                "CUST-EXT-2", extRef, "USD",
+                List.of(new OrderItemRequest(product2.getId(), 1L, new BigDecimal("20.0000")))
+        );
+        assertThatThrownBy(() -> orderService.createOrder(orgId, actorUserId, reqDuplicate, com.stockguard.testutil.TestIdempotency.nextKey()))
+                .isInstanceOf(DuplicateResourceException.class)
+                .hasMessageContaining("external reference");
+
+        // Verify filter rejects deprecated FULFILLING status
+        assertThatThrownBy(() -> orderService.listOrders(orgId, OrderStatus.FULFILLING, 20))
+                .isInstanceOf(InvalidOperationException.class)
+                .hasMessageContaining("FULFILLING");
     }
 }
