@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -36,17 +37,17 @@ public class ReconciliationDiscrepancyEntity {
     @Column(name = "discrepancy_type", nullable = false, length = 30)
     private DiscrepancyType discrepancyType;
 
-    @Column(name = "observed_balance_on_hand", nullable = false)
-    private long observedBalanceOnHand;
+    @Column(name = "observed_balance_on_hand", nullable = false, precision = 19, scale = 4)
+    private BigDecimal observedBalanceOnHand;
 
-    @Column(name = "observed_ledger_on_hand", nullable = false)
-    private long observedLedgerOnHand;
+    @Column(name = "observed_ledger_on_hand", nullable = false, precision = 19, scale = 4)
+    private BigDecimal observedLedgerOnHand;
 
-    @Column(name = "observed_balance_reserved", nullable = false)
-    private long observedBalanceReserved;
+    @Column(name = "observed_balance_reserved", nullable = false, precision = 19, scale = 4)
+    private BigDecimal observedBalanceReserved;
 
-    @Column(name = "observed_ledger_reserved", nullable = false)
-    private long observedLedgerReserved;
+    @Column(name = "observed_ledger_reserved", nullable = false, precision = 19, scale = 4)
+    private BigDecimal observedLedgerReserved;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 30)
@@ -108,15 +109,39 @@ public class ReconciliationDiscrepancyEntity {
             long observedBalanceReserved,
             long observedLedgerReserved
     ) {
+        this(
+                id,
+                organizationId,
+                productId,
+                warehouseId,
+                discrepancyType,
+                BigDecimal.valueOf(observedBalanceOnHand),
+                BigDecimal.valueOf(observedLedgerOnHand),
+                BigDecimal.valueOf(observedBalanceReserved),
+                BigDecimal.valueOf(observedLedgerReserved)
+        );
+    }
+
+    public ReconciliationDiscrepancyEntity(
+            UUID id,
+            UUID organizationId,
+            UUID productId,
+            UUID warehouseId,
+            DiscrepancyType discrepancyType,
+            BigDecimal observedBalanceOnHand,
+            BigDecimal observedLedgerOnHand,
+            BigDecimal observedBalanceReserved,
+            BigDecimal observedLedgerReserved
+    ) {
         this.id = Objects.requireNonNull(id, "ID must not be null");
         this.organizationId = Objects.requireNonNull(organizationId, "Organization ID must not be null");
         this.productId = Objects.requireNonNull(productId, "Product ID must not be null");
         this.warehouseId = Objects.requireNonNull(warehouseId, "Warehouse ID must not be null");
         this.discrepancyType = Objects.requireNonNull(discrepancyType, "Discrepancy type must not be null");
-        this.observedBalanceOnHand = observedBalanceOnHand;
-        this.observedLedgerOnHand = observedLedgerOnHand;
-        this.observedBalanceReserved = observedBalanceReserved;
-        this.observedLedgerReserved = observedLedgerReserved;
+        this.observedBalanceOnHand = Objects.requireNonNull(observedBalanceOnHand, "observedBalanceOnHand must not be null");
+        this.observedLedgerOnHand = Objects.requireNonNull(observedLedgerOnHand, "observedLedgerOnHand must not be null");
+        this.observedBalanceReserved = Objects.requireNonNull(observedBalanceReserved, "observedBalanceReserved must not be null");
+        this.observedLedgerReserved = Objects.requireNonNull(observedLedgerReserved, "observedLedgerReserved must not be null");
 
         this.status = DiscrepancyStatus.OPEN;
         this.consecutiveDetectionCount = 1;
@@ -139,11 +164,30 @@ public class ReconciliationDiscrepancyEntity {
             long newBalanceReserved,
             long newLedgerReserved
     ) {
+        recordRepeatedDetection(
+                newType,
+                BigDecimal.valueOf(newBalanceOnHand),
+                BigDecimal.valueOf(newLedgerOnHand),
+                BigDecimal.valueOf(newBalanceReserved),
+                BigDecimal.valueOf(newLedgerReserved)
+        );
+    }
+
+    /**
+     * Updates an existing active discrepancy on repeated observation of a mismatch.
+     */
+    public void recordRepeatedDetection(
+            DiscrepancyType newType,
+            BigDecimal newBalanceOnHand,
+            BigDecimal newLedgerOnHand,
+            BigDecimal newBalanceReserved,
+            BigDecimal newLedgerReserved
+    ) {
         this.discrepancyType = Objects.requireNonNull(newType, "New discrepancy type must not be null");
-        this.observedBalanceOnHand = newBalanceOnHand;
-        this.observedLedgerOnHand = newLedgerOnHand;
-        this.observedBalanceReserved = newBalanceReserved;
-        this.observedLedgerReserved = newLedgerReserved;
+        this.observedBalanceOnHand = Objects.requireNonNull(newBalanceOnHand, "newBalanceOnHand must not be null");
+        this.observedLedgerOnHand = Objects.requireNonNull(newLedgerOnHand, "newLedgerOnHand must not be null");
+        this.observedBalanceReserved = Objects.requireNonNull(newBalanceReserved, "newBalanceReserved must not be null");
+        this.observedLedgerReserved = Objects.requireNonNull(newLedgerReserved, "newLedgerReserved must not be null");
         this.consecutiveDetectionCount++;
         this.lastDetectedAt = Instant.now();
         this.updatedAt = Instant.now();
@@ -204,18 +248,34 @@ public class ReconciliationDiscrepancyEntity {
     }
 
     public long getObservedBalanceOnHand() {
-        return observedBalanceOnHand;
+        return observedBalanceOnHand.longValueExact();
     }
 
     public long getObservedLedgerOnHand() {
-        return observedLedgerOnHand;
+        return observedLedgerOnHand.longValueExact();
     }
 
     public long getObservedBalanceReserved() {
-        return observedBalanceReserved;
+        return observedBalanceReserved.longValueExact();
     }
 
     public long getObservedLedgerReserved() {
+        return observedLedgerReserved.longValueExact();
+    }
+
+    public BigDecimal getObservedBalanceOnHandDecimal() {
+        return observedBalanceOnHand;
+    }
+
+    public BigDecimal getObservedLedgerOnHandDecimal() {
+        return observedLedgerOnHand;
+    }
+
+    public BigDecimal getObservedBalanceReservedDecimal() {
+        return observedBalanceReserved;
+    }
+
+    public BigDecimal getObservedLedgerReservedDecimal() {
         return observedLedgerReserved;
     }
 

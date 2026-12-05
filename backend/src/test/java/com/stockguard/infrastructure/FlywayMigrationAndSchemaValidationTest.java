@@ -2,8 +2,6 @@ package com.stockguard.infrastructure;
 
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
-import org.junit.jupiter.api.Assumptions;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,9 +9,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 
-import java.net.Socket;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -22,18 +24,33 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Validates that Flyway executes V1, V2, V3, and V4 migrations against PostgreSQL 16,
+ * Validates that Flyway executes V1 through V5.1 migrations against PostgreSQL 16,
  * that Hibernate validates the resulting schema with ddl-auto: validate,
  * and that append-only immutability triggers strictly reject UPDATE, DELETE, and TRUNCATE.
  */
+@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("dev")
-@org.springframework.test.context.TestPropertySource(properties = {
-        "spring.datasource.url=${SPRING_DATASOURCE_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:stockguard}}",
-        "spring.datasource.username=stockguard_owner",
-        "spring.datasource.password=test_owner_pass"
-})
 class FlywayMigrationAndSchemaValidationTest {
+
+    @Container
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+            .withDatabaseName("stockguard_test")
+            .withUsername("test_user")
+            .withPassword("test_pass")
+            .withInitScript("init-test-roles.sql");
+
+    @DynamicPropertySource
+    static void configureProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", () -> "stockguard_owner");
+        registry.add("spring.datasource.password", () -> "test_owner_pass");
+        registry.add("spring.flyway.url", postgres::getJdbcUrl);
+        registry.add("spring.flyway.user", () -> "stockguard_owner");
+        registry.add("spring.flyway.password", () -> "test_owner_pass");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        registry.add("stockguard.security.bootstrap.enabled", () -> "false");
+    }
 
     private static final Set<String> EXPECTED_MVP_TABLES = Set.of(
             "organizations",
@@ -63,18 +80,6 @@ class FlywayMigrationAndSchemaValidationTest {
             "api_clients"
     );
 
-    @BeforeAll
-    static void ensurePostgresIsAvailable() {
-        int port = Integer.parseInt(System.getProperty("DB_PORT", System.getenv().getOrDefault("DB_PORT", "5433")));
-        boolean postgresAvailable = false;
-        try (Socket socket = new Socket("localhost", port)) {
-            postgresAvailable = true;
-        } catch (Exception ignored) {
-        }
-        Assumptions.assumeTrue(postgresAvailable,
-                "PostgreSQL 16 is not accessible on localhost:" + port + "; skipping live migration test.");
-    }
-
     @Autowired(required = false)
     private Flyway flyway;
 
@@ -82,17 +87,17 @@ class FlywayMigrationAndSchemaValidationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    @DisplayName("Flyway reports successful V1, V2, V3, and V4 migration execution")
+    @DisplayName("Flyway reports successful V1 through V5.1 migration execution")
     void flywayReportsSuccessfulMigrations() {
         assertThat(flyway).isNotNull();
         MigrationInfo current = flyway.info().current();
         assertThat(current).isNotNull();
-        assertThat(current.getVersion().getVersion()).isEqualTo("4");
-        assertThat(current.getDescription()).isEqualTo("create reconciliation discrepancies");
+        assertThat(current.getVersion().getVersion()).isEqualTo("5.1");
+        assertThat(current.getDescription()).isEqualTo("r1a quantity precision and uom triggers");
         assertThat(current.getState().isApplied()).isTrue();
 
         MigrationInfo[] applied = flyway.info().applied();
-        assertThat(applied).hasSize(4);
+        assertThat(applied).hasSize(6);
         assertThat(applied[0].getVersion().getVersion()).isEqualTo("1");
         assertThat(applied[0].getDescription()).isEqualTo("create initial schema");
         assertThat(applied[0].getState().isApplied()).isTrue();
@@ -105,6 +110,12 @@ class FlywayMigrationAndSchemaValidationTest {
         assertThat(applied[3].getVersion().getVersion()).isEqualTo("4");
         assertThat(applied[3].getDescription()).isEqualTo("create reconciliation discrepancies");
         assertThat(applied[3].getState().isApplied()).isTrue();
+        assertThat(applied[4].getVersion().getVersion()).isEqualTo("5");
+        assertThat(applied[4].getDescription()).isEqualTo("r1a decimal uom org settings and idempotency");
+        assertThat(applied[4].getState().isApplied()).isTrue();
+        assertThat(applied[5].getVersion().getVersion()).isEqualTo("5.1");
+        assertThat(applied[5].getDescription()).isEqualTo("r1a quantity precision and uom triggers");
+        assertThat(applied[5].getState().isApplied()).isTrue();
     }
 
     @Test

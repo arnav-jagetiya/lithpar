@@ -13,22 +13,22 @@
 ## Milestone M1 — Database Schema & Trigger Foundation
 
 ### `R1A-M1-01` — Author Flyway `V5` R1A Schema, Decimal Widening & Partial Indexes
-- **1. Task ID / Milestone:** `R1A-M1-01` (`M1`)
+- **1. Task ID / Milestone:** `R1A-M1-01` (`M1`) — **[IMPLEMENTED]**
 - **3. Objective:** Migrate database schema from `V4` to `V5` supporting `NUMERIC(19,4)` quantities, organization currency/timezone, product UOM/fractional/reorder fields, partial reservation & external order indexes, and two-tier idempotency states.
-- **4. Current Repo State:** Only `V1`–`V4` migrations exist (`BIGINT` quantities, `uq_reservations_org_order` at `V1:240`, `chk_idempotency_records_response_pair` at `V1:343`).
-- **5. Affected Files:** `backend/src/main/resources/db/migration/V5__r1a_decimal_uom_org_settings_and_idempotency.sql` (new).
-- **6. Required Work:** Implement DDL per [R1A_MIGRATION_PLAN.md §2](R1A_MIGRATION_PLAN.md#2-detailed-specification--migration-v5) (`organizations`, `products`, `order_items`, `orders`, `reservations`, `inventory_balances`, `inventory_ledger_entries`, `reservation_allocations`, `transfer_items`, `reconciliation_discrepancies`, `idempotency_records`).
+- **4. Current Repo State:** Baseline `V1`–`V4` migrations preserved; `V5__r1a_decimal_uom_org_settings_and_idempotency.sql` added cleanly over `V4`.
+- **5. Affected Files:** `backend/src/main/resources/db/migration/V5__r1a_decimal_uom_org_settings_and_idempotency.sql` (new), plus minimal `M1` schema-validation compatibility updates on `InventoryBalance.java`, `OrderItem.java`, `ReservationAllocation.java`, `ReconciliationDiscrepancyEntity.java`, `IdempotencyService.java` (`state = 'COMPLETED'` alignment), `FlywayMigrationAndSchemaValidationTest.java`, `DatabaseIntegrityIntegrationTest.java`, and `DatabaseV5SchemaIntegrityIntegrationTest.java` (new).
+- **6. Required Work:** Implement DDL per [R1A_MIGRATION_PLAN.md §2](R1A_MIGRATION_PLAN.md#2-detailed-specification--migration-v5) (`organizations`, `products`, `order_items`, `orders`, `reservations`, `inventory_balances`, `inventory_ledger_entries`, `reservation_allocations`, `transfer_items`, `reconciliation_discrepancies`, `idempotency_records`) with `DEFAULT (CURRENT_TIMESTAMP + INTERVAL '365 days')` on `tombstone_expires_at`.
 - **7. Dependencies:** Approved Blueprint & Migration Plan.
 - **8. DB Implications:** Acquires `ACCESS EXCLUSIVE` table rewrite locks on widened tables; lossless `BIGINT → NUMERIC(19,4)`.
-- **9. API/Frontend Implications:** Requires paired `M2`–`M4` Java DTO updates before `ddl-auto: validate` passes on app boot.
+- **9. API/Frontend Implications:** Hibernate `ddl-auto: validate` requires immediate `NUMERIC(19,4)` `BigDecimal` mapping on the 4 mapped JPA entities (`InventoryBalance`, `OrderItem`, `ReservationAllocation`, `ReconciliationDiscrepancyEntity`); backward-compatible `long` bridge constructors/getters keep `M2`–`M4` services and tests intact until `M2-01`/`M3`/`M4` decimal cutover.
 - **10. Security/Integrity:** Dual-role ownership (`OWNER_DB_USER`); zero permissive nulls on currency/timezone/UOM.
-- **11. Required Tests:** `FlywayMigrationAndSchemaValidationTest` + pre-populated `V4 → V5` backfill test (`DatabaseV5SchemaIntegrityIntegrationTest`).
-- **12. Acceptance Criteria:** `V5` applies cleanly on empty & seeded `V4` PostgreSQL 16 DBs; all existing rows preserve exact numeric values (`N.0000`) & org `'USD'`/`'Asia/Kolkata'`.
-- **13. Verification:** `./mvnw test -Dtest=FlywayMigrationAndSchemaValidationTest,DatabaseV5SchemaIntegrityIntegrationTest`.
+- **11. Required Tests:** `FlywayMigrationAndSchemaValidationTest`, `DatabaseIntegrityIntegrationTest`, and `V4 → V5 → V5.1` backfill/constraint checks (`DatabaseV5SchemaIntegrityIntegrationTest`).
+- **12. Acceptance Criteria:** `V5` applies cleanly on empty & seeded `V4` PostgreSQL 16 DBs; all existing rows preserve exact numeric values (`N.0000`) & org `'USD'`/`'Asia/Kolkata'`; Hibernate `ddl-auto: validate` passes cleanly.
+- **13. Verification:** `./mvnw test -Dtest=FlywayMigrationAndSchemaValidationTest,DatabaseIntegrityIntegrationTest,DatabaseV5SchemaIntegrityIntegrationTest`.
 - **14. Risks/Rollback:** Fail preflight if dev DB contains duplicate active `external_order_reference`; restore via `pg_restore` backup (`R1A_MIGRATION_PLAN.md §2.2`).
 
 ### `R1A-M1-02` — Author Flyway `V5.1` PostgreSQL Quantity & UOM Immutability Triggers
-- **1. Task ID / Milestone:** `R1A-M1-02` (`M1`)
+- **1. Task ID / Milestone:** `R1A-M1-02` (`M1`) — **[IMPLEMENTED]**
 - **3. Objective:** Enforce `products.{base_uom, allow_fractional}` immutability and discrete integer quantity rules at the PostgreSQL layer across JPA, JDBC, and raw SQL writers.
 - **4. Current Repo State:** `V2` enforces ledger/audit append-only triggers; zero UOM or fractional DB guards exist; `ProductService` writes via JPA.
 - **5. Affected Files:** `backend/src/main/resources/db/migration/V5_1__r1a_quantity_precision_and_uom_triggers.sql` (new).

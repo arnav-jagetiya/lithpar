@@ -1,6 +1,7 @@
 package com.stockguard.inventory.domain;
 
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -28,11 +29,11 @@ public class InventoryBalance {
     @Column(name = "warehouse_id", nullable = false, updatable = false)
     private UUID warehouseId;
 
-    @Column(name = "on_hand", nullable = false)
-    private long onHand = 0L;
+    @Column(name = "on_hand", nullable = false, precision = 19, scale = 4)
+    private BigDecimal onHand = BigDecimal.ZERO;
 
-    @Column(name = "reserved", nullable = false)
-    private long reserved = 0L;
+    @Column(name = "reserved", nullable = false, precision = 19, scale = 4)
+    private BigDecimal reserved = BigDecimal.ZERO;
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
@@ -42,30 +43,44 @@ public class InventoryBalance {
     }
 
     public InventoryBalance(UUID organizationId, UUID productId, UUID warehouseId, long onHand, long reserved) {
+        this(organizationId, productId, warehouseId, BigDecimal.valueOf(onHand), BigDecimal.valueOf(reserved));
+    }
+
+    public InventoryBalance(
+            UUID organizationId,
+            UUID productId,
+            UUID warehouseId,
+            BigDecimal onHand,
+            BigDecimal reserved
+    ) {
         this.organizationId = Objects.requireNonNull(organizationId, "organizationId must not be null");
         this.productId = Objects.requireNonNull(productId, "productId must not be null");
         this.warehouseId = Objects.requireNonNull(warehouseId, "warehouseId must not be null");
-        this.onHand = onHand;
-        this.reserved = reserved;
+        this.onHand = Objects.requireNonNull(onHand, "onHand must not be null");
+        this.reserved = Objects.requireNonNull(reserved, "reserved must not be null");
         this.updatedAt = Instant.now();
         validateInvariants();
     }
 
     public void applyDelta(long onHandDelta, long reservedDelta) {
-        this.onHand += onHandDelta;
-        this.reserved += reservedDelta;
+        applyDelta(BigDecimal.valueOf(onHandDelta), BigDecimal.valueOf(reservedDelta));
+    }
+
+    public void applyDelta(BigDecimal onHandDelta, BigDecimal reservedDelta) {
+        this.onHand = this.onHand.add(Objects.requireNonNull(onHandDelta, "onHandDelta must not be null"));
+        this.reserved = this.reserved.add(Objects.requireNonNull(reservedDelta, "reservedDelta must not be null"));
         this.updatedAt = Instant.now();
         validateInvariants();
     }
 
     public void validateInvariants() {
-        if (this.onHand < 0) {
+        if (this.onHand.compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalStateException("on_hand cannot be negative: " + this.onHand);
         }
-        if (this.reserved < 0) {
+        if (this.reserved.compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalStateException("reserved cannot be negative: " + this.reserved);
         }
-        if (this.reserved > this.onHand) {
+        if (this.reserved.compareTo(this.onHand) > 0) {
             throw new IllegalStateException(
                     "reserved (" + this.reserved + ") cannot exceed on_hand (" + this.onHand + ")"
             );
@@ -73,7 +88,11 @@ public class InventoryBalance {
     }
 
     public long getAvailable() {
-        return this.onHand - this.reserved;
+        return getAvailableDecimal().longValueExact();
+    }
+
+    public BigDecimal getAvailableDecimal() {
+        return this.onHand.subtract(this.reserved);
     }
 
     public UUID getId() {
@@ -93,10 +112,18 @@ public class InventoryBalance {
     }
 
     public long getOnHand() {
-        return onHand;
+        return onHand.longValueExact();
     }
 
     public long getReserved() {
+        return reserved.longValueExact();
+    }
+
+    public BigDecimal getOnHandDecimal() {
+        return onHand;
+    }
+
+    public BigDecimal getReservedDecimal() {
         return reserved;
     }
 

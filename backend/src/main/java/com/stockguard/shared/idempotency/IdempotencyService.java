@@ -157,8 +157,8 @@ public class IdempotencyService {
                         jdbcTemplate.update("""
                                 INSERT INTO idempotency_records (
                                     id, organization_id, principal_type, principal_id, operation_scope,
-                                    idempotency_key, request_hash, response_status, response_body, created_at, expires_at
-                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, NOW(), NOW() + INTERVAL '7 days')
+                                    idempotency_key, request_hash, state, response_status, response_body, created_at, expires_at
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?::jsonb, NOW(), NOW() + INTERVAL '7 days')
                                 """,
                                 fallbackId, organizationId, PRINCIPAL_TYPE_USER, principalId,
                                 operationScope, trimmedKey, requestHash, intendedStatus, toJson(fresh));
@@ -239,7 +239,7 @@ public class IdempotencyService {
         String json = toJson(response);
         String updateSql = """
                 UPDATE idempotency_records
-                SET response_status = ?, response_body = ?::jsonb
+                SET state = 'COMPLETED', response_status = ?, response_body = ?::jsonb
                 WHERE id = ? AND organization_id = ?;
                 """;
         jdbcTemplate.update(updateSql, status, json, recordId, organizationId);

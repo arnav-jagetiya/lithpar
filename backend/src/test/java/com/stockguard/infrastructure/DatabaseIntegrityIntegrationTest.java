@@ -539,12 +539,12 @@ class DatabaseIntegrityIntegrationTest {
                     UUID.randomUUID(), tenant.orgId(), orderId, "ACTIVE");
             assertThat(firstInserted).isEqualTo(1);
 
-            // Second reservation for same order must be rejected by unique constraint
+            // Second active reservation for same order must be rejected by partial unique index
             assertSqlException(
                     () -> jdbcTemplate.update("INSERT INTO reservations (id, organization_id, order_id, status) VALUES (?, ?, ?, ?)",
                             UUID.randomUUID(), tenant.orgId(), orderId, "ACTIVE"),
                     "23505",
-                    "uq_reservations_org_order"
+                    "uq_reservations_active_per_order"
             );
         }
 
@@ -885,7 +885,7 @@ class DatabaseIntegrityIntegrationTest {
             // 3. Status code < 100 (99) -> rejected
             assertSqlException(
                     () -> jdbcTemplate.update(
-                            "INSERT INTO idempotency_records (id, organization_id, principal_type, principal_id, operation_scope, idempotency_key, request_hash, response_status, response_body, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, CURRENT_TIMESTAMP + INTERVAL '7 days')",
+                            "INSERT INTO idempotency_records (id, organization_id, principal_type, principal_id, operation_scope, idempotency_key, request_hash, state, response_status, response_body, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?::jsonb, CURRENT_TIMESTAMP + INTERVAL '7 days')",
                             UUID.randomUUID(), tenant.orgId(), "USER", tenant.userId(), "POST:/api/orders", "KEY-3", "hash3", 99, "{\"error\":true}"),
                     "23514",
                     "chk_idempotency_records_status_code"
@@ -894,7 +894,7 @@ class DatabaseIntegrityIntegrationTest {
             // 4. Status code > 599 (600) -> rejected
             assertSqlException(
                     () -> jdbcTemplate.update(
-                            "INSERT INTO idempotency_records (id, organization_id, principal_type, principal_id, operation_scope, idempotency_key, request_hash, response_status, response_body, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, CURRENT_TIMESTAMP + INTERVAL '7 days')",
+                            "INSERT INTO idempotency_records (id, organization_id, principal_type, principal_id, operation_scope, idempotency_key, request_hash, state, response_status, response_body, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?::jsonb, CURRENT_TIMESTAMP + INTERVAL '7 days')",
                             UUID.randomUUID(), tenant.orgId(), "USER", tenant.userId(), "POST:/api/orders", "KEY-4", "hash4", 600, "{\"error\":true}"),
                     "23514",
                     "chk_idempotency_records_status_code"
@@ -906,10 +906,10 @@ class DatabaseIntegrityIntegrationTest {
                     UUID.randomUUID(), tenant.orgId(), "USER", tenant.userId(), "POST:/api/orders", "KEY-PENDING", "hashPending", null, null);
             assertThat(okPending).isEqualTo(1);
 
-            // 6. Valid completed record with both response fields populated -> accepted
+            // 6. Valid completed record with COMPLETED state and both response fields populated -> accepted
             int okCompleted = jdbcTemplate.update(
-                    "INSERT INTO idempotency_records (id, organization_id, principal_type, principal_id, operation_scope, idempotency_key, request_hash, response_status, response_body, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, CURRENT_TIMESTAMP + INTERVAL '7 days')",
-                    UUID.randomUUID(), tenant.orgId(), "USER", tenant.userId(), "POST:/api/orders", "KEY-COMPLETED", "hashCompleted", 201, "{\"status\":\"created\"}");
+                    "INSERT INTO idempotency_records (id, organization_id, principal_type, principal_id, operation_scope, idempotency_key, request_hash, state, response_status, response_body, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, CURRENT_TIMESTAMP + INTERVAL '7 days')",
+                    UUID.randomUUID(), tenant.orgId(), "USER", tenant.userId(), "POST:/api/orders", "KEY-COMPLETED", "hashCompleted", "COMPLETED", 201, "{\"status\":\"created\"}");
             assertThat(okCompleted).isEqualTo(1);
         }
 
