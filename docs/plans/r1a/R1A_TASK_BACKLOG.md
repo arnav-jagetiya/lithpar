@@ -1,0 +1,384 @@
+# STOCKGUARD — R1A Dependency-Ordered Implementation Task Backlog
+
+| Field | Value |
+|---|---|
+| **Release Scope** | **R1A** (23 Tasks across Milestones `M1`–`M8`) |
+| **Execution Plan** | [R1A_IMPLEMENTATION_PLAN.md](R1A_IMPLEMENTATION_PLAN.md) |
+| **Migration Spec** | [R1A_MIGRATION_PLAN.md](R1A_MIGRATION_PLAN.md) |
+| **Verification Matrix** | [R1A_VERIFICATION_MATRIX.md](R1A_VERIFICATION_MATRIX.md) |
+| **Blueprint Authority** | [ENGINEERING_BLUEPRINT.md](../../architecture/ENGINEERING_BLUEPRINT.md) |
+
+---
+
+## Milestone M1 — Database Schema & Trigger Foundation
+
+### `R1A-M1-01` — Author Flyway `V5` R1A Schema, Decimal Widening & Partial Indexes
+- **1. Task ID / Milestone:** `R1A-M1-01` (`M1`)
+- **3. Objective:** Migrate database schema from `V4` to `V5` supporting `NUMERIC(19,4)` quantities, organization currency/timezone, product UOM/fractional/reorder fields, partial reservation & external order indexes, and two-tier idempotency states.
+- **4. Current Repo State:** Only `V1`–`V4` migrations exist (`BIGINT` quantities, `uq_reservations_org_order` at `V1:240`, `chk_idempotency_records_response_pair` at `V1:343`).
+- **5. Affected Files:** `backend/src/main/resources/db/migration/V5__r1a_decimal_uom_org_settings_and_idempotency.sql` (new).
+- **6. Required Work:** Implement DDL per [R1A_MIGRATION_PLAN.md §2](R1A_MIGRATION_PLAN.md#2-detailed-specification--migration-v5) (`organizations`, `products`, `order_items`, `orders`, `reservations`, `inventory_balances`, `inventory_ledger_entries`, `reservation_allocations`, `transfer_items`, `reconciliation_discrepancies`, `idempotency_records`).
+- **7. Dependencies:** Approved Blueprint & Migration Plan.
+- **8. DB Implications:** Acquires `ACCESS EXCLUSIVE` table rewrite locks on widened tables; lossless `BIGINT → NUMERIC(19,4)`.
+- **9. API/Frontend Implications:** Requires paired `M2`–`M4` Java DTO updates before `ddl-auto: validate` passes on app boot.
+- **10. Security/Integrity:** Dual-role ownership (`OWNER_DB_USER`); zero permissive nulls on currency/timezone/UOM.
+- **11. Required Tests:** `FlywayMigrationAndSchemaValidationTest` + pre-populated `V4 → V5` backfill test (`DatabaseV5SchemaIntegrityIntegrationTest`).
+- **12. Acceptance Criteria:** `V5` applies cleanly on empty & seeded `V4` PostgreSQL 16 DBs; all existing rows preserve exact numeric values (`N.0000`) & org `'USD'`/`'Asia/Kolkata'`.
+- **13. Verification:** `./mvnw test -Dtest=FlywayMigrationAndSchemaValidationTest,DatabaseV5SchemaIntegrityIntegrationTest`.
+- **14. Risks/Rollback:** Fail preflight if dev DB contains duplicate active `external_order_reference`; restore via `pg_restore` backup (`R1A_MIGRATION_PLAN.md §2.2`).
+
+### `R1A-M1-02` — Author Flyway `V5.1` PostgreSQL Quantity & UOM Immutability Triggers
+- **1. Task ID / Milestone:** `R1A-M1-02` (`M1`)
+- **3. Objective:** Enforce `products.{base_uom, allow_fractional}` immutability and discrete integer quantity rules at the PostgreSQL layer across JPA, JDBC, and raw SQL writers.
+- **4. Current Repo State:** `V2` enforces ledger/audit append-only triggers; zero UOM or fractional DB guards exist; `ProductService` writes via JPA.
+- **5. Affected Files:** `backend/src/main/resources/db/migration/V5_1__r1a_quantity_precision_and_uom_triggers.sql` (new).
+- **6. Required Work:** Add `prevent_used_product_uom_or_fractional_change()` and `enforce_product_fractional_quantity_policy()` (`SELECT allow_fractional ... FOR SHARE` on parent product) per [R1A_MIGRATION_PLAN.md §3](R1A_MIGRATION_PLAN.md#3-detailed-specification--migration-v51-database-triggers).
+- **7. Dependencies:** `R1A-M1-01`.
+- **8. DB Implications:** Lightweight row-level trigger overhead on product/quantity DML.
+- **9. API/Frontend Implications:** Prevents silent DB bypasses; Java layer maps SQLSTATE cleanly or rejects pre-DB.
+- **10. Security/Integrity:** Closes `ProductService` JPA & `DemoEnvironmentSeeder` bypass gaps.
+- **11. Required Tests:** Direct SQL trigger violation tests (`0.5` on discrete SKU → `23514`; `base_uom` edit post-ledger → `restrict_violation`).
+- **12. Acceptance Criteria:** Discrete fractional writes & post-usage UOM mutations fail deterministically at PostgreSQL level.
+- **13. Verification:** `./mvnw test -Dtest=DatabaseV5SchemaIntegrityIntegrationTest`.
+- **14. Risks/Rollback:** Ensure trigger checks `FOR SHARE` on `products` only on child inserts/updates to match Tier 4→Tier 5 order (`ADR-003`).
+
+---
+
+## Milestone M2 — Shared Core, Idempotency, Org Settings & RBAC
+
+### `R1A-M2-01` — `NumericQuantityValidator` & Canonical Decimal JSON Configuration
+- **1. Task ID / Milestone:** `R1A-M2-01` (`M2`)
+- **3. Objective:** Create pre-DB quantity validator rejecting >4 fractional digits/excess integers and configure Jackson to serialize canonical plain decimal strings without float drift.
+- **4. Current Repo State:** `MonetaryValidator.java` validates `NUMERIC(19,4)` money; `JacksonConfig.java` lacks `WRITE_BIGDECIMAL_AS_PLAIN` / canonical key ordering; quantities use `Long`.
+- **5. Affected Files:** `shared/validation/NumericQuantityValidator.java` (new, reusing scale bounds from `order/domain/MonetaryValidator.java`), `shared/JacksonConfig.java`, `shared/jackson/QuantityPlainStringSerializer.java` (or DTO annotations).
+- **6. Required Work:** Validate non-null, `integerDigits <= 15`, `stripTrailingZeros().scale() <= 4` (zero silent rounding), and `scale <= 0` when `!allowFractional`; serialize API output quantities via `.stripTrailingZeros().toPlainString()` while accepting string/number inputs cleanly into `BigDecimal`.
+- **7. Dependencies:** `R1A-M1-01`.
+- **8. DB Implications:** Prevents PostgreSQL silent rounding on 5th+ fractional digits.
+- **9. API/Frontend Implications:** Fixes JS IEEE-754 precision contract across all quantity endpoints.
+- **10. Security/Integrity:** Rejects malformed scientific notation or NaN/Infinity payloads (`400`).
+- **11. Required Tests:** Unit tests covering `"12.5000" → "12.5"`, `"0.5"` rejected when discrete, `"10.12345"` rejected `400`, `"999999999999999.9999"` accepted, `"1000000000000000"` rejected.
+- **12. Acceptance Criteria:** Validator & Jackson roundtrip pass all boundary tests cleanly.
+- **13. Verification:** `./mvnw test -Dtest=*NumericQuantityValidator*`.
+- **14. Risks/Rollback:** Note existing integration tests checking numeric quantity JSON fields must align in `M3`–`M5`.
+
+### `R1A-M2-02` — `OperationOutcome<T>`, Mandatory Idempotency & Purge Worker
+- **1. Task ID / Milestone:** `R1A-M2-02` (`M2`)
+- **3. Objective:** Implement `OperationOutcome<T>` transaction execution without savepoints, enforce mandatory `Idempotency-Key` (`400`), typed canonical SHA-256 hashing, `410` compact tombstones, and scheduled purge.
+- **4. Current Repo State:** `IdempotencyService.java:92-95` skips missing keys, `L248` uses unnormalized JSON, throws runtime exceptions that roll back `idempotency_records`, no cleanup worker exists (`idx_idempotency_cleanup` unused).
+- **5. Affected Files:** `shared/idempotency/OperationOutcome.java`, `shared/idempotency/IdempotencyService.java`, `shared/idempotency/IdempotencyCleanupWorker.java`, `shared/idempotency/IdempotencyExpiredException.java`, `security/handler/GlobalExceptionHandler.java`.
+- **6. Required Work:** Enforce non-blank `16..128` key (`400 IDEMPOTENCY_KEY_REQUIRED`); build canonical tree hash (`orgId`, `principalId`, `scope`, `pathParams`, sorted object keys, `null` stripped, array order preserved, `-0.0 → "0"`, plain decimals); support `executeOutcome(...)` committing `(COMPLETED, 2xx/4xx, body, resourceId)` with `rollbackOnly == false`; return `410 IDEMPOTENCY_RECORD_EXPIRED` on `EXPIRED_TOMBSTONE`; add `@Profile("!test")` `ContextClosedEvent`-safe purge worker (`7d` replay → `EXPIRED_TOMBSTONE` body prune → `365d` delete in batches `LIMIT 1000`).
+- **7. Dependencies:** `R1A-M1-01`, `R1A-M2-01`.
+- **8. DB Implications:** Uses `idempotency_records.{state, resource_id, tombstone_expires_at}`.
+- **9. API/Frontend Implications:** Returns deterministic `4xx` payloads identically on retry; `410` includes `{ resourceType, resourceId }`.
+- **10. Security/Integrity:** Never leaves stale `IN_PROGRESS` claims after crash/rollback; no savepoint `UnexpectedRollbackException`.
+- **11. Required Tests:** Unit canonical-hash tests + Testcontainers `OperationOutcome` `409` commit/replay + `410` tombstone + batch purge + shutdown safety tests.
+- **12. Acceptance Criteria:** Deterministic rejections commit cleanly with zero domain mutations and replay identically; infra `DataAccessException` rolls back completely.
+- **13. Verification:** `./mvnw test -Dtest=*Idempotency*`.
+- **14. Risks/Rollback:** Helper `TestIdempotency` needed for existing MockMvc suites omitting keys (`R1A-RISK-02`).
+
+### `R1A-M2-03` — Organization `defaultCurrency` / `timezone` Settings & Auth Metadata
+- **1. Task ID / Milestone:** `R1A-M2-03` (`M2`)
+- **3. Objective:** Persist and expose organization `default_currency` & `timezone` via `Organization`, `PATCH /api/organizations/current/settings`, and `/api/auth/me` / `/switch-org`.
+- **4. Current Repo State:** `Organization.java` has only `id, name, createdAt, updatedAt`; `OrganizationSummaryDto` & `SwitchOrgResponse` omit currency/timezone; no settings endpoint exists.
+- **5. Affected Files:** `organization/domain/Organization.java`, `organization/service/OrganizationSettingsService.java`, `organization/controller/OrganizationSettingsController.java`, `organization/dto/UpdateOrganizationSettingsRequest.java`, `OrganizationResponse.java`, `security/dto/{OrganizationSummaryDto,OrganizationMembershipSummaryDto,SwitchOrgResponse}.java`, `security/service/UserContextQueryService.java`.
+- **6. Required Work:** Add ISO-4217 3-char currency check + `ZoneId.getAvailableZoneIds()` check on `PATCH /api/organizations/current/settings` (`membership:manage`); write `ORGANIZATION_SETTINGS_UPDATED` audit log; return `defaultCurrency` & `timezone` in auth context DTOs.
+- **7. Dependencies:** `R1A-M1-01`.
+- **8. DB Implications:** Reads/updates `organizations.{default_currency, timezone}`.
+- **9. API/Frontend Implications:** Feeds frontend `Intl.NumberFormat` / `Intl.DateTimeFormat` and new-order currency default.
+- **10. Security/Integrity:** Restricted to active org `ADMIN` (`membership:manage`).
+- **11. Required Tests:** Valid/invalid currency & IANA timezone tests + audit row test + cross-org `403` isolation.
+- **12. Acceptance Criteria:** Settings update persists, audits, and reflects immediately in `/auth/me` and `/switch-org`.
+- **13. Verification:** `./mvnw test -Dtest=*Organization*Test`.
+- **14. Risks/Rollback:** Preserve `'USD'` backfill for existing test fixtures so existing `Order` USD assertions don't unexpectedly shift.
+
+### `R1A-M2-04` — RBAC `audit:view` Remediation, `AuditAction` Expansion & Transactional Register Audit
+- **1. Task ID / Milestone:** `R1A-M2-04` (`M2`)
+- **3. Objective:** Align `RolePermissions.java:82` (`VIEWER` excluded from `audit:view`), add product/warehouse/org audit constants, and fix registration audit swallowing.
+- **4. Current Repo State:** `RolePermissions.java:82` + `RolePermissionsTest.java:34` + `AuditLogApiIntegrationTest.java:214` allow `VIEWER` `audit:view`; `AuditAction.java` lacks catalog/org constants; `AuthenticationService.java:247-253` swallows audit exceptions.
+- **5. Affected Files:** `organization/domain/RolePermissions.java`, `audit/domain/{AuditAction,AuditEntityType}.java`, `audit/service/AuditLogService.java`, `security/service/AuthenticationService.java`, `RolePermissionsTest.java`, `AuditLogApiIntegrationTest.java`.
+- **6. Required Work:** Remove `AUDIT_VIEW` from `VIEWER_PERMISSIONS`; update `RolePermissionsTest:34` & `AuditLogApiIntegrationTest:214` to expect `VIEWER → 403`; add `PRODUCT_*`, `WAREHOUSE_*`, `ORGANIZATION_SETTINGS_UPDATED` methods on `AuditLogService` (`Propagation.REQUIRED`); remove `try/catch` swallowing audit in `AuthenticationService.register`.
+- **7. Dependencies:** None (`M2` parallel).
+- **8. DB Implications:** Appends new standardized `action`/`entity_type` strings to `audit_logs`.
+- **9. API/Frontend Implications:** `/api/audit-logs` strictly rejects `VIEWER` (`403`).
+- **10. Security/Integrity:** Eliminates audit-trail PII/IP exposure to `VIEWER` and ensures atomic admin-creation auditing.
+- **11. Required Tests:** Updated `RolePermissionsTest`, `AuditLogApiIntegrationTest`, `AuthenticationIntegrationTest`.
+- **12. Acceptance Criteria:** `ADMIN` & `MANAGER` access `/api/audit-logs`; `OPERATOR` & `VIEWER` receive `403 Forbidden`.
+- **13. Verification:** `./mvnw test -Dtest=RolePermissionsTest,AuditLogApiIntegrationTest`.
+- **14. Risks/Rollback:** Verify no other test fixture relies on `VIEWER` querying `/api/audit-logs`.
+
+---
+
+## Milestone M3 — Catalog & Inventory Integrity Refactor
+
+### `R1A-M3-01` — Race-Safe Product Lifecycle, UOM/Fractional/Reorder & Audit
+- **1. Task ID / Milestone:** `R1A-M3-01` (`M3`)
+- **3. Objective:** Add `baseUom`, `allowFractional`, `reorderThreshold` to `Product` lifecycle, implement `POST /api/products/{id}/activate`, serialize `deactivateProduct` cleanly (`FOR NO KEY UPDATE`), and emit audit logs.
+- **4. Current Repo State:** `ProductService` locks nothing on update/deactivate, has no stock/pending-order checks, omits `Product.activate()` controller route (`Product.java:99`), and emits zero audit logs.
+- **5. Affected Files:** `product/domain/Product.java`, `product/dto/*`, `product/repository/{ProductRepository,JdbcProductOperations}.java`, `product/service/ProductService.java`, `product/controller/ProductController.java`.
+- **6. Required Work:** Expose `POST /api/products/{productId}/activate` (`product:manage`); reject invalid `reorderThreshold` against `allowFractional`; lock `products(id) FOR NO KEY UPDATE` on update/deactivate/activate; enforce immutable `baseUom` & `allowFractional` post-history (`409`); block deactivation with structured `409` (`blockingOrderIds`, `totalOnHand`, `totalReserved`) if `inventory_balances` (`FOR SHARE`) have `on_hand > 0 OR reserved > 0` OR plain MVCC read finds `PENDING` orders referencing product; write `PRODUCT_*` audit logs.
+- **7. Dependencies:** `R1A-M1-01`, `R1A-M1-02`, `R1A-M2-01`, `R1A-M2-04`.
+- **8. DB Implications:** Respects `Tier 4 (Product FOR NO KEY UPDATE) → Tier 5 (Balances FOR SHARE) → lock-free MVCC Order check`.
+- **9. API/Frontend Implications:** Adds `/activate`, expands `ProductResponse` (`baseUom`, `allowFractional`, `reorderThreshold`), actionable `409` JSON payload.
+- **10. Security/Integrity:** Serializes cleanly against `InventoryService`, `OrderService`, `ReservationService`, `TransferService` (`FOR SHARE`).
+- **11. Required Tests:** Unit + `ProductAndWarehouseIntegrationTest` (activate roundtrip, `on_hand > 0` `409`, `PENDING` order `409`, `FULFILLED` historical order allowed, immutable `baseUom`/`allowFractional` `409`, audit rows verified).
+- **12. Acceptance Criteria:** Zero stranded pending orders or stocked SKUs can be deactivated; historical orders remain unaffected.
+- **13. Verification:** `./mvnw test -Dtest=ProductServiceTest,ProductAndWarehouseIntegrationTest`.
+- **14. Risks/Rollback:** Check existing `ProductAndWarehouseIntegrationTest` fixtures that may deactivate products with stock/orders.
+
+### `R1A-M3-02` — Race-Safe Warehouse Lifecycle, Activation & Audit
+- **1. Task ID / Milestone:** `R1A-M3-02` (`M3`)
+- **3. Objective:** Implement `POST /api/warehouses/{id}/activate`, serialize `deactivateWarehouse` & `updateWarehouse` under `FOR NO KEY UPDATE`, block deactivation on active balances, and audit all mutations.
+- **4. Current Repo State:** `WarehouseService` uses un-locked JPA `save()`, omits `/activate`, skips stock checks on deactivate, and emits zero audit logs.
+- **5. Affected Files:** `warehouse/domain/Warehouse.java`, `warehouse/repository/{WarehouseRepository,JdbcWarehouseOperations}.java`, `warehouse/service/WarehouseService.java`, `warehouse/controller/WarehouseController.java`.
+- **6. Required Work:** Lock `warehouses(id) FOR NO KEY UPDATE` on update/deactivate/activate; on deactivate lock `inventory_balances WHERE warehouse_id = ? ORDER BY product_id ASC FOR SHARE` rejecting `on_hand > 0 OR reserved > 0` (`409` with affected SKU count & transfer recovery hint); emit `WAREHOUSE_*` audit logs.
+- **7. Dependencies:** `R1A-M1-01`, `R1A-M2-04`.
+- **8. DB Implications:** Strictly follows `Tier 4 (Warehouse) → Tier 5 (Balances FOR SHARE)`.
+- **9. API/Frontend Implications:** Exposes `POST /api/warehouses/{warehouseId}/activate` (`warehouse:manage`).
+- **10. Security/Integrity:** Eliminates lost deactivation vs stock receipt/transfer priority races.
+- **11. Required Tests:** `WarehouseServiceTest` + `ProductAndWarehouseIntegrationTest` (stocked warehouse `409`, empty historical warehouse allowed, activate roundtrip, priority edit vs reservation lock test).
+- **12. Acceptance Criteria:** Warehouses with positive stock cannot be archived; empty warehouses archive & reactivate cleanly with audits.
+- **13. Verification:** `./mvnw test -Dtest=WarehouseServiceTest,ProductAndWarehouseIntegrationTest`.
+- **14. Risks/Rollback:** Confirm existing integration tests transfer stock out before warehouse deactivation.
+
+### `R1A-M3-03` — Refactor `InventoryService` (`OperationOutcome<T>`, `FOR SHARE` Locks, `BigDecimal`)
+- **1. Task ID / Milestone:** `R1A-M3-03` (`M3`)
+- **3. Objective:** Eliminate pre-TX JPA checks in `InventoryService`, move validation inside single `REQUIRES_NEW` attempts under `Warehouse → Product → Balance` locks, migrate quantities to `BigDecimal`, and adopt `OperationOutcome<T>`.
+- **4. Current Repo State:** Class-level `@Transactional` (`InventoryService.java:30`); `validateProductAndWarehouseActive` (`L94,387-401`) executes outside `IdempotencyService` without `FOR SHARE`; uses `long` arithmetic.
+- **5. Affected Files:** `inventory/domain/InventoryBalance.java`, `inventory/dto/{OpeningBalanceRequest,ReceiveStockRequest,AdjustStockRequest,InventoryBalanceResponse,LedgerEntryDto,InventoryTransactionResponse}.java`, `inventory/repository/JdbcInventoryOperations.java`, `inventory/service/InventoryService.java`, `inventory/controller/InventoryController.java`.
+- **6. Required Work:** Remove class `@Transactional`; add 3-attempt non-TX retry loop calling `TransactionTemplate(REQUIRES_NEW)` + `IdempotencyService.executeOutcome`; inside Step 2 lock `warehouses(id) FOR SHARE → products(id) FOR SHARE`, check `active`, check `NumericQuantityValidator(allowFractional)` & `OPENING_BALANCE`/non-negative `available`, return `OperationOutcome.rejected(...)` cleanly on failure; only on pass run `ensureBalanceRowExists → lockAndGetBalance → updateBalance → ledger → audit`; update controller to unwrap `OperationOutcome`.
+- **7. Dependencies:** `R1A-M1-01`, `R1A-M1-02`, `R1A-M2-01`, `R1A-M2-02`, `R1A-M3-01`, `R1A-M3-02`.
+- **8. DB Implications:** Prevents orphan `inventory_balances` creation on rejected/deactivated requests; exact `NUMERIC(19,4)` SQL deltas.
+- **9. API/Frontend Implications:** Canonical decimal string responses; `400` if `Idempotency-Key` omitted; deterministic `409` cached on duplicate insufficient-stock retry.
+- **10. Security/Integrity:** Closes `receiveStock` vs `deactivateWarehouse`/`deactivateProduct` concurrency race (`ADR-003`).
+- **11. Required Tests:** Update existing Inventory integration tests + add `CountDownLatch` `receiveStock` vs `deactivateWarehouse`/`deactivateProduct` & fractional `12.5 KG` / discrete rejection `0.5 PCS` tests.
+- **12. Acceptance Criteria:** Zero check-then-act deactivation races; cached `409` retries write 0 ledger/balance rows.
+- **13. Verification:** `./mvnw test -Dtest=*Inventory*Test,*Idempotency*Test`.
+- **14. Risks/Rollback:** Preserve `OPENING_BALANCE` historical existence check inside TX under `Balance FOR UPDATE`.
+
+### `R1A-M3-04` — Mandatory Idempotency & `BigDecimal` on Reconciliation Trigger & Discrepancies
+- **1. Task ID / Milestone:** `R1A-M3-04` (`M3`)
+- **3. Objective:** Make `POST /api/inventory/reconciliation/trigger` idempotent with `Idempotency-Key` and convert reconciliation discrepancies/queries to `BigDecimal`.
+- **4. Current Repo State:** `DiscrepancyController.triggerReconciliation` (`L44-51`) accepts no `Idempotency-Key` and increments `consecutive_detection_count` on every POST; `ReconciliationDiscrepancyEntity`/`JdbcDiscrepancyOperations`/`JdbcInventoryOperations.reconcile` use `long`.
+- **5. Affected Files:** `inventory/controller/DiscrepancyController.java`, `inventory/service/{InventoryReconciliationService,DiscrepancyManagementService}.java`, `inventory/domain/ReconciliationDiscrepancyEntity.java`, `inventory/dto/{ReconciliationDiscrepancy,DiscrepancyResponse}.java`, `inventory/repository/{JdbcInventoryOperations,JdbcDiscrepancyOperations}.java`.
+- **6. Required Work:** Wrap `POST /api/inventory/reconciliation/trigger` in single-attempt `IdempotencyService.executeOutcome` (requiring `Idempotency-Key`, replaying stored `ReconciliationReportResponse` without double-incrementing `consecutive_detection_count` — note `ScheduledReconciliationWorker` continues using advisory lock); convert `SUM(on_hand_delta)` / `observed_*` mappers to `BigDecimal`.
+- **7. Dependencies:** `R1A-M2-01`, `R1A-M2-02`, `R1A-M3-03`.
+- **8. DB Implications:** `NUMERIC(19,4)` parity queries (`SUM(ledger) == balance`).
+- **9. API/Frontend Implications:** `triggerReconciliation` requires `Idempotency-Key`; discrepancy DTO values become canonical decimal strings.
+- **10. Security/Integrity:** Retains existing optimistic `version` check on `PATCH /discrepancies/{id}` + `REPEATABLE READ` snapshot in `reconcile()`.
+- **11. Required Tests:** Duplicate `POST /trigger` with same `Idempotency-Key` leaves `consecutive_detection_count == 1`; fractional mismatch `0.25` reconciliation detection test.
+- **12. Acceptance Criteria:** `consecutive_detection_count` never inflates on retried POSTs; decimal ledger drift detected accurately.
+- **13. Verification:** `./mvnw test -Dtest=*Discrepancy*Test,*Reconciliation*Test`.
+- **14. Risks/Rollback:** Check `ScheduledReconciliationWorkerIntegrationTest` for advisory lock behavior preservation.
+
+---
+
+## Milestone M4 — Transfers, Orders, Reservations, Workers & Dashboard
+
+### `R1A-M4-01` — Refactor `TransferService` & DTOs (`BigDecimal` + `OperationOutcome<T>`)
+- **1. Task ID / Milestone:** `R1A-M4-01` (`M4`)
+- **3. Objective:** Convert `TransferService` and transfer DTOs to `BigDecimal`, pure JDBC validation (`Warehouses ASC FOR SHARE → Products ASC FOR SHARE → check discrete/active`), and `OperationOutcome<T>`.
+- **4. Current Repo State:** `TransferService.java:385-399` calls JPA `warehouseRepository`/`productRepository` pre-TX in `validateRequest`; throws unchecked exceptions on insufficient stock; uses `long`.
+- **5. Affected Files:** `transfer/dto/{TransferItemRequest,TransferItemResponse,TransferResponse}.java`, `transfer/service/TransferService.java`, `transfer/controller/TransferController.java`, `JdbcInventoryOperations.java`.
+- **6. Required Work:** Move active/domain validation cleanly into Step 2 JDBC `FOR SHARE` checks (keep only pure null/distinct-warehouse syntactic checks outside TX); enforce `allowFractional` on `item.quantity`; convert `available = onHand.subtract(reserved)` checks & `OUT`/`IN` ledger entries to `BigDecimal`; unwrap `OperationOutcome<T>` in `TransferController`.
+- **7. Dependencies:** `R1A-M2-01`, `R1A-M2-02`, `R1A-M3-03`.
+- **8. DB Implications:** Exact `NUMERIC(19,4)` zero-sum `OUT`/`IN` ledger pairs.
+- **9. API/Frontend Implications:** Mandatory `Idempotency-Key` (`400` if absent); cached `409` on duplicate insufficient-stock transfer.
+- **10. Security/Integrity:** Preserves canonical `Warehouses ASC → Products ASC → Balances(prod ASC, wh ASC)` locks.
+- **11. Required Tests:** Update `Transfer*Test.java` + fractional `3.5 M` transfer & deterministic `409` idempotent replay test.
+- **12. Acceptance Criteria:** Zero balance drift across bidirectional transfers; zero Hibernate writes on rejected outcomes.
+- **13. Verification:** `./mvnw test -Dtest=*Transfer*Test`.
+- **14. Risks/Rollback:** Ensure `listTransfers` / `getTransfer` SQL mappers read `BigDecimal` consistently.
+
+### `R1A-M4-02` — Refactor `OrderService`, Retire Active `FULFILLING`, Add `uomSnapshot` & `defaultCurrency`
+- **1. Task ID / Milestone:** `R1A-M4-02` (`M4`)
+- **3. Objective:** Update `OrderService` to `BigDecimal`, capture `uom_snapshot`, default `currency` to `organization.default_currency`, handle `external_order_reference` uniqueness cleanly, use `OperationOutcome<T>`, and retire `FULFILLING` from active lifecycle.
+- **4. Current Repo State:** `OrderService` defaults currency to `"USD"` (`L97`), uses `long` quantities, omits `uomSnapshot`, calls `orderRepository` inside TX, declares `OrderStatus.FULFILLING` (`OrderStatus.java:9`), throws unchecked exceptions.
+- **5. Affected Files:** `order/domain/{OrderItem,OrderStatus}.java`, `order/dto/{OrderItemRequest,OrderItemResponse,OrderResponse}.java`, `order/repository/JdbcOrderOperations.java`, `order/service/OrderService.java`, `order/controller/OrderController.java`.
+- **6. Required Work:** Add `uomSnapshot` (`OrderItem` & DTOs); fallback `currency` to `organization.default_currency` when null/blank; lock `products ASC FOR SHARE` checking active + `allowFractional`; handle `uq_orders_external_ref_active` via pre-check/`ON CONFLICT DO NOTHING` returning deterministic `OperationOutcome.rejected(409, DUPLICATE_EXTERNAL_ORDER_REFERENCE)` cleanly without TX abort; use pure JDBC reads inside `confirmOrder`/`cancelOrder`/`fulfillOrder` (`Order FOR UPDATE → Reservation(ACTIVE) FOR UPDATE → Balances(prod ASC, wh ASC) FOR UPDATE`), returning `OperationOutcome<T>`; keep `OrderStatus.FULFILLING` deprecated/unreachable (or reject filter/transition in active API).
+- **7. Dependencies:** `R1A-M1-01`, `R1A-M2-01`, `R1A-M2-02`, `R1A-M2-03`, `R1A-M3-01`.
+- **8. DB Implications:** `uq_orders_external_ref_active` allows cancelled external reference reuse; `order_items.uom_snapshot` frozen.
+- **9. API/Frontend Implications:** Canonical 5 active statuses; deterministic `409` caching on confirm/cancel/fulfill/duplicate ref.
+- **10. Security/Integrity:** No JPA dirty state flush possible during `OperationOutcome` rejections.
+- **11. Required Tests:** `Order*Test.java` + cancelled external ref reuse test + fractional order line test + org `INR` default currency test.
+- **12. Acceptance Criteria:** `createOrder`/`confirm`/`cancel`/`fulfill` commit deterministically and replay `201`/`200`/`409` accurately.
+- **13. Verification:** `./mvnw test -Dtest=*Order*Test`.
+- **14. Risks/Rollback:** Check existing `Orders` tests if any mock `FULFILLING` or rely on `'USD'` default when org uses `'USD'` backfill.
+
+### `R1A-M4-03` — Update `ReservationService`, Partial Index Support & Manual `releaseReservation`
+- **1. Task ID / Milestone:** `R1A-M4-03` (`M4`)
+- **3. Objective:** Migrate `ReservationService` to `BigDecimal` & `OperationOutcome<T>`, switch queries to `ACTIVE` partial unique index (allowing re-reserve after release), and implement `POST /api/reservations/{reservationId}/release` (+ `/api/orders/{orderId}/release`).
+- **4. Current Repo State:** `ReservationController` omits release endpoint (`Permission.RESERVATION_RELEASE` dormant); `findByOrganizationIdAndOrderId` assumes unique row per order; `ReservationService` reads `orderItemRepository` and uses `long` split allocation.
+- **5. Affected Files:** `reservation/domain/ReservationAllocation.java`, `reservation/dto/*`, `reservation/repository/{ReservationRepository,JdbcReservationOperations}.java`, `reservation/service/ReservationService.java`, `reservation/controller/ReservationController.java`.
+- **6. Required Work:** Update repo lookup for active vs latest reservation per order; refactor `createReservation` allocation (`BigDecimal.min`) using pure JDBC `Order FOR UPDATE → Reservation(ACTIVE) FOR UPDATE → Warehouses ASC FOR SHARE → Products ASC FOR SHARE → Balances FOR UPDATE`, returning `OperationOutcome<T>`; implement `releaseReservation` (`reservation:release`, `Idempotency-Key` mandatory, locks `Order FOR UPDATE → Reservation(ACTIVE) FOR UPDATE → Balances FOR UPDATE`, rejects if `order.status != PENDING` cleanly via `OperationOutcome`, decrements `reserved`, writes `RELEASE` ledger + `RESERVATION_RELEASED` audit, marks reservation `RELEASED` while leaving `order = PENDING`).
+- **7. Dependencies:** `R1A-M1-01`, `R1A-M4-02`.
+- **8. DB Implications:** Exercises `uq_reservations_active_per_order` partial unique index cleanly.
+- **9. API/Frontend Implications:** Activates dormant `reservation:release` authority; supports multi-cycle `reserve → release → re-reserve`.
+- **10. Security/Integrity:** Forbids releasing reservations on `CONFIRMED` orders (`409`); preserves historical allocation rows.
+- **11. Required Tests:** `Reservation*Test.java` + `reserve → release → re-reserve` test + reject release on `CONFIRMED` order test + fractional split allocation (`12.5 KG` split across two warehouses) test.
+- **12. Acceptance Criteria:** Released reservations return stock to `available`, allow subsequent re-reservation on `PENDING` order, and cache deterministic `409`s.
+- **13. Verification:** `./mvnw test -Dtest=*Reservation*Test`.
+- **14. Risks/Rollback:** Ensure `GET /api/orders/{orderId}/reservation` picks active or most recent reservation deterministically (`ORDER BY created_at DESC LIMIT 1`).
+
+### `R1A-M4-04` — Harden `ReservationExpirationWorker` & `ReservationExpirationService`
+- **1. Task ID / Milestone:** `R1A-M4-04` (`M4`)
+- **3. Objective:** Guard `ReservationExpirationWorker` with `@Profile("!test")` & `ContextClosedEvent` graceful shutdown, eliminate redundant `lockOrder`, and convert `ReservationExpirationService` to `BigDecimal`.
+- **4. Current Repo State:** `ReservationExpirationWorker.java` lacks `@Profile("!test")` & `ContextClosedEvent`; `ReservationExpirationService.java:228` acquires redundant `lockOrder`; uses `long`.
+- **5. Affected Files:** `reservation/worker/ReservationExpirationWorker.java`, `reservation/service/ReservationExpirationService.java`, `JdbcReservationOperations.java`.
+- **6. Required Work:** Add `@Profile("!test")` and `AtomicBoolean isShuttingDown` (`ContextClosedEvent` listener) matching `ScheduledReconciliationWorker`; remove duplicate `lockOrder` in `executeExpirationUnderLocks` (use `Order` status from `findNextExpiredCandidate`/`findExpiredCandidateForOrder` `FOR UPDATE OF o`); migrate release deltas to `BigDecimal`.
+- **7. Dependencies:** `R1A-M4-03`.
+- **8. DB Implications:** Clean `Order(SKIP LOCKED) → Reservation(FOR UPDATE) → Balances(FOR UPDATE)` chain.
+- **9. API/Frontend Implications:** Deterministic expiration in production; zero flaky background noise in `@SpringBootTest(profile="test")`.
+- **10. Security/Integrity:** Ensures shutdown interrupts loops safely without corrupting batches.
+- **11. Required Tests:** Update `ReservationExpiration*Test.java` + unit shutdown flag test.
+- **12. Acceptance Criteria:** Worker skips sweep when `isShuttingDown == true`; fractional expiration releases exact decimal `reserved_delta`.
+- **13. Verification:** `./mvnw test -Dtest=ReservationExpiration*Test`.
+- **14. Risks/Rollback:** Check `ReservationExpirationConfigurationTest` expectations when `!test` profile is enabled/disabled.
+
+### `R1A-M4-05` — Update `DashboardService`, `JdbcDashboardOperations` & `DemoEnvironmentSeeder`
+- **1. Task ID / Milestone:** `R1A-M4-05` (`M4`)
+- **3. Objective:** Migrate dashboard quantity aggregates to `BigDecimal`, add `expiredCount` to `OrderPipelineSummary`, and update `DemoEnvironmentSeeder` for decimal quantities & a fractional sample SKU (`R1A-DEC-01`).
+- **4. Current Repo State:** `DashboardService` / `JdbcDashboardOperations` compute `long` totals & omit `EXPIRED` orders; `DemoEnvironmentSeeder` seeds integer quantities cleanly.
+- **5. Affected Files:** `dashboard/dto/{DashboardSummaryResponse,WarehouseDashboardResponse}.java`, `dashboard/repository/JdbcDashboardOperations.java`, `dashboard/service/DashboardService.java`, `demo/service/DemoEnvironmentSeeder.java`.
+- **6. Required Work:** Convert stock aggregate fields to `BigDecimal`; include `EXPIRED` query count in `OrderPipelineSummary` (removing any `FULFILLING` expectation); update demo seeder to supply `Idempotency-Key` & include >=1 fractional SKU (`KG`, `allowFractional=true`, e.g., `12.5 KG` stock) if `R1A-DEC-01` approved.
+- **7. Dependencies:** `R1A-M4-01`, `R1A-M4-02`, `R1A-M4-03`.
+- **8. DB Implications:** Reads `NUMERIC(19,4)` sums cleanly.
+- **9. API/Frontend Implications:** Dashboard summary JSON exposes canonical decimal strings & `expiredCount`.
+- **10. Security/Integrity:** Read-only `REPEATABLE READ` isolation preserved in `DashboardService`.
+- **11. Required Tests:** `DashboardApiIntegrationTest`, `DemoSeederIntegrationTest`, `DemoSeederIdempotencyTest`.
+- **12. Acceptance Criteria:** Dashboard displays accurate fractional stock sums & non-zero `expiredCount` when orders expire; demo seeds idempotently.
+- **13. Verification:** `./mvnw test -Dtest=DashboardApiIntegrationTest,Demo*Test`.
+- **14. Risks/Rollback:** Verify `DemoSeederProductionRejectionTest` remains green.
+
+---
+
+## Milestone M5 — Full Backend Testcontainers Verification Gate
+
+### `R1A-M5-01` — Real PostgreSQL 16 Transaction, Concurrency & Parity Verification Suite
+- **1. Task ID / Milestone:** `R1A-M5-01` (`M5`)
+- **3. Objective:** Build comprehensive PostgreSQL 16 Testcontainers integration tests proving all R1A concurrency, `OperationOutcome<T>`, decimal, deactivation, and ledger invariants.
+- **4. Current Repo State:** Existing tests cover `BIGINT` transfers, expirations, and basic idempotency; zero `OperationOutcome` savepoint-free 4xx replay, cross-deactivation `CountDownLatch`, or decimal/trigger specs exist.
+- **5. Affected Files:** New/updated integration test classes under `backend/src/test/java/com/stockguard/{shared/idempotency,inventory,product,warehouse,order,reservation}/`.
+- **6. Required Work:** Implement real-PostgreSQL tests specified in [R1A_VERIFICATION_MATRIX.md](R1A_VERIFICATION_MATRIX.md) (atomic `409` caching with zero Hibernate flush & zero `UnexpectedRollbackException`, `40P01` rollback & fresh `REQUIRES_NEW` retry, `410` tombstone expiry, `CountDownLatch` `receiveStock` vs `deactivateWarehouse`/`deactivateProduct`, `createOrder` vs `deactivateProduct`, fractional/discrete precision & DB trigger rejections, full ledger-to-balance parity sweep).
+- **7. Dependencies:** All `M1`–`M4` tasks complete.
+- **8. DB Implications:** Runs against Testcontainers PostgreSQL 16 (`test` profile).
+- **9. API/Frontend Implications:** Locks backend R1A contract cleanly before final frontend sign-off.
+- **10. Security/Integrity:** Verifies cross-org `403` isolation on new org settings/activate/release endpoints.
+- **11. Required Tests:** `./mvnw clean verify -B` full unit + integration gate.
+- **12. Acceptance Criteria:** Zero failures/errors/skips across existing (`70` classes) + new R1A integration tests.
+- **13. Verification:** `./mvnw clean verify -B` (with Testcontainers Docker daemon available).
+- **14. Risks/Rollback:** Test execution timing fluctuations avoided by `@Profile("!test")` on background workers and explicit `CountDownLatch` synchronization.
+
+---
+
+## Milestone M6 — Frontend Contracts, Auth Context & Formatters
+
+### `R1A-M6-01` — Update TS Domain Types, Decimal Formatters & Org Timezone/Currency Helpers
+- **1. Task ID / Milestone:** `R1A-M6-01` (`M6`)
+- **3. Objective:** Switch frontend TypeScript quantity types to decimal strings (`string`), remove `FULFILLING`, add `expiredCount`, add UOM/org settings types, and implement safe `Intl` currency/timezone/decimal utilities.
+- **4. Current Repo State:** `types/{inventory,order,transfer,dashboard}.ts` use `number` quantities; `types/order.ts:1` contains `'FULFILLING'`; `types/product.ts` omits UOM/fractional/reorder; `types/auth.ts` omits currency/timezone.
+- **5. Affected Files:** `frontend/src/types/{inventory,order,transfer,dashboard,product,auth,organization}.ts`, `frontend/src/utils/formatters.ts` (new).
+- **6. Required Work:** Type quantities strictly as `string` (plain decimal); update `OrderStatus` to canonical 5 states; add `defaultCurrency`/`timezone` to auth org summaries; create deterministic decimal display & `Intl.NumberFormat`/`Intl.DateTimeFormat` timezone formatters.
+- **7. Dependencies:** `M2`–`M4` API contracts finalized.
+- **8. DB Implications:** None.
+- **9. API/Frontend Implications:** Matches backend canonical decimal-string API JSON identically.
+- **10. Security/Integrity:** Formatting only; validates decimals client-side prior to request submission.
+- **11. Required Tests:** Unit Vitest tests for `formatQuantity`, `formatCurrency`, `formatOrgTimestamp` across `'Asia/Kolkata'`, `'UTC'`, `'INR'`, `'USD'`.
+- **12. Acceptance Criteria:** `tsc --noEmit` & Vitest formatter tests pass cleanly.
+- **13. Verification:** `cd frontend; npx tsc --noEmit; npm test`.
+- **14. Risks/Rollback:** Breaks old page components temporarily until `M7` updates consumers cleanly (`tsc` guides all touchpoints).
+
+### `R1A-M6-02` — API Client `Idempotency-Key` Integration, Activation/Release Endpoints & `409`/`410` Recovery Parsing
+- **1. Task ID / Milestone:** `R1A-M6-02` (`M6`)
+- **3. Objective:** Ensure every required mutating API helper attaches a caller/form-scoped UUIDv4 `Idempotency-Key`, expose new R1A endpoints (`/activate`, `/release`, `/settings`), and parse structured `409`/`410` error metadata.
+- **4. Current Repo State:** `client.ts:64,90-93` accepts `idempotencyKey`, yet `orders.ts`, `transfers.ts`, `reconciliation.ts`, `inventory.ts` never pass it; `products.ts`/`warehouses.ts`/`reservations.ts`/`organizations.ts` lack new R1A routes.
+- **5. Affected Files:** `frontend/src/api/{client,inventory,orders,transfers,reservations,products,warehouses,organizations,reconciliation}.ts`.
+- **6. Required Work:** Add `createIdempotencyKey()` helper (`crypto.randomUUID()` fallback); require/accept `idempotencyKey` on inventory/transfer/order/reservation/reconciliation-trigger calls; add `activateProductApi`, `activateWarehouseApi`, `releaseReservationApi`, `updateOrganizationSettingsApi`; expose typed `ApiError.payload` parsing for `409` blocking entities & `410` `resourceId`.
+- **7. Dependencies:** `R1A-M6-01`.
+- **8. DB Implications:** None.
+- **9. API/Frontend Implications:** 1:1 coverage of all R1A backend endpoints.
+- **10. Security/Integrity:** Preserves `X-StockGuard-CSRF: 1` & in-memory JWT + cookie refresh flow cleanly.
+- **11. Required Tests:** Expand `frontend/src/api/__tests__/client.test.ts` validating `Idempotency-Key` header propagation and `409`/`410` `ApiError` parsing.
+- **12. Acceptance Criteria:** Zero mutating required POSTs omit `Idempotency-Key`.
+- **13. Verification:** `cd frontend; npm test -- src/api/__tests__/client.test.ts`.
+- **14. Risks/Rollback:** None.
+
+### `R1A-M6-03` — Sync `AuthProvider`, Remove Phantom `'organization:manage'` & Align `VIEWER` `audit:view`
+- **1. Task ID / Milestone:** `R1A-M6-03` (`M6`)
+- **3. Objective:** Remove phantom `'organization:manage'` (`AuthProvider.tsx:250`), remove `'audit:view'` from `VIEWER` (`L290`), store org `defaultCurrency`/`timezone` in auth context, and ensure live `/switch-org` server authorities drive `Sidebar` & guards.
+- **4. Current Repo State:** `AuthProvider.tsx:250` returns `'organization:manage'`, `L249,290` grants `VIEWER` `'audit:view'`.
+- **5. Affected Files:** `frontend/src/context/{AuthContext,AuthProvider}.tsx`, `frontend/src/components/layout/Sidebar.tsx`, `frontend/src/context/__tests__/AuthProvider.test.tsx`.
+- **6. Required Work:** Align fallback map strictly with 24 backend `Permission` authorities (excluding `audit:view` from `VIEWER`), store active `defaultCurrency`/`timezone` on active org state, expose clean helper `hasPermission(...)`.
+- **7. Dependencies:** `R1A-M2-03`, `R1A-M2-04`, `R1A-M6-01`.
+- **8. DB Implications:** None.
+- **9. API/Frontend Implications:** UI navigation hides `Audit Logs` for `VIEWER`, shows `Org Settings` for `ADMIN`.
+- **10. Security/Integrity:** Prevents misleading client-side UI buttons that backend rejects `403`.
+- **11. Required Tests:** Update `AuthProvider.test.tsx` & `AppShell.test.tsx`.
+- **12. Acceptance Criteria:** Client permission set matches Java `RolePermissions` identically for all 4 roles.
+- **13. Verification:** `cd frontend; npm test -- src/context/__tests__/AuthProvider.test.tsx`.
+- **14. Risks/Rollback:** Remember UI guards remain strictly presentational.
+
+---
+
+## Milestone M7 — Frontend Operational Workflows & Tests
+
+### `R1A-M7-01` — Upgrade Catalog Pages (`ProductsPage`, `WarehousesPage`)
+- **1. Task ID / Milestone:** `R1A-M7-01` (`M7`)
+- **3. Objective:** Add UOM/fractional/reorder fields, SKU/warehouse reactivation toggles, and structured `409` deactivation conflict recovery modals linking cleanly to blocking orders or stock transfers.
+- **4. Current Repo State:** `ProductsPage` & `WarehousesPage` offer create/edit/deactivate only, with generic error toasts on failure and no UOM/fractional/reorder fields.
+- **5. Affected Files:** `frontend/src/pages/app/{ProductsPage,WarehousesPage}.tsx`, `frontend/src/pages/app/__tests__/ProductsPage.test.tsx`.
+- **6. Required Work:** Add `baseUom` select + `allowFractional` toggle (disabled/read-only with helper note once product has transactions/stock/orders) + `reorderThreshold` decimal input; add `Activate` button on inactive rows; intercept `409` blocking dependency responses in an actionable recovery modal linking directly to `/app/orders` or `/app/transfers`.
+- **7. Dependencies:** `R1A-M6-02`, `R1A-M6-03`, `R1A-M3-01`, `R1A-M3-02`.
+- **8. DB Implications:** None.
+- **9. API/Frontend Implications:** Uses updated `/api/products*` & `/api/warehouses*` endpoints.
+- **10. Security/Integrity:** Checks `product:manage` / `warehouse:manage` for action triggers.
+- **11. Required Tests:** Expand `ProductsPage.test.tsx` + warehouse activation & `409` recovery modal tests.
+- **12. Acceptance Criteria:** Inactive catalog items reactivate smoothly; blocked archives guide operator recovery cleanly.
+- **13. Verification:** `cd frontend; npm test`.
+- **14. Risks/Rollback:** None.
+
+### `R1A-M7-02` — Upgrade Operational Workflows (`Dashboard`, `Inventory`, `Orders`, `Reservations`, `Transfers`, `Reconciliation`, `Audit`, `OrgSettings`)
+- **1. Task ID / Milestone:** `R1A-M7-02` (`M7`)
+- **3. Objective:** Complete decimal string/UOM rendering, per-submission persistent `Idempotency-Key` retries, manual reservation release + re-reserve UI, `FULFILLING` removal, `EXPIRED` KPI, org timezone/currency rendering, and Org Settings UI.
+- **4. Current Repo State:** `OrdersPage.tsx` renders `FULFILLING` badge/filter (`L220-221,306`), omits manual release button; `InventoryPage` uses raw integer inputs; `DashboardPage` omits `EXPIRED`; no Org Settings UI exists.
+- **5. Affected Files:** `frontend/src/pages/app/{DashboardPage,InventoryPage,OrdersPage,ReservationsPage,TransfersPage,ReconciliationPage,AuditLogsPage}.tsx`, `OrgSettingsPanel` / `TeamPage.tsx` (or `/app/settings` route in `App.tsx`), `Sidebar.tsx`.
+- **6. Required Work:** Wire submission-level `idempotencyKey` state (reset on form edit/modal reopen, reused across retries); display `baseUom` & decimal validation (`0.0001` vs integer); default order currency to `org.defaultCurrency`; format amounts & timestamps via `M6-01` helpers; remove `FULFILLING` badge/filter; add **Release Reservation** (`reservation:release`) & **Re-Reserve** actions; add `EXPIRED` pipeline card on `DashboardPage`; handle `410` expired tombstone recovery links cleanly; add Org Settings editor (`membership:manage`).
+- **7. Dependencies:** `R1A-M6-01`, `R1A-M6-02`, `R1A-M6-03`, `M4`.
+- **8. DB Implications:** None.
+- **9. API/Frontend Implications:** Full parity with R1A backend & OpenAPI contracts.
+- **10. Security/Integrity:** Preserves accessibility (`:focus-visible`, keyboard nav, Mineral & Signal palette, `prefers-reduced-motion`).
+- **11. Required Tests:** Update `DashboardPage.test.tsx`, `OrdersPage.test.tsx`, `TransfersPage.test.tsx`, `AuditLogsPage.test.tsx`, `TeamPage.test.tsx` + add Reservation release & `InventoryPage` decimal tests.
+- **12. Acceptance Criteria:** Every workflow handles loading/empty/error/409/410 recovery cleanly with org-localized formatting.
+- **13. Verification:** `cd frontend; npx oxlint; npm test; npm run build`.
+- **14. Risks/Rollback:** Coordinate `OrdersPage.test.tsx` `FULFILLING` test removal cleanly (`OrdersPage.test.tsx:120-168`).
+
+### `R1A-M7-03` — Full Frontend Build, Type-Check & Regression Suite Sign-off
+- **1. Task ID / Milestone:** `R1A-M7-03` (`M7`)
+- **3. Objective:** Verify zero TypeScript, `oxlint`, Vitest, or Vite bundle errors across the updated frontend codebase.
+- **4. Current Repo State:** Baseline holds `14` test files.
+- **5. Affected Files:** `frontend/src/**/*`.
+- **6. Required Work:** Run full static & test checks; ensure bundle chunks (`vendor-three`, `vendor-react`, `vendor-lucide`) build cleanly without pulling `Three.js` into `/app`.
+- **7. Dependencies:** `R1A-M7-01`, `R1A-M7-02`.
+- **8. DB/9. API/10. Security:** End-to-end client verification.
+- **11. Required Tests:** Full Vitest + `tsc` + `oxlint` + `vite build`.
+- **12. Acceptance Criteria:** 0 TS errors, 0 `oxlint` warnings/errors, 100% Vitest tests passing, clean production bundle.
+- **13. Verification:** `cd frontend; npx tsc --noEmit; npx oxlint; npm test; npm run build`.
+- **14. Risks/Rollback:** None.
+
+---
+
+## Milestone M8 — Contract Sync, Observability & Release Gate
+
+### `R1A-M8-01` — OpenAPI Sync, Prometheus Alert Alignment & Full R1A Release Gate
+- **1. Task ID / Milestone:** `R1A-M8-01` (`M8`)
+- **3. Objective:** Update `docs/api/openapi.yaml` to match all R1A routes/decimal strings/`Idempotency-Key` rules, align `prometheus/alerts.yml` & `monitoring-and-alerting.md` with `StockGuardMetrics`, refresh M13+ Playwright acceptance scripts, and pass full stack release checks.
+- **4. Current Repo State:** `docs/api/openapi.yaml` lags implemented routes; `prometheus/alerts.yml:65,76` cites non-matching metric names vs `StockGuardMetrics.java`.
+- **5. Affected Files:** `docs/api/openapi.yaml`, `prometheus/alerts.yml`, `docs/deployment/monitoring-and-alerting.md`, `frontend/scripts/m13-browser-acceptance.mjs` (extending R1A assertions).
+- **6. Required Work:** Document all R1A endpoints, decimal strings, `400`/`409`/`410`/`422` schemas; verify live `/actuator/prometheus` metric names & align `alerts.yml`; execute CI Maven verify + Vite build + Docker Compose staging validation + `scripts/backup-db.*` & `restore-db.*` smoke test + Playwright acceptance.
+- **7. Dependencies:** `M5` & `M7` complete.
+- **8. DB Implications:** Validates `docker-compose.prod.yml` Flyway bootstrap (`V1`–`V5.1`).
+- **9. API/Frontend Implications:** Authoritative OpenAPI contract ready for R1B work.
+- **10. Security/Integrity:** Verify management port `8081` isolation & Nginx proxy headers remain intact.
+- **11. Required Tests:** Full CI matrix + Docker stack health + browser acceptance + DR restore check.
+- **12. Acceptance Criteria:** All R1A acceptance criteria in [R1A_IMPLEMENTATION_PLAN.md §7](R1A_IMPLEMENTATION_PLAN.md#7-release-acceptance-criteria-phase-8-gate) verified passing.
+- **13. Verification:** `./mvnw clean verify -B` + `npm run build` + `docker compose -f docker-compose.prod.yml config` + live smoke checks.
+- **14. Risks/Rollback:** `R1A-RISK-04` alert queries verified against live `/actuator/prometheus` scrape output before tag.

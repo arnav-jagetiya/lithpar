@@ -1,7 +1,10 @@
 # StockGuard — System Architecture
 
+> [!NOTE]
+> **Superseded by Engineering Blueprint (v1.1):** The preliminary Milestone 1–6 design notes below have been implemented through Flyway migrations `V1`–`V4` and consolidated into the authoritative v1.1 implementation reference: **[ENGINEERING_BLUEPRINT.md](ENGINEERING_BLUEPRINT.md)**. Refer to `ENGINEERING_BLUEPRINT.md` and `ADR-003` / `ADR-005` / `ADR-007` / `ADR-015`–`ADR-017` for current architecture, locking, quantity precision, idempotency, invitations, and procurement contracts.
+
 > [!IMPORTANT]
-> This document describes the **preliminary planned architecture** for STOCKGUARD. It is subject to review and approval. No components have been implemented or tested.
+> Historical Milestone 1 preamble preserved below for repository continuity.
 
 ## Architecture Style
 

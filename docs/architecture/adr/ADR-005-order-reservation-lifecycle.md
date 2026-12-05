@@ -96,3 +96,23 @@ RESERVATION LIFECYCLE:
 |---|---|
 | 1 | Reservation duration before confirmation — default TTL duration for `PENDING` order reservations (e.g., 15 min, 30 min, or configurable). |
 | 2 | Re-reservation after expiration — whether an expired order can initiate a brand new reservation attempt or if a new order must be placed. |
+
+---
+
+## v1.1 Amendment (2026-12-05 — `FULFILLING` Deferment, Partial Unique Reservation Index & Manual Release)
+
+> [!IMPORTANT]
+> **Status:** Accepted Amendment for R1A/R1B. Resolves verified gaps between `V1` / `OrderStatus` and actual `OrderService` / `ReservationController` behavior. See [ENGINEERING_BLUEPRINT.md §3 & §7](../ENGINEERING_BLUEPRINT.md).
+
+### Updated Decision
+1. **Defer `FULFILLING` Order State to R2/R3 Pick-Pack Workflows:**
+   - Verified in `OrderService.java` that fulfillment executes atomically `CONFIRMED → FULFILLED` (`CONSUMED` reservation), with zero backend transitions into `FULFILLING`.
+   - R1 removes `FULFILLING` from active API workflow contracts and frontend dropdown filters; `V1` DB constraint compatibility is preserved without introducing phantom states. (`DashboardService.OrderPipelineSummary` adds `EXPIRED` count.)
+2. **Replace `uq_reservations_org_order` with Partial Unique Active Index (`R1A V5`):**
+   - `V1__create_initial_schema.sql:240` defines `UNIQUE (organization_id, order_id)`, preventing re-reservation of a `PENDING` order after manual `RELEASE` or expiration.
+   - `V5` drops `uq_reservations_org_order` and replaces it with:
+     `CREATE UNIQUE INDEX uq_reservations_active_per_order ON reservations (organization_id, order_id) WHERE status = 'ACTIVE';`
+   - Preserves historical `RELEASED` / `EXPIRED` reservation rows for auditability while allowing a new `ACTIVE` reservation on a still-`PENDING` order (note: automatic TTL expiration transitions both `reservation` and `order` to `EXPIRED`; manual release keeps `order = PENDING`).
+3. **Expose Manual Reservation Release (`R1A`):**
+   - Exposes `POST /api/reservations/{reservationId}/release` (and mirror `POST /api/orders/{orderId}/release`) authorized by existing `Permission.RESERVATION_RELEASE` (`"reservation:release"`), requiring `Idempotency-Key`, permitted **only** when `order.status == PENDING` and `reservation.status == ACTIVE` (`CONFIRMED` orders must be cancelled).
+4. **Preventing Stranded Pending Orders:** Product deactivation checks block (`409 Conflict`) when `orders` contain unreserved `PENDING` lines referencing that product (`§7` of Engineering Blueprint).
