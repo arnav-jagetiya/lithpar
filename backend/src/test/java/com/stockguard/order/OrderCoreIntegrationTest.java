@@ -532,6 +532,12 @@ class OrderCoreIntegrationTest {
                 .isInstanceOf(DuplicateResourceException.class)
                 .hasMessageContaining("external reference");
 
+        // Cancelling the active order releases externalOrderReference for reuse
+        orderService.cancelOrder(orgId, actorUserId, first.id(), com.stockguard.testutil.TestIdempotency.nextKey());
+        OrderResponse reused = orderService.createOrder(orgId, actorUserId, reqDuplicate, com.stockguard.testutil.TestIdempotency.nextKey());
+        assertThat(reused.externalOrderReference()).isEqualTo(extRef);
+        assertThat(reused.id()).isNotEqualTo(first.id());
+
         // Verify filter rejects deprecated FULFILLING status
         assertThatThrownBy(() -> orderService.listOrders(orgId, OrderStatus.FULFILLING, 20))
                 .isInstanceOf(InvalidOperationException.class)
