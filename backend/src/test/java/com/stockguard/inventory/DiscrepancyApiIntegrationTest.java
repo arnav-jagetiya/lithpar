@@ -14,6 +14,7 @@ import com.stockguard.security.domain.User;
 import com.stockguard.security.repository.AuthSessionRepository;
 import com.stockguard.security.repository.UserRepository;
 import com.stockguard.security.service.JwtService;
+import com.stockguard.testutil.TestIdempotency;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -196,7 +197,8 @@ class DiscrepancyApiIntegrationTest {
     void triggerReconciliation_Authorized_Returns200() throws Exception {
         mockMvc.perform(post("/api/inventory/reconciliation/trigger")
                         .header("Authorization", "Bearer " + adminJwt)
-                        .header("X-Organization-Id", orgAId.toString()))
+                        .header("X-Organization-Id", orgAId.toString())
+                        .header("Idempotency-Key", TestIdempotency.nextKey()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.organizationId").value(orgAId.toString()))
                 .andExpect(jsonPath("$.reconciledAt").isNotEmpty())
@@ -204,11 +206,67 @@ class DiscrepancyApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("POST /api/inventory/reconciliation/trigger requires Idempotency-Key and replays without incrementing discrepancy count")
+    void triggerReconciliation_IdempotencyEnforced() throws Exception {
+        mockMvc.perform(post("/api/inventory/reconciliation/trigger")
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("X-Organization-Id", orgAId.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REQUIRED"));
+
+        // Enable fractional quantities on productA1Id before inserting fractional corrupted ledger/balance
+        jdbcTemplate.update(
+                "UPDATE products SET allow_fractional = TRUE WHERE organization_id = ? AND id = ?",
+                orgAId, productA1Id
+        );
+
+        // Corrupt a balance vs ledger row to produce a discrepancy during trigger
+        UUID txId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO inventory_transactions (id, organization_id, transaction_type, actor_user_id, created_at)
+                VALUES (?, ?, 'RECEIPT', ?, CURRENT_TIMESTAMP)
+                """, txId, orgAId, adminUserId);
+        jdbcTemplate.update("""
+                INSERT INTO inventory_ledger_entries (id, organization_id, transaction_id, entry_number, product_id, warehouse_id, on_hand_delta, reserved_delta, created_at)
+                VALUES (gen_random_uuid(), ?, ?, 1, ?, ?, 10.2500, 0, CURRENT_TIMESTAMP)
+                """, orgAId, txId, productA1Id, warehouseA1Id);
+        jdbcTemplate.update("""
+                INSERT INTO inventory_balances (id, organization_id, product_id, warehouse_id, on_hand, reserved, updated_at)
+                VALUES (gen_random_uuid(), ?, ?, ?, 10.5000, 0, CURRENT_TIMESTAMP)
+                """, orgAId, productA1Id, warehouseA1Id);
+
+        String idemKey = TestIdempotency.nextKey();
+        mockMvc.perform(post("/api/inventory/reconciliation/trigger")
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("X-Organization-Id", orgAId.toString())
+                        .header("Idempotency-Key", idemKey))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.discrepantBalances").value(1))
+                .andExpect(jsonPath("$.discrepancies[0].balanceOnHand").value("10.5"))
+                .andExpect(jsonPath("$.discrepancies[0].ledgerOnHandSum").value("10.25"));
+
+        // Replay with identical key must NOT increment consecutive_detection_count
+        mockMvc.perform(post("/api/inventory/reconciliation/trigger")
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("X-Organization-Id", orgAId.toString())
+                        .header("Idempotency-Key", idemKey))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.discrepantBalances").value(1));
+
+        Integer detectionCount = jdbcTemplate.queryForObject(
+                "SELECT consecutive_detection_count FROM reconciliation_discrepancies WHERE organization_id = ? AND product_id = ?",
+                Integer.class, orgAId, productA1Id
+        );
+        assertThat(detectionCount).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("POST /api/inventory/reconciliation/trigger fails with 403 when user lacks inventory:reconcile")
     void triggerReconciliation_Unauthorized_Returns403() throws Exception {
         mockMvc.perform(post("/api/inventory/reconciliation/trigger")
                         .header("Authorization", "Bearer " + operatorJwt)
-                        .header("X-Organization-Id", orgAId.toString()))
+                        .header("X-Organization-Id", orgAId.toString())
+                        .header("Idempotency-Key", TestIdempotency.nextKey()))
                 .andExpect(status().isForbidden());
     }
 
@@ -216,7 +274,8 @@ class DiscrepancyApiIntegrationTest {
     @DisplayName("POST /api/inventory/reconciliation/trigger fails with 400 when X-Organization-Id is missing")
     void triggerReconciliation_MissingOrgHeader_Returns400() throws Exception {
         mockMvc.perform(post("/api/inventory/reconciliation/trigger")
-                        .header("Authorization", "Bearer " + adminJwt))
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("Idempotency-Key", TestIdempotency.nextKey()))
                 .andExpect(status().isBadRequest());
     }
 

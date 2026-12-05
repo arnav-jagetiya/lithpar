@@ -433,18 +433,18 @@ public class DemoEnvironmentSeeder {
         ProductResponse fast1 = productMap.get("SKU-FAST-001");
         inventoryService.receiveStock(orgId, adminUserId,
                 new ReceiveStockRequest(fast1.id(), wh1.id(), 50L, null, "Vendor batch delivery: PO-IN-8891"),
-                "RCV-FAST1-WH1");
+                "SEED-RCV-FAST1-WH1");
 
         ProductResponse safe3 = productMap.get("SKU-SAFE-003");
         inventoryService.receiveStock(orgId, adminUserId,
                 new ReceiveStockRequest(safe3.id(), wh2.id(), 20L, null, "Safety boot restock shipment: PO-IN-8892"),
-                "RCV-SAFE3-WH2");
+                "SEED-RCV-SAFE3-WH2");
 
         // Small cycle count adjustments
         ProductResponse pack1 = productMap.get("SKU-PACK-001");
         inventoryService.adjustStock(orgId, adminUserId,
                 new AdjustStockRequest(pack1.id(), wh1.id(), -5L, "Damaged in transit packaging write-down", null),
-                "ADJ-PACK1-WH1");
+                "SEED-ADJ-PACK1-WH1");
 
         return openingCount;
     }

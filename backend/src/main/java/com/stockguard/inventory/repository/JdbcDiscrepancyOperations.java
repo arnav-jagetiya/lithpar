@@ -4,11 +4,13 @@ import com.stockguard.inventory.domain.DiscrepancyStatus;
 import com.stockguard.inventory.domain.DiscrepancyType;
 import com.stockguard.inventory.domain.ResolutionSource;
 import com.stockguard.inventory.dto.DiscrepancyResponse;
+import com.stockguard.shared.validation.NumericQuantityValidator;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -64,6 +66,24 @@ public class JdbcDiscrepancyOperations {
     ) {
         return upsertActiveDiscrepancy(
                 organizationId, productId, warehouseId, discrepancyType,
+                BigDecimal.valueOf(observedBalanceOnHand), BigDecimal.valueOf(observedLedgerOnHand),
+                BigDecimal.valueOf(observedBalanceReserved), BigDecimal.valueOf(observedLedgerReserved),
+                null, null, true
+        );
+    }
+
+    public UpsertResult upsertActiveDiscrepancy(
+            UUID organizationId,
+            UUID productId,
+            UUID warehouseId,
+            DiscrepancyType discrepancyType,
+            BigDecimal observedBalanceOnHand,
+            BigDecimal observedLedgerOnHand,
+            BigDecimal observedBalanceReserved,
+            BigDecimal observedLedgerReserved
+    ) {
+        return upsertActiveDiscrepancy(
+                organizationId, productId, warehouseId, discrepancyType,
                 observedBalanceOnHand, observedLedgerOnHand,
                 observedBalanceReserved, observedLedgerReserved,
                 null, null, true
@@ -82,10 +102,10 @@ public class JdbcDiscrepancyOperations {
             UUID productId,
             UUID warehouseId,
             DiscrepancyType discrepancyType,
-            long observedBalanceOnHand,
-            long observedLedgerOnHand,
-            long observedBalanceReserved,
-            long observedLedgerReserved,
+            BigDecimal observedBalanceOnHand,
+            BigDecimal observedLedgerOnHand,
+            BigDecimal observedBalanceReserved,
+            BigDecimal observedLedgerReserved,
             UUID expectedExistingId,
             Integer expectedVersion,
             boolean allowUnconditionalUpdate
@@ -446,10 +466,10 @@ public class JdbcDiscrepancyOperations {
                 rs.getObject("warehouse_id", UUID.class),
                 DiscrepancyType.valueOf(rs.getString("discrepancy_type")),
                 DiscrepancyStatus.valueOf(rs.getString("status")),
-                rs.getLong("observed_balance_on_hand"),
-                rs.getLong("observed_ledger_on_hand"),
-                rs.getLong("observed_balance_reserved"),
-                rs.getLong("observed_ledger_reserved"),
+                NumericQuantityValidator.normalize(rs.getBigDecimal("observed_balance_on_hand")),
+                NumericQuantityValidator.normalize(rs.getBigDecimal("observed_ledger_on_hand")),
+                NumericQuantityValidator.normalize(rs.getBigDecimal("observed_balance_reserved")),
+                NumericQuantityValidator.normalize(rs.getBigDecimal("observed_ledger_reserved")),
                 rs.getInt("consecutive_detection_count"),
                 firstDetectedTs != null ? firstDetectedTs.toInstant() : null,
                 lastDetectedTs != null ? lastDetectedTs.toInstant() : null,

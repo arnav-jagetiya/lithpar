@@ -158,8 +158,8 @@ class ReservationCoreIntegrationTest {
     @DisplayName("Single warehouse fulfill complete line in priority order")
     void singleWarehouseCanFulfillCompleteLine() {
         // WH1 has 100 units, WH2 has 50 units
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Initial stock"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse2.getId(), 50L, "Initial stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse2.getId(), 50L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-RES-1", null, "USD",
@@ -193,8 +193,8 @@ class ReservationCoreIntegrationTest {
     void singleWarehouseFulfillmentPreferredOverSplitting() {
         // WH1 (priority 10) has 10 units (cannot fulfill 25)
         // WH2 (priority 20) has 50 units (can fulfill 25 completely)
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 10L, "Stock WH1"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse2.getId(), 50L, "Stock WH2"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 10L, "Stock WH1"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse2.getId(), 50L, "Stock WH2"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-SINGLE-PREF", null, "USD",
@@ -222,8 +222,8 @@ class ReservationCoreIntegrationTest {
         // WH1 (prio 10) has 15 units
         // WH2 (prio 20) has 20 units
         // Request needs 30 units: neither WH1 nor WH2 alone can fulfill 30
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 15L, "Stock WH1"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse2.getId(), 20L, "Stock WH2"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 15L, "Stock WH1"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse2.getId(), 20L, "Stock WH2"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-SPLIT", null, "USD",
@@ -258,8 +258,8 @@ class ReservationCoreIntegrationTest {
         Warehouse whA = warehouseRepository.save(new Warehouse(orgId, "WH-A-" + UUID.randomUUID().toString().substring(0, 4), "WH A", "Loc", 5));
         Warehouse whB = warehouseRepository.save(new Warehouse(orgId, "WH-B-" + UUID.randomUUID().toString().substring(0, 4), "WH B", "Loc", 5));
 
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), whA.getId(), 50L, "Stock A"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), whB.getId(), 50L, "Stock B"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), whA.getId(), 50L, "Stock A"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), whB.getId(), 50L, "Stock B"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-TIE", null, "USD",
@@ -280,8 +280,8 @@ class ReservationCoreIntegrationTest {
     @Test
     @DisplayName("Inactive warehouses are excluded from allocation")
     void inactiveWarehousesExcluded() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Inactive WH Stock"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse2.getId(), 50L, "Active WH Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Inactive WH Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse2.getId(), 50L, "Active WH Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // WH1 (priority 10) is deactivated after stock is established
         warehouse1.deactivate();
@@ -303,7 +303,7 @@ class ReservationCoreIntegrationTest {
     @Test
     @DisplayName("Inactive product rejects reservation with InvalidOperationException under lock")
     void inactiveProductRejectsReservation() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-INACTIVE-PROD", null, "USD",
@@ -324,7 +324,7 @@ class ReservationCoreIntegrationTest {
     @DisplayName("Missing balance rows count as zero and are NOT auto-created in database")
     void missingBalanceCountsAsZeroAndNotAutoCreated() {
         // Stock only exists in WH1; WH2 and WH3 have NO balance rows for productA
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock WH1"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock WH1"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Verify WH2 and WH3 have no balance row
         assertThat(balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productA.getId(), warehouse2.getId())).isEmpty();
@@ -349,8 +349,8 @@ class ReservationCoreIntegrationTest {
     @DisplayName("Duplicate-product lines consume from shared mutable availability map without double allocation")
     void duplicateProductLinesShareAvailabilityCorrectly() {
         // WH1 has 12, WH2 has 10
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 12L, "Stock WH1"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse2.getId(), 10L, "Stock WH2"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 12L, "Stock WH1"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse2.getId(), 10L, "Stock WH2"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Line 1: 10 units of Product A
         // Line 2: 5 units of Product A
@@ -395,8 +395,8 @@ class ReservationCoreIntegrationTest {
     void insufficientStockRollsBackEntireReservation() {
         // Product A: 100 in stock
         // Product B: only 5 in stock
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock A"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productB.getId(), warehouse1.getId(), 5L, "Stock B"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock A"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productB.getId(), warehouse1.getId(), 5L, "Stock B"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         int initialTransactions = jdbcTemplate.queryForObject("SELECT count(*) FROM inventory_transactions WHERE organization_id = ?", Integer.class, orgId);
         int initialLedgers = jdbcTemplate.queryForObject("SELECT count(*) FROM inventory_ledger_entries WHERE organization_id = ?", Integer.class, orgId);
@@ -436,7 +436,7 @@ class ReservationCoreIntegrationTest {
     @Test
     @DisplayName("Exactly one successful reservation exists per order; subsequent attempts fail with InvalidOrderStateException")
     void oneSuccessfulReservationPerOrder() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-ONE-RES", null, "USD",
@@ -457,7 +457,7 @@ class ReservationCoreIntegrationTest {
     @DisplayName("Concurrency: Two concurrent orders compete for insufficient shared inventory; aggregate reserved <= on_hand")
     void concurrentOrdersCompeteForInsufficientInventory() throws Exception {
         // Only 50 units on hand in total
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Order 1 needs 30 units
         OrderResponse o1 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("C-1", null, "USD", List.of(new OrderItemRequest(productA.getId(), 30L, new BigDecimal("10.0000")))), null);
@@ -507,8 +507,8 @@ class ReservationCoreIntegrationTest {
     @Test
     @DisplayName("Integrity: Mathematical reconciliation passes cleanly after reservations")
     void mathematicalReconciliationPassesCleanly() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock A"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productB.getId(), warehouse2.getId(), 100L, "Stock B"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock A"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productB.getId(), warehouse2.getId(), 100L, "Stock B"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-RECON", null, "USD",

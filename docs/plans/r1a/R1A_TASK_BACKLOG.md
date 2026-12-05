@@ -111,10 +111,10 @@
 ## Milestone M3 — Catalog & Inventory Integrity Refactor
 
 ### `R1A-M3-01` — Race-Safe Product Lifecycle, UOM/Fractional/Reorder & Audit
-- **1. Task ID / Milestone:** `R1A-M3-01` (`M3`)
+- **1. Task ID / Milestone:** `R1A-M3-01` (`M3`) — **[IMPLEMENTED]**
 - **3. Objective:** Add `baseUom`, `allowFractional`, `reorderThreshold` to `Product` lifecycle, implement `POST /api/products/{id}/activate`, serialize `deactivateProduct` cleanly (`FOR NO KEY UPDATE`), and emit audit logs.
-- **4. Current Repo State:** `ProductService` locks nothing on update/deactivate, has no stock/pending-order checks, omits `Product.activate()` controller route (`Product.java:99`), and emits zero audit logs.
-- **5. Affected Files:** `product/domain/Product.java`, `product/dto/*`, `product/repository/{ProductRepository,JdbcProductOperations}.java`, `product/service/ProductService.java`, `product/controller/ProductController.java`.
+- **4. Current Repo State:** Added `baseUom`, `allowFractional`, and `reorderThreshold` validation to `Product`, `CreateProductRequest`, `UpdateProductRequest`, and `ProductResponse`; exposed `POST /api/products/{productId}/activate`; added `JdbcProductOperations` (`FOR NO KEY UPDATE` row locking, `inventory_balances FOR SHARE` stock check, `PENDING` order check, and 6-table usage history guard); enforced structured HTTP `409 Conflict` (`ResourceConflictException` in `GlobalExceptionHandler`) on stock/pending-order/immutable-UOM conflicts; and wired `AuditLogService.logProductLifecycleEvent` across create/update/activate/deactivate.
+- **5. Affected Files:** `product/domain/Product.java`, `product/dto/*`, `product/repository/JdbcProductOperations.java` (new), `product/service/ProductService.java`, `product/controller/ProductController.java`, `shared/exception/ResourceConflictException.java` (new), `security/handler/GlobalExceptionHandler.java`, `audit/service/AuditLogService.java`.
 - **6. Required Work:** Expose `POST /api/products/{productId}/activate` (`product:manage`); reject invalid `reorderThreshold` against `allowFractional`; lock `products(id) FOR NO KEY UPDATE` on update/deactivate/activate; enforce immutable `baseUom` & `allowFractional` post-history (`409`); block deactivation with structured `409` (`blockingOrderIds`, `totalOnHand`, `totalReserved`) if `inventory_balances` (`FOR SHARE`) have `on_hand > 0 OR reserved > 0` OR plain MVCC read finds `PENDING` orders referencing product; write `PRODUCT_*` audit logs.
 - **7. Dependencies:** `R1A-M1-01`, `R1A-M1-02`, `R1A-M2-01`, `R1A-M2-04`.
 - **8. DB Implications:** Respects `Tier 4 (Product FOR NO KEY UPDATE) → Tier 5 (Balances FOR SHARE) → lock-free MVCC Order check`.
@@ -126,10 +126,10 @@
 - **14. Risks/Rollback:** Check existing `ProductAndWarehouseIntegrationTest` fixtures that may deactivate products with stock/orders.
 
 ### `R1A-M3-02` — Race-Safe Warehouse Lifecycle, Activation & Audit
-- **1. Task ID / Milestone:** `R1A-M3-02` (`M3`)
+- **1. Task ID / Milestone:** `R1A-M3-02` (`M3`) — **[IMPLEMENTED]**
 - **3. Objective:** Implement `POST /api/warehouses/{id}/activate`, serialize `deactivateWarehouse` & `updateWarehouse` under `FOR NO KEY UPDATE`, block deactivation on active balances, and audit all mutations.
-- **4. Current Repo State:** `WarehouseService` uses un-locked JPA `save()`, omits `/activate`, skips stock checks on deactivate, and emits zero audit logs.
-- **5. Affected Files:** `warehouse/domain/Warehouse.java`, `warehouse/repository/{WarehouseRepository,JdbcWarehouseOperations}.java`, `warehouse/service/WarehouseService.java`, `warehouse/controller/WarehouseController.java`.
+- **4. Current Repo State:** Exposed `POST /api/warehouses/{warehouseId}/activate`; added `JdbcWarehouseOperations` (`FOR NO KEY UPDATE` lock + `inventory_balances FOR SHARE ORDER BY product_id ASC` summary); enforced structured `409 WAREHOUSE_HAS_ACTIVE_STOCK` (`affectedSkuCount`, `totalOnHand`, `totalReserved`) on deactivation when stock remains; and emitted `WAREHOUSE_*` audit logs via `AuditLogService.logWarehouseLifecycleEvent`.
+- **5. Affected Files:** `warehouse/repository/JdbcWarehouseOperations.java` (new), `warehouse/service/WarehouseService.java`, `warehouse/controller/WarehouseController.java`.
 - **6. Required Work:** Lock `warehouses(id) FOR NO KEY UPDATE` on update/deactivate/activate; on deactivate lock `inventory_balances WHERE warehouse_id = ? ORDER BY product_id ASC FOR SHARE` rejecting `on_hand > 0 OR reserved > 0` (`409` with affected SKU count & transfer recovery hint); emit `WAREHOUSE_*` audit logs.
 - **7. Dependencies:** `R1A-M1-01`, `R1A-M2-04`.
 - **8. DB Implications:** Strictly follows `Tier 4 (Warehouse) → Tier 5 (Balances FOR SHARE)`.
@@ -141,10 +141,10 @@
 - **14. Risks/Rollback:** Confirm existing integration tests transfer stock out before warehouse deactivation.
 
 ### `R1A-M3-03` — Refactor `InventoryService` (`OperationOutcome<T>`, `FOR SHARE` Locks, `BigDecimal`)
-- **1. Task ID / Milestone:** `R1A-M3-03` (`M3`)
+- **1. Task ID / Milestone:** `R1A-M3-03` (`M3`) — **[IMPLEMENTED]**
 - **3. Objective:** Eliminate pre-TX JPA checks in `InventoryService`, move validation inside single `REQUIRES_NEW` attempts under `Warehouse → Product → Balance` locks, migrate quantities to `BigDecimal`, and adopt `OperationOutcome<T>`.
-- **4. Current Repo State:** Class-level `@Transactional` (`InventoryService.java:30`); `validateProductAndWarehouseActive` (`L94,387-401`) executes outside `IdempotencyService` without `FOR SHARE`; uses `long` arithmetic.
-- **5. Affected Files:** `inventory/domain/InventoryBalance.java`, `inventory/dto/{OpeningBalanceRequest,ReceiveStockRequest,AdjustStockRequest,InventoryBalanceResponse,LedgerEntryDto,InventoryTransactionResponse}.java`, `inventory/repository/JdbcInventoryOperations.java`, `inventory/service/InventoryService.java`, `inventory/controller/InventoryController.java`.
+- **4. Current Repo State:** Removed class-level `@Transactional` on `InventoryService`; wrapped mutations in `RetryableTransactionExecutor` + `IdempotencyService.executeOutcome` enforcing mandatory `16..128`-char `Idempotency-Key`; acquired `Warehouse FOR SHARE → Product FOR SHARE → Balance FOR UPDATE` inside single TX; validated decimals/discrete SKUs via `NumericQuantityValidator`; eliminated orphan `(0,0)` balance row insertion on rejected negative adjustments/duplicate opening balances; converted inventory DTOs/JDBC/audit overloads to `BigDecimal` + `QuantityPlainStringSerializer` (retaining `long` M4 bridge overloads until `M4`); updated `InventoryController` to unwrap `OperationOutcome` and `DemoEnvironmentSeeder` keys to `>= 16` chars.
+- **5. Affected Files:** `inventory/dto/{OpeningBalanceRequest,ReceiveStockRequest,AdjustStockRequest,InventoryBalanceResponse,LedgerEntryDto}.java`, `inventory/repository/JdbcInventoryOperations.java`, `inventory/service/InventoryService.java`, `inventory/controller/InventoryController.java`, `audit/service/AuditLogService.java`, `demo/service/DemoEnvironmentSeeder.java`, `testutil/TestIdempotency.java` (new).
 - **6. Required Work:** Remove class `@Transactional`; add 3-attempt non-TX retry loop calling `TransactionTemplate(REQUIRES_NEW)` + `IdempotencyService.executeOutcome`; inside Step 2 lock `warehouses(id) FOR SHARE → products(id) FOR SHARE`, check `active`, check `NumericQuantityValidator(allowFractional)` & `OPENING_BALANCE`/non-negative `available`, return `OperationOutcome.rejected(...)` cleanly on failure; only on pass run `ensureBalanceRowExists → lockAndGetBalance → updateBalance → ledger → audit`; update controller to unwrap `OperationOutcome`.
 - **7. Dependencies:** `R1A-M1-01`, `R1A-M1-02`, `R1A-M2-01`, `R1A-M2-02`, `R1A-M3-01`, `R1A-M3-02`.
 - **8. DB Implications:** Prevents orphan `inventory_balances` creation on rejected/deactivated requests; exact `NUMERIC(19,4)` SQL deltas.
@@ -156,10 +156,10 @@
 - **14. Risks/Rollback:** Preserve `OPENING_BALANCE` historical existence check inside TX under `Balance FOR UPDATE`.
 
 ### `R1A-M3-04` — Mandatory Idempotency & `BigDecimal` on Reconciliation Trigger & Discrepancies
-- **1. Task ID / Milestone:** `R1A-M3-04` (`M3`)
+- **1. Task ID / Milestone:** `R1A-M3-04` (`M3`) — **[IMPLEMENTED]**
 - **3. Objective:** Make `POST /api/inventory/reconciliation/trigger` idempotent with `Idempotency-Key` and convert reconciliation discrepancies/queries to `BigDecimal`.
-- **4. Current Repo State:** `DiscrepancyController.triggerReconciliation` (`L44-51`) accepts no `Idempotency-Key` and increments `consecutive_detection_count` on every POST; `ReconciliationDiscrepancyEntity`/`JdbcDiscrepancyOperations`/`JdbcInventoryOperations.reconcile` use `long`.
-- **5. Affected Files:** `inventory/controller/DiscrepancyController.java`, `inventory/service/{InventoryReconciliationService,DiscrepancyManagementService}.java`, `inventory/domain/ReconciliationDiscrepancyEntity.java`, `inventory/dto/{ReconciliationDiscrepancy,DiscrepancyResponse}.java`, `inventory/repository/{JdbcInventoryOperations,JdbcDiscrepancyOperations}.java`.
+- **4. Current Repo State:** Updated `DiscrepancyController.triggerReconciliation()` to require `Idempotency-Key` via `RetryableTransactionExecutor` + `IdempotencyService.executeOutcome` (running `InventoryReconciliationService.reconcile` in `Propagation.REQUIRES_NEW` `Isolation.REPEATABLE_READ` followed by `syncDiscrepancies` inside the outer idempotent write TX); converted `ReconciliationDiscrepancy`, `DiscrepancyResponse`, `JdbcInventoryOperations.reconcile`, and `JdbcDiscrepancyOperations` to `BigDecimal` + plain-string serialization.
+- **5. Affected Files:** `inventory/controller/DiscrepancyController.java`, `inventory/service/InventoryReconciliationService.java`, `inventory/dto/{ReconciliationDiscrepancy,DiscrepancyResponse}.java`, `inventory/repository/{JdbcInventoryOperations,JdbcDiscrepancyOperations}.java`.
 - **6. Required Work:** Wrap `POST /api/inventory/reconciliation/trigger` in single-attempt `IdempotencyService.executeOutcome` (requiring `Idempotency-Key`, replaying stored `ReconciliationReportResponse` without double-incrementing `consecutive_detection_count` — note `ScheduledReconciliationWorker` continues using advisory lock); convert `SUM(on_hand_delta)` / `observed_*` mappers to `BigDecimal`.
 - **7. Dependencies:** `R1A-M2-01`, `R1A-M2-02`, `R1A-M3-03`.
 - **8. DB Implications:** `NUMERIC(19,4)` parity queries (`SUM(ledger) == balance`).

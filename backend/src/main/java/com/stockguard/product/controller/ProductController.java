@@ -31,7 +31,7 @@ public class ProductController {
     @PreAuthorize("hasAuthority('product:manage')")
     public ResponseEntity<ProductResponse> createProduct(@Valid @RequestBody CreateProductRequest request) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
-        ProductResponse response = productService.createProduct(context.organizationId(), request);
+        ProductResponse response = productService.createProduct(context.organizationId(), context.userId(), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -61,7 +61,15 @@ public class ProductController {
             @Valid @RequestBody UpdateProductRequest request
     ) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
-        ProductResponse response = productService.updateProduct(context.organizationId(), productId, request);
+        ProductResponse response = productService.updateProduct(context.organizationId(), context.userId(), productId, request);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/{productId}/activate")
+    @PreAuthorize("hasAuthority('product:manage')")
+    public ResponseEntity<ProductResponse> activateProduct(@PathVariable UUID productId) {
+        OrganizationContext context = OrganizationContextHolder.requireContext();
+        ProductResponse response = productService.activateProduct(context.organizationId(), context.userId(), productId);
         return ResponseEntity.ok(response);
     }
 
@@ -69,7 +77,7 @@ public class ProductController {
     @PreAuthorize("hasAuthority('product:manage')")
     public ResponseEntity<ProductResponse> deactivateProduct(@PathVariable UUID productId) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
-        ProductResponse response = productService.deactivateProduct(context.organizationId(), productId);
+        ProductResponse response = productService.deactivateProduct(context.organizationId(), context.userId(), productId);
         return ResponseEntity.ok(response);
     }
 }

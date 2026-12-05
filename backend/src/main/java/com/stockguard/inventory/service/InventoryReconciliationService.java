@@ -5,6 +5,7 @@ import com.stockguard.inventory.repository.JdbcInventoryOperations;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
@@ -16,7 +17,7 @@ import java.util.UUID;
  */
 @Service
 @Profile("!test")
-@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
 public class InventoryReconciliationService {
 
     private final JdbcInventoryOperations jdbcInventoryOperations;

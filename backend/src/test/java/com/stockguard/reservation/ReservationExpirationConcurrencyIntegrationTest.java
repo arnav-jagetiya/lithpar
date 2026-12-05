@@ -147,7 +147,7 @@ class ReservationExpirationConcurrencyIntegrationTest {
     @Test
     @DisplayName("D20: Multiple concurrent workers process shared expired candidate set with zero duplicate releases")
     void multiWorkerConcurrentSweep() throws Exception {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product.getId(), warehouse.getId(), 1000L, "Seed stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product.getId(), warehouse.getId(), 1000L, "Seed stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         int candidateCount = 10;
         for (int i = 0; i < candidateCount; i++) {
@@ -214,7 +214,7 @@ class ReservationExpirationConcurrencyIntegrationTest {
     @Test
     @DisplayName("D21: SKIP LOCKED allows workers to claim different candidates without waiting for another locked order")
     void skipLockedParallelClaimingWithoutBlocking() throws Exception {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product.getId(), warehouse.getId(), 500L, "Seed stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product.getId(), warehouse.getId(), 500L, "Seed stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Candidate 1 (older expiry)
         OrderResponse o1 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-SKIP-1", null, "USD", List.of(new OrderItemRequest(product.getId(), 10L, new BigDecimal("10.0000")))), null);
@@ -273,7 +273,7 @@ class ReservationExpirationConcurrencyIntegrationTest {
     @Test
     @DisplayName("D22-D23: Genuinely concurrent confirmation racing with expiration produces exactly one winner and zero duplicate releases")
     void concurrentConfirmationRacingWithExpirationHasExactlyOneWinner() throws Exception {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product.getId(), warehouse.getId(), 500L, "Seed stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product.getId(), warehouse.getId(), 500L, "Seed stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         int rounds = 6;
         for (int i = 0; i < rounds; i++) {

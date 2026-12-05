@@ -164,7 +164,7 @@ class TransferAuthorizationAndApiIntegrationTest {
         product = productRepository.save(new Product(orgId, "P-AUTH-" + UUID.randomUUID().toString().substring(0, 5), "Auth Prod", null));
 
         // Initial stock = 500 at warehouse 1
-        inventoryService.recordOpeningBalance(orgId, adminUserId, new OpeningBalanceRequest(product.getId(), warehouse1.getId(), 500L, "Initial stock"), null);
+        inventoryService.recordOpeningBalance(orgId, adminUserId, new OpeningBalanceRequest(product.getId(), warehouse1.getId(), 500L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
     }
 
     @Test

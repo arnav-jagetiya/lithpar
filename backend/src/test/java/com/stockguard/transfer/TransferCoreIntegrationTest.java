@@ -134,7 +134,7 @@ class TransferCoreIntegrationTest {
     @DisplayName("Single-product transfer successfully updates balances, creates transfer, transaction, and dual-delta ledger pair")
     void singleProductTransferSuccess() {
         // 1. Establish opening stock of 100 at source warehouse
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), sourceWarehouse.getId(), 100L, "Initial stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), sourceWarehouse.getId(), 100L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // 2. Transfer 35 units to destination warehouse
         CreateTransferRequest request = new CreateTransferRequest(
@@ -193,9 +193,9 @@ class TransferCoreIntegrationTest {
     @Test
     @DisplayName("Multi-product transfer executes atomically with sequential ledger numbering across all lines")
     void multiProductTransferSuccess() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), sourceWarehouse.getId(), 100L, "Initial stock"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product2.getId(), sourceWarehouse.getId(), 200L, "Initial stock"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product3.getId(), sourceWarehouse.getId(), 300L, "Initial stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), sourceWarehouse.getId(), 100L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product2.getId(), sourceWarehouse.getId(), 200L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product3.getId(), sourceWarehouse.getId(), 300L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateTransferRequest request = new CreateTransferRequest(
                 sourceWarehouse.getId(),
@@ -238,7 +238,7 @@ class TransferCoreIntegrationTest {
     @Test
     @DisplayName("Destination balance row is created automatically if it did not exist prior to transfer")
     void missingDestinationBalanceRowCreated() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), sourceWarehouse.getId(), 50L, "Initial stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), sourceWarehouse.getId(), 50L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Explicitly confirm no destination row exists
         assertThat(balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, product1.getId(), destinationWarehouse.getId())).isEmpty();
@@ -260,7 +260,7 @@ class TransferCoreIntegrationTest {
     @Test
     @DisplayName("Transfer fails when source available stock is insufficient")
     void insufficientAvailableStockRejected() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), sourceWarehouse.getId(), 10L, "Initial stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), sourceWarehouse.getId(), 10L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateTransferRequest request = new CreateTransferRequest(
                 sourceWarehouse.getId(),
@@ -282,7 +282,7 @@ class TransferCoreIntegrationTest {
     @DisplayName("Reserved stock is strictly protected and never consumed by transfers")
     void reservedStockProtection() {
         // Initial on_hand = 100
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), sourceWarehouse.getId(), 100L, "Initial stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), sourceWarehouse.getId(), 100L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Reserve 80 units directly in DB (simulating order reservations)
         jdbcTemplate.update(
@@ -420,8 +420,8 @@ class TransferCoreIntegrationTest {
     @DisplayName("Transaction fully rolls back all mutations when failure occurs mid-transaction")
     void transactionRollbackOnInjectedFailure() {
         // Source has 100 units of product1 and 100 units of product2
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), sourceWarehouse.getId(), 100L, "Initial stock"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product2.getId(), sourceWarehouse.getId(), 100L, "Initial stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), sourceWarehouse.getId(), 100L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product2.getId(), sourceWarehouse.getId(), 100L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         int initialTransfersCount = jdbcTemplate.queryForObject("SELECT count(*) FROM transfers WHERE organization_id = ?", Integer.class, orgId);
         int initialLedgersCount = jdbcTemplate.queryForObject("SELECT count(*) FROM inventory_ledger_entries WHERE organization_id = ?", Integer.class, orgId);
@@ -454,8 +454,8 @@ class TransferCoreIntegrationTest {
     @Test
     @DisplayName("Mathematical inventory reconciliation confirms 0 discrepancies after inter-warehouse transfers")
     void mathematicalInventoryReconciliation() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), sourceWarehouse.getId(), 200L, "Initial stock"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product2.getId(), sourceWarehouse.getId(), 150L, "Initial stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), sourceWarehouse.getId(), 200L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product2.getId(), sourceWarehouse.getId(), 150L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Transfer 50 of P1 and 30 of P2
         transferService.transferStock(orgId, actorUserId, new CreateTransferRequest(

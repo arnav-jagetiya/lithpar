@@ -1,7 +1,10 @@
 package com.stockguard.product.dto;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.stockguard.product.domain.Product;
+import com.stockguard.shared.jackson.QuantityPlainStringSerializer;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -12,6 +15,10 @@ public record ProductResponse(
         String normalizedSku,
         String name,
         String description,
+        String baseUom,
+        boolean allowFractional,
+        @JsonSerialize(using = QuantityPlainStringSerializer.class)
+        BigDecimal reorderThreshold,
         boolean active,
         Instant createdAt,
         Instant updatedAt
@@ -24,6 +31,9 @@ public record ProductResponse(
                 product.getNormalizedSku(),
                 product.getName(),
                 product.getDescription(),
+                product.getBaseUom(),
+                product.isAllowFractional(),
+                product.getReorderThreshold(),
                 product.isActive(),
                 product.getCreatedAt(),
                 product.getUpdatedAt()

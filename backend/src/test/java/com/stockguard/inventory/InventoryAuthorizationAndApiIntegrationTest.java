@@ -2,6 +2,7 @@ package com.stockguard.inventory;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stockguard.inventory.dto.AdjustStockRequest;
+import com.stockguard.inventory.dto.OpeningBalanceRequest;
 import com.stockguard.inventory.dto.ReceiveStockRequest;
 import com.stockguard.organization.domain.Organization;
 import com.stockguard.organization.domain.OrganizationMembership;
@@ -16,6 +17,7 @@ import com.stockguard.security.domain.User;
 import com.stockguard.security.repository.AuthSessionRepository;
 import com.stockguard.security.repository.UserRepository;
 import com.stockguard.security.service.JwtService;
+import com.stockguard.testutil.TestIdempotency;
 import com.stockguard.warehouse.domain.Warehouse;
 import com.stockguard.warehouse.repository.WarehouseRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -34,10 +37,12 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -90,6 +95,9 @@ class InventoryAuthorizationAndApiIntegrationTest {
 
     @Autowired
     private WarehouseRepository warehouseRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private MockMvc mockMvc;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -171,6 +179,7 @@ class InventoryAuthorizationAndApiIntegrationTest {
         mockMvc.perform(post("/api/inventory/receipts")
                         .header("Authorization", "Bearer " + operatorJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(receiveReq)))
                 .andExpect(status().isCreated())
@@ -181,6 +190,7 @@ class InventoryAuthorizationAndApiIntegrationTest {
         mockMvc.perform(post("/api/inventory/adjustments")
                         .header("Authorization", "Bearer " + operatorJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(adjustReq)))
                 .andExpect(status().isCreated())
@@ -216,9 +226,86 @@ class InventoryAuthorizationAndApiIntegrationTest {
         mockMvc.perform(post("/api/inventory/receipts")
                         .header("Authorization", "Bearer " + viewerJwt)
                         .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", TestIdempotency.nextKey())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(receiveReq)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Inventory mutations enforce mandatory Idempotency-Key, deterministic OperationOutcome replay, and plain decimal strings")
+    void mandatoryIdempotencyAndDecimalOutcomeReplay() throws Exception {
+        // 1. Missing Idempotency-Key returns 400 IDEMPOTENCY_KEY_REQUIRED
+        ReceiveStockRequest receiveReq = new ReceiveStockRequest(productId, warehouseId, 10L, null, "Missing key");
+        mockMvc.perform(post("/api/inventory/receipts")
+                        .header("Authorization", "Bearer " + operatorJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(receiveReq)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REQUIRED"));
+
+        // 2. Deterministic 409 rejection on negative adjustment without balance row creates NO orphan row and replays 409
+        String rejectKey = TestIdempotency.nextKey();
+        AdjustStockRequest badAdjust = new AdjustStockRequest(productId, warehouseId, -5L, "Negative from zero", null);
+        mockMvc.perform(post("/api/inventory/adjustments")
+                        .header("Authorization", "Bearer " + operatorJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", rejectKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(badAdjust)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INSUFFICIENT_STOCK"));
+
+        Integer balanceCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM inventory_balances WHERE organization_id = ? AND product_id = ?",
+                Integer.class, orgId, productId
+        );
+        assertThat(balanceCount).isEqualTo(0);
+
+        mockMvc.perform(post("/api/inventory/adjustments")
+                        .header("Authorization", "Bearer " + operatorJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", rejectKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(badAdjust)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INSUFFICIENT_STOCK"));
+
+        // 3. Fractional SKU returns plain decimal strings ("12.5", "0") and discrete SKU rejects fractional input cleanly
+        Product fracProd = productRepository.save(new Product(
+                orgId, "SKU-API-FRAC-" + UUID.randomUUID().toString().substring(0, 6), "Bulk Coffee", null,
+                "KG", true, new BigDecimal("2.5")
+        ));
+        OpeningBalanceRequest openFrac = new OpeningBalanceRequest(fracProd.getId(), warehouseId, new BigDecimal("12.5000"), "Init");
+        mockMvc.perform(post("/api/inventory/opening-balances")
+                        .header("Authorization", "Bearer " + operatorJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", TestIdempotency.nextKey())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(openFrac)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.entries[0].onHandDelta").value("12.5"))
+                .andExpect(jsonPath("$.entries[0].reservedDelta").value("0"));
+
+        // Discrete SKU + fractional input -> 400 INVALID_QUANTITY
+        ReceiveStockRequest discreteFrac = new ReceiveStockRequest(productId, warehouseId, new BigDecimal("0.5"), null, "Bad fraction");
+        mockMvc.perform(post("/api/inventory/receipts")
+                        .header("Authorization", "Bearer " + operatorJwt)
+                        .header("X-Organization-Id", orgId.toString())
+                        .header("Idempotency-Key", TestIdempotency.nextKey())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(discreteFrac)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_QUANTITY"));
+
+        // Product deactivation while fractional balance > 0 -> HTTP 409 Conflict with details
+        mockMvc.perform(delete("/api/products/" + fracProd.getId())
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_HAS_ACTIVE_STOCK"))
+                .andExpect(jsonPath("$.details.totalOnHand").value("12.5"));
     }
 
     @Test

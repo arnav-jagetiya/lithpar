@@ -8,6 +8,7 @@ import com.stockguard.security.exception.AuthenticationFailedException;
 import com.stockguard.shared.exception.DuplicateResourceException;
 import com.stockguard.shared.exception.InsufficientStockException;
 import com.stockguard.shared.exception.InvalidOperationException;
+import com.stockguard.shared.exception.ResourceConflictException;
 import com.stockguard.shared.exception.ResourceNotFoundException;
 import com.stockguard.shared.idempotency.IdempotencyConflictException;
 import com.stockguard.shared.idempotency.IdempotencyExpiredException;
@@ -202,6 +203,25 @@ public class GlobalExceptionHandler {
                 "Conflict",
                 ex.getMessage(),
                 request.getRequestURI()
+        );
+    }
+
+    @ExceptionHandler(ResourceConflictException.class)
+    public ResponseEntity<Map<String, Object>> handleResourceConflict(
+            ResourceConflictException ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Resource conflict [{}] for URI {}: {}", ex.getCode(), request.getRequestURI(), ex.getMessage());
+        Map<String, Object> extraFields = ex.getDetails().isEmpty()
+                ? null
+                : Map.of("details", ex.getDetails());
+        return buildErrorResponse(
+                HttpStatus.CONFLICT,
+                "Conflict",
+                ex.getCode(),
+                ex.getMessage(),
+                request.getRequestURI(),
+                extraFields
         );
     }
 

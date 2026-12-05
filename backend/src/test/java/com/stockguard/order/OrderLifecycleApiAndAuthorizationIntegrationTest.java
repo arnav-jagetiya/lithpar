@@ -165,7 +165,7 @@ class OrderLifecycleApiAndAuthorizationIntegrationTest {
         warehouse = warehouseRepository.save(new Warehouse(orgId, "WH-LC-A-" + UUID.randomUUID().toString().substring(0, 5), "LC Auth WH", "Loc", 1));
         product = productRepository.save(new Product(orgId, "P-LC-A-" + UUID.randomUUID().toString().substring(0, 5), "LC Auth Prod", null));
 
-        inventoryService.recordOpeningBalance(orgId, adminUserId, new OpeningBalanceRequest(product.getId(), warehouse.getId(), 500L, "Seed stock"), null);
+        inventoryService.recordOpeningBalance(orgId, adminUserId, new OpeningBalanceRequest(product.getId(), warehouse.getId(), 500L, "Seed stock"), com.stockguard.testutil.TestIdempotency.nextKey());
     }
 
     @Test

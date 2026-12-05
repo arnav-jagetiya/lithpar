@@ -1,6 +1,7 @@
 package com.stockguard.transfer;
 
 import com.stockguard.inventory.domain.InventoryBalance;
+import com.stockguard.inventory.dto.AdjustStockRequest;
 import com.stockguard.inventory.dto.OpeningBalanceRequest;
 import com.stockguard.inventory.repository.InventoryBalanceRepository;
 import com.stockguard.inventory.repository.JdbcInventoryOperations;
@@ -135,12 +136,16 @@ class TransferActiveResourceConcurrencyIntegrationTest {
         product = productRepository.save(new Product(orgId, "SKU-ACT-" + UUID.randomUUID().toString().substring(0, 6), "Active Prod", null));
 
         // Initial stock = 200 at source warehouse
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product.getId(), sourceWarehouse.getId(), 200L, "Initial stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product.getId(), sourceWarehouse.getId(), 200L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
     }
 
     @Test
     @DisplayName("Deactivation of warehouse committed before transfer obtains lock rejects without mutations")
     void warehouseDeactivationCommittedBeforeTransferRejects() {
+        // Deplete source stock to 0 before warehouse deactivation per M3 zero-stock archival guard
+        inventoryService.adjustStock(orgId, actorUserId,
+                new AdjustStockRequest(product.getId(), sourceWarehouse.getId(), -200L, "Deplete before decommissioning", null),
+                com.stockguard.testutil.TestIdempotency.nextKey());
         // Deactivate source warehouse
         warehouseService.deactivateWarehouse(orgId, sourceWarehouse.getId());
 
@@ -166,12 +171,16 @@ class TransferActiveResourceConcurrencyIntegrationTest {
 
         // Verify balance untouched
         InventoryBalance srcBal = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, product.getId(), sourceWarehouse.getId()).orElseThrow();
-        assertThat(srcBal.getOnHand()).isEqualTo(200L);
+        assertThat(srcBal.getOnHand()).isEqualTo(0L);
     }
 
     @Test
     @DisplayName("Deactivation of product committed before transfer obtains lock rejects without mutations")
     void productDeactivationCommittedBeforeTransferRejects() {
+        // Deplete source stock to 0 before product deactivation per M3 zero-stock archival guard
+        inventoryService.adjustStock(orgId, actorUserId,
+                new AdjustStockRequest(product.getId(), sourceWarehouse.getId(), -200L, "Deplete before decommissioning", null),
+                com.stockguard.testutil.TestIdempotency.nextKey());
         // Deactivate product
         productService.deactivateProduct(orgId, product.getId());
 
@@ -195,12 +204,15 @@ class TransferActiveResourceConcurrencyIntegrationTest {
         assertThat(finalLedgersCount).isEqualTo(initialLedgersCount);
 
         InventoryBalance srcBal = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, product.getId(), sourceWarehouse.getId()).orElseThrow();
-        assertThat(srcBal.getOnHand()).isEqualTo(200L);
+        assertThat(srcBal.getOnHand()).isEqualTo(0L);
     }
 
     @Test
     @DisplayName("Transfer holding FOR SHARE lock on warehouse causes concurrent deactivation to wait until transfer completes")
     void transferHoldingResourceLockCausesConcurrentWarehouseDeactivationToWait() throws Exception {
+        inventoryService.adjustStock(orgId, actorUserId,
+                new AdjustStockRequest(product.getId(), sourceWarehouse.getId(), -200L, "Deplete before decommissioning", null),
+                com.stockguard.testutil.TestIdempotency.nextKey());
         ExecutorService executor = Executors.newFixedThreadPool(2);
         CountDownLatch lockAcquiredLatch = new CountDownLatch(1);
         CountDownLatch transferCommitLatch = new CountDownLatch(1);
@@ -262,6 +274,9 @@ class TransferActiveResourceConcurrencyIntegrationTest {
     @Test
     @DisplayName("Transfer holding FOR SHARE lock on product causes concurrent deactivation to wait until transfer completes")
     void transferHoldingResourceLockCausesConcurrentProductDeactivationToWait() throws Exception {
+        inventoryService.adjustStock(orgId, actorUserId,
+                new AdjustStockRequest(product.getId(), sourceWarehouse.getId(), -200L, "Deplete before decommissioning", null),
+                com.stockguard.testutil.TestIdempotency.nextKey());
         ExecutorService executor = Executors.newFixedThreadPool(2);
         CountDownLatch lockAcquiredLatch = new CountDownLatch(1);
         CountDownLatch transferCommitLatch = new CountDownLatch(1);

@@ -4,6 +4,8 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+
+import java.math.BigDecimal;
 import java.util.UUID;
 
 public record AdjustStockRequest(
@@ -14,7 +16,7 @@ public record AdjustStockRequest(
         UUID warehouseId,
 
         @NotNull(message = "delta must not be null")
-        Long delta,
+        BigDecimal delta,
 
         @NotBlank(message = "Adjustment reason is mandatory")
         @Size(max = 1000, message = "Reason must not exceed 1000 characters")
@@ -22,8 +24,12 @@ public record AdjustStockRequest(
 
         UUID referenceId
 ) {
+    public AdjustStockRequest(UUID productId, UUID warehouseId, long delta, String reason, UUID referenceId) {
+        this(productId, warehouseId, BigDecimal.valueOf(delta), reason, referenceId);
+    }
+
     @AssertTrue(message = "Adjustment delta must not be zero")
     public boolean isNonZeroDelta() {
-        return delta != null && delta != 0L;
+        return delta != null && delta.compareTo(BigDecimal.ZERO) != 0;
     }
 }

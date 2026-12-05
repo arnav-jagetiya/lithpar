@@ -136,7 +136,7 @@ class OrderLifecycleCoreIntegrationTest {
     @Test
     @DisplayName("Confirmation: PENDING -> CONFIRMED clears expires_at and leaves stock/ledgers untouched")
     void confirmOrderSuccessClearsExpiresAtAndDoesNotModifyBalances() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock A"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock A"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-CONFIRM", null, "USD",
@@ -180,7 +180,7 @@ class OrderLifecycleCoreIntegrationTest {
     @Test
     @DisplayName("Confirmation rejected if order has no active reservation or is already confirmed")
     void confirmOrderRejectionScenarios() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-NO-RES", null, "USD",
@@ -206,7 +206,7 @@ class OrderLifecycleCoreIntegrationTest {
     @Test
     @DisplayName("Cancellation: PENDING order with ACTIVE reservation releases reserved balance and appends RELEASE ledgers")
     void cancelPendingOrderWithActiveReservation() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-CANCEL-PEND", null, "USD",
@@ -251,7 +251,7 @@ class OrderLifecycleCoreIntegrationTest {
     @Test
     @DisplayName("Cancellation: CONFIRMED order with ACTIVE reservation releases reserved balance and appends RELEASE ledgers")
     void cancelConfirmedOrder() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-CANCEL-CONF", null, "USD",
@@ -278,7 +278,7 @@ class OrderLifecycleCoreIntegrationTest {
     @Test
     @DisplayName("Cancellation: PENDING order without reservation transitions to CANCELLED with zero stock effects")
     void cancelPendingOrderWithoutReservation() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-CANCEL-NO-RES", null, "USD",
@@ -318,7 +318,7 @@ class OrderLifecycleCoreIntegrationTest {
     @Test
     @DisplayName("Fulfillment: CONFIRMED order -> FULFILLED decreases on_hand and reserved and consumes reservation")
     void fulfillConfirmedOrderSuccess() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-FULFILL", null, "USD",
@@ -361,7 +361,7 @@ class OrderLifecycleCoreIntegrationTest {
     @Test
     @DisplayName("Fulfillment rejected if order is not in CONFIRMED status")
     void fulfillOrderRejectionScenarios() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-FULFILL-PENDING", null, "USD",
@@ -387,7 +387,7 @@ class OrderLifecycleCoreIntegrationTest {
     @Test
     @DisplayName("Terminal order protection: CANCELLED order cannot be confirmed, fulfilled, or cancelled again")
     void cancelledOrderIsTerminal() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-TERMINAL-CANCEL", null, "USD",
@@ -410,7 +410,7 @@ class OrderLifecycleCoreIntegrationTest {
     @Test
     @DisplayName("Terminal order protection: FULFILLED order cannot be confirmed, cancelled, or fulfilled again")
     void fulfilledOrderIsTerminal() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-TERMINAL-FULFILL", null, "USD",
@@ -434,8 +434,8 @@ class OrderLifecycleCoreIntegrationTest {
     @Test
     @DisplayName("Split line fulfillment: Order allocating across multiple warehouses fulfills cleanly and reconciles")
     void splitLineFulfillmentAcrossWarehouses() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 15L, "WH1 Stock"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse2.getId(), 25L, "WH2 Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 15L, "WH1 Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse2.getId(), 25L, "WH2 Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Line requests 30 units: splits 15 from WH1 (priority 10) and 15 from WH2 (priority 20)
         CreateOrderRequest orderReq = new CreateOrderRequest(
@@ -469,7 +469,7 @@ class OrderLifecycleCoreIntegrationTest {
     @Test
     @DisplayName("Integrity: Inventory reconciliation remains 100% clean at every step of order lifecycle")
     void reconciliationIntegrityThroughoutLifecycle() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 200L, "Opening"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 200L, "Opening"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Check 1: Opening balance
         ReconciliationReport r1 = reconciliationService.reconcile(orgId);

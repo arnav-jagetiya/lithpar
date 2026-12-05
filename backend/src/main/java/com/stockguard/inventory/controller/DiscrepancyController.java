@@ -10,12 +10,17 @@ import com.stockguard.inventory.service.DiscrepancyManagementService;
 import com.stockguard.inventory.service.InventoryReconciliationService;
 import com.stockguard.security.context.OrganizationContext;
 import com.stockguard.security.context.OrganizationContextHolder;
+import com.stockguard.shared.idempotency.IdempotencyService;
+import com.stockguard.shared.idempotency.OperationOutcome;
+import com.stockguard.shared.transaction.RetryableTransactionExecutor;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Collections;
 import java.util.UUID;
 
 /**
@@ -27,15 +32,23 @@ import java.util.UUID;
 @Profile("!test")
 public class DiscrepancyController {
 
+    private static final String SCOPE_RECONCILIATION_TRIGGER = "INVENTORY_RECONCILIATION_TRIGGER";
+
     private final DiscrepancyManagementService discrepancyManagementService;
     private final InventoryReconciliationService reconciliationService;
+    private final IdempotencyService idempotencyService;
+    private final RetryableTransactionExecutor retryableTransactionExecutor;
 
     public DiscrepancyController(
             DiscrepancyManagementService discrepancyManagementService,
-            InventoryReconciliationService reconciliationService
+            InventoryReconciliationService reconciliationService,
+            IdempotencyService idempotencyService,
+            RetryableTransactionExecutor retryableTransactionExecutor
     ) {
         this.discrepancyManagementService = discrepancyManagementService;
         this.reconciliationService = reconciliationService;
+        this.idempotencyService = idempotencyService;
+        this.retryableTransactionExecutor = retryableTransactionExecutor;
     }
 
     /**
@@ -43,11 +56,30 @@ public class DiscrepancyController {
      */
     @PostMapping("/trigger")
     @PreAuthorize("hasAuthority('inventory:reconcile')")
-    public ResponseEntity<ReconciliationReportResponse> triggerReconciliation() {
+    public ResponseEntity<?> triggerReconciliation(
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+            HttpServletRequest httpRequest
+    ) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
-        ReconciliationReport report = reconciliationService.reconcile(context.organizationId());
-        discrepancyManagementService.syncDiscrepancies(context.organizationId(), report);
-        return ResponseEntity.ok(ReconciliationReportResponse.from(report));
+        String validKey = IdempotencyService.validateMandatoryKey(idempotencyKey);
+
+        return retryableTransactionExecutor.executeWithRetry(
+                SCOPE_RECONCILIATION_TRIGGER,
+                () -> idempotencyService.executeOutcome(
+                        context.organizationId(),
+                        context.userId(),
+                        SCOPE_RECONCILIATION_TRIGGER,
+                        Collections.emptyMap(),
+                        validKey,
+                        Collections.emptyMap(),
+                        ReconciliationReportResponse.class,
+                        () -> {
+                            ReconciliationReport report = reconciliationService.reconcile(context.organizationId());
+                            discrepancyManagementService.syncDiscrepancies(context.organizationId(), report);
+                            return OperationOutcome.ok(ReconciliationReportResponse.from(report), context.organizationId());
+                        }
+                )
+        ).toResponseEntity(httpRequest.getRequestURI());
     }
 
     /**

@@ -1,7 +1,9 @@
 package com.stockguard.inventory.dto;
 
-import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
+
+import java.math.BigDecimal;
 import java.util.UUID;
 
 public record ReceiveStockRequest(
@@ -12,10 +14,14 @@ public record ReceiveStockRequest(
         UUID warehouseId,
 
         @NotNull(message = "quantity must not be null")
-        @Min(value = 1, message = "quantity must be greater than zero")
-        Long quantity,
+        @DecimalMin(value = "0", inclusive = false, message = "quantity must be greater than zero")
+        BigDecimal quantity,
 
         UUID referenceId,
 
         String notes
-) {}
+) {
+    public ReceiveStockRequest(UUID productId, UUID warehouseId, long quantity, UUID referenceId, String notes) {
+        this(productId, warehouseId, BigDecimal.valueOf(quantity), referenceId, notes);
+    }
+}

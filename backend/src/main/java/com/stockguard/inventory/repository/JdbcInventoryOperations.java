@@ -2,6 +2,7 @@ package com.stockguard.inventory.repository;
 
 import com.stockguard.inventory.domain.InventoryBalance;
 import com.stockguard.inventory.dto.*;
+import com.stockguard.shared.validation.NumericQuantityValidator;
 import com.stockguard.transfer.dto.TransferItemResponse;
 import com.stockguard.transfer.dto.TransferResponse;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -82,6 +84,23 @@ public class JdbcInventoryOperations {
     }
 
     /**
+     * Acquires {@code FOR UPDATE} on an existing balance row without creating a placeholder row if absent.
+     */
+    public Optional<InventoryBalance> findAndLockBalanceOptional(UUID organizationId, UUID productId, UUID warehouseId) {
+        String sql = """
+                SELECT id, organization_id, product_id, warehouse_id, on_hand, reserved, updated_at
+                FROM inventory_balances
+                WHERE organization_id = ? AND product_id = ? AND warehouse_id = ?
+                FOR UPDATE;
+                """;
+
+        List<InventoryBalance> rows = jdbcTemplate.query(
+                sql, new InventoryBalanceRowMapper(), organizationId, productId, warehouseId
+        );
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
+    }
+
+    /**
      * Locks multiple balance rows in strictly canonical order: product_id ASC, warehouse_id ASC per ADR-003.
      * Canonical locking establishes deterministic acquisition order for the specified warehouse, product and
      * inventory-balance rows. It substantially reduces deadlock risk within those lock domains, but does not
@@ -109,6 +128,13 @@ public class JdbcInventoryOperations {
      * Updates an existing locked balance row with signed deltas.
      */
     public void updateBalance(UUID balanceId, UUID organizationId, long onHandDelta, long reservedDelta) {
+        updateBalance(balanceId, organizationId, BigDecimal.valueOf(onHandDelta), BigDecimal.valueOf(reservedDelta));
+    }
+
+    /**
+     * Updates an existing locked balance row with signed fixed-scale decimal deltas.
+     */
+    public void updateBalance(UUID balanceId, UUID organizationId, BigDecimal onHandDelta, BigDecimal reservedDelta) {
         String sql = """
                 UPDATE inventory_balances
                 SET on_hand = on_hand + ?,
@@ -176,6 +202,25 @@ public class JdbcInventoryOperations {
             long onHandDelta,
             long reservedDelta
     ) {
+        insertLedgerEntry(
+                entryId, organizationId, transactionId, entryNumber, productId, warehouseId,
+                BigDecimal.valueOf(onHandDelta), BigDecimal.valueOf(reservedDelta)
+        );
+    }
+
+    /**
+     * Inserts an append-only ledger entry row with fixed-scale decimal deltas.
+     */
+    public void insertLedgerEntry(
+            UUID entryId,
+            UUID organizationId,
+            UUID transactionId,
+            int entryNumber,
+            UUID productId,
+            UUID warehouseId,
+            BigDecimal onHandDelta,
+            BigDecimal reservedDelta
+    ) {
         String sql = """
                 INSERT INTO inventory_ledger_entries (
                     id, organization_id, transaction_id, entry_number, product_id, warehouse_id,
@@ -230,8 +275,8 @@ public class JdbcInventoryOperations {
                 rs.getInt("entry_number"),
                 UUID.fromString(rs.getString("product_id")),
                 UUID.fromString(rs.getString("warehouse_id")),
-                rs.getLong("on_hand_delta"),
-                rs.getLong("reserved_delta"),
+                NumericQuantityValidator.normalize(rs.getBigDecimal("on_hand_delta")),
+                NumericQuantityValidator.normalize(rs.getBigDecimal("reserved_delta")),
                 rs.getTimestamp("created_at").toInstant()
         ), organizationId, transactionId);
     }
@@ -345,10 +390,10 @@ public class JdbcInventoryOperations {
             totalInspected++;
             String status = (String) row.get("discrepancy_status");
             UUID warehouseId = (UUID) row.get("warehouse_id");
-            long balanceOnHand = ((Number) row.get("balance_on_hand")).longValue();
-            long ledgerOnHand = ((Number) row.get("ledger_on_hand")).longValue();
-            long balanceReserved = ((Number) row.get("balance_reserved")).longValue();
-            long ledgerReserved = ((Number) row.get("ledger_reserved")).longValue();
+            BigDecimal balanceOnHand = toBigDecimal(row.get("balance_on_hand"));
+            BigDecimal ledgerOnHand = toBigDecimal(row.get("ledger_on_hand"));
+            BigDecimal balanceReserved = toBigDecimal(row.get("balance_reserved"));
+            BigDecimal ledgerReserved = toBigDecimal(row.get("ledger_reserved"));
 
             if ("MATCH".equals(status)) {
                 matchCount++;
@@ -641,6 +686,18 @@ public class JdbcInventoryOperations {
 
     public record LockedWarehouseInfo(UUID id, String code, boolean active) {}
     public record LockedProductInfo(UUID id, String sku, boolean active) {}
+    public record LockedProductPolicy(UUID id, String sku, boolean active, boolean allowFractional) {}
+
+    public Optional<LockedProductPolicy> lockProductForInventory(UUID organizationId, UUID productId) {
+        String sql = "SELECT id, sku, active, allow_fractional FROM products WHERE organization_id = ? AND id = ? FOR SHARE";
+        List<LockedProductPolicy> rows = jdbcTemplate.query(sql, (rs, rowNum) -> new LockedProductPolicy(
+                UUID.fromString(rs.getString("id")),
+                rs.getString("sku"),
+                rs.getBoolean("active"),
+                rs.getBoolean("allow_fractional")
+        ), organizationId, productId);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
+    }
 
     /**
      * Acquires shared locks (FOR SHARE) on warehouses in strictly canonical ascending ID order.
@@ -694,8 +751,8 @@ public class JdbcInventoryOperations {
             UUID orgId = UUID.fromString(rs.getString("organization_id"));
             UUID prodId = UUID.fromString(rs.getString("product_id"));
             UUID whId = UUID.fromString(rs.getString("warehouse_id"));
-            long onHand = rs.getLong("on_hand");
-            long reserved = rs.getLong("reserved");
+            BigDecimal onHand = NumericQuantityValidator.normalize(rs.getBigDecimal("on_hand"));
+            BigDecimal reserved = NumericQuantityValidator.normalize(rs.getBigDecimal("reserved"));
 
             InventoryBalance balance = new InventoryBalance(orgId, prodId, whId, onHand, reserved);
             // Reflect the persisted DB ID
@@ -707,5 +764,15 @@ public class JdbcInventoryOperations {
 
             return balance;
         }
+    }
+
+    private static BigDecimal toBigDecimal(Object raw) {
+        if (raw == null) {
+            return BigDecimal.ZERO;
+        }
+        if (raw instanceof BigDecimal bd) {
+            return NumericQuantityValidator.normalize(bd);
+        }
+        return NumericQuantityValidator.normalize(new BigDecimal(raw.toString()));
     }
 }

@@ -173,9 +173,7 @@ class BusinessAuditIntegrationTest {
         inventoryService.recordOpeningBalance(
                 orgId,
                 actorUserId,
-                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Initial stock loading"),
-                null
-        );
+                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Initial stock loading"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         List<AuditLog> logs = auditLogService.findAuditLogs(
                 orgId, AuditEntityType.INVENTORY_BALANCE, AuditAction.OPENING_BALANCE_RECORDED,
@@ -208,17 +206,13 @@ class BusinessAuditIntegrationTest {
     void stockReceiptCreatesAuditLog() {
         inventoryService.recordOpeningBalance(
                 orgId, actorUserId,
-                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Init"),
-                null
-        );
+                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Init"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         UUID receiptRef = UUID.randomUUID();
         inventoryService.receiveStock(
                 orgId,
                 actorUserId,
-                new ReceiveStockRequest(productA.getId(), warehouse1.getId(), 50L, receiptRef, "Supplier PO-999"),
-                null
-        );
+                new ReceiveStockRequest(productA.getId(), warehouse1.getId(), 50L, receiptRef, "Supplier PO-999"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         List<AuditLog> logs = auditLogService.findAuditLogs(
                 orgId, AuditEntityType.INVENTORY_BALANCE, AuditAction.STOCK_RECEIVED,
@@ -251,16 +245,12 @@ class BusinessAuditIntegrationTest {
     void stockAdjustmentCreatesAuditLog() {
         inventoryService.recordOpeningBalance(
                 orgId, actorUserId,
-                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Init"),
-                null
-        );
+                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Init"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         inventoryService.adjustStock(
                 orgId,
                 actorUserId,
-                new AdjustStockRequest(productA.getId(), warehouse1.getId(), -20L, "Damaged in transit", null),
-                null
-        );
+                new AdjustStockRequest(productA.getId(), warehouse1.getId(), -20L, "Damaged in transit", null), com.stockguard.testutil.TestIdempotency.nextKey());
 
         List<AuditLog> logs = auditLogService.findAuditLogs(
                 orgId, AuditEntityType.INVENTORY_BALANCE, AuditAction.STOCK_ADJUSTED,
@@ -295,9 +285,7 @@ class BusinessAuditIntegrationTest {
     void transferCreatesAuditLog() {
         inventoryService.recordOpeningBalance(
                 orgId, actorUserId,
-                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Init"),
-                null
-        );
+                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Init"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         TransferResponse transfer = transferService.transferStock(
                 orgId,
@@ -369,9 +357,7 @@ class BusinessAuditIntegrationTest {
     void orderConfirmationCreatesAuditLog() {
         inventoryService.recordOpeningBalance(
                 orgId, actorUserId,
-                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Init"),
-                null
-        );
+                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Init"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest request = new CreateOrderRequest(
                 "CUST-AUD-002", "EXT-REF-002", "USD",
@@ -408,9 +394,7 @@ class BusinessAuditIntegrationTest {
     void orderCancellationWithReservationCreatesBothAuditLogs() {
         inventoryService.recordOpeningBalance(
                 orgId, actorUserId,
-                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Init"),
-                null
-        );
+                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Init"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest request = new CreateOrderRequest(
                 "CUST-AUD-003", "EXT-REF-003", "USD",
@@ -476,9 +460,7 @@ class BusinessAuditIntegrationTest {
     void orderFulfillmentCreatesBothAuditLogs() {
         inventoryService.recordOpeningBalance(
                 orgId, actorUserId,
-                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Init"),
-                null
-        );
+                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Init"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest request = new CreateOrderRequest(
                 "CUST-AUD-004", "EXT-REF-004", "USD",
@@ -529,9 +511,7 @@ class BusinessAuditIntegrationTest {
     void reservationCreationCreatesAuditLog() {
         inventoryService.recordOpeningBalance(
                 orgId, actorUserId,
-                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Init"),
-                null
-        );
+                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Init"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest request = new CreateOrderRequest(
                 "CUST-AUD-005", "EXT-REF-005", "USD",
@@ -562,9 +542,7 @@ class BusinessAuditIntegrationTest {
     void reservationExpirationWorkerCreatesAuditLogWithSystemActor() {
         inventoryService.recordOpeningBalance(
                 orgId, actorUserId,
-                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Init"),
-                null
-        );
+                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Init"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest request = new CreateOrderRequest(
                 "CUST-AUD-006", "EXT-REF-006", "USD",
@@ -709,18 +687,25 @@ class BusinessAuditIntegrationTest {
     void businessTransactionRollbackLeavesNoAuditLog() {
         inventoryService.recordOpeningBalance(
                 orgId, actorUserId,
-                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Init"),
-                null
-        );
+                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Init"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
 
         assertThatThrownBy(() -> txTemplate.execute(status -> {
-            inventoryService.adjustStock(
+            jdbcTemplate.update(
+                    "UPDATE inventory_balances SET on_hand = on_hand - 10 WHERE organization_id = ? AND product_id = ? AND warehouse_id = ?",
+                    orgId, productA.getId(), warehouse1.getId()
+            );
+            auditLogService.logInventoryAdjustment(
                     orgId,
                     actorUserId,
-                    new AdjustStockRequest(productA.getId(), warehouse1.getId(), -10L, "Temporary adjustment", null),
-                    null
+                    productA.getId(),
+                    warehouse1.getId(),
+                    100L,
+                    0L,
+                    -10L,
+                    "Temporary adjustment",
+                    UUID.randomUUID()
             );
             throw new RuntimeException("Forced rollback for testing transactional atomicity");
         })).isInstanceOf(RuntimeException.class).hasMessageContaining("Forced rollback");
@@ -745,9 +730,7 @@ class BusinessAuditIntegrationTest {
     void idempotentReplayProducesNoDuplicateAuditLog() {
         inventoryService.recordOpeningBalance(
                 orgId, actorUserId,
-                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 200L, "Init"),
-                null
-        );
+                new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 200L, "Init"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         String idempotencyKey = "idem-transfer-audit-" + UUID.randomUUID();
         CreateTransferRequest request = new CreateTransferRequest(

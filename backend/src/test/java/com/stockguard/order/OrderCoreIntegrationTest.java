@@ -18,6 +18,7 @@ import com.stockguard.product.service.ProductService;
 import com.stockguard.security.domain.User;
 import com.stockguard.security.repository.UserRepository;
 import com.stockguard.shared.exception.InvalidOperationException;
+import com.stockguard.shared.exception.ResourceConflictException;
 import com.stockguard.shared.exception.ResourceNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -461,7 +462,13 @@ class OrderCoreIntegrationTest {
         OrderResponse orderRes = orderFuture.get(10, TimeUnit.SECONDS);
         assertThat(orderRes).isNotNull();
 
-        // Now verify that after order is committed, product can be deactivated normally
+        // While the order is still PENDING, product deactivation is blocked under M3 guard
+        assertThatThrownBy(() -> productService.deactivateProduct(orgId, product1.getId()))
+                .isInstanceOf(ResourceConflictException.class)
+                .satisfies(ex -> assertThat(((ResourceConflictException) ex).getCode()).isEqualTo("PRODUCT_HAS_PENDING_ORDERS"));
+
+        // Once the order reaches a terminal status (FULFILLED), product can be deactivated cleanly
+        jdbcTemplate.update("UPDATE orders SET status = 'FULFILLED' WHERE id = ?", orderRes.id());
         ProductResponse deact = productService.deactivateProduct(orgId, product1.getId());
         assertThat(deact.active()).isFalse();
 

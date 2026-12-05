@@ -1,17 +1,20 @@
 package com.stockguard.warehouse.service;
 
 import com.stockguard.shared.exception.DuplicateResourceException;
+import com.stockguard.shared.exception.ResourceConflictException;
 import com.stockguard.shared.exception.ResourceNotFoundException;
 import com.stockguard.warehouse.domain.Warehouse;
 import com.stockguard.warehouse.dto.CreateWarehouseRequest;
 import com.stockguard.warehouse.dto.UpdateWarehouseRequest;
 import com.stockguard.warehouse.dto.WarehouseResponse;
+import com.stockguard.warehouse.repository.JdbcWarehouseOperations;
 import com.stockguard.warehouse.repository.WarehouseRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -95,7 +98,7 @@ class WarehouseServiceTest {
         UUID warehouseId = UUID.randomUUID();
         Warehouse warehouse = new Warehouse(orgId, "WH-IMMUTABLE", "Original WH", "Dock 1", 1);
         when(warehouseRepository.findByIdAndOrganizationId(warehouseId, orgId)).thenReturn(Optional.of(warehouse));
-        when(warehouseRepository.save(any(Warehouse.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(warehouseRepository.saveAndFlush(any(Warehouse.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         UpdateWarehouseRequest updateReq = new UpdateWarehouseRequest("Updated WH Name", "Dock 2", 5);
         WarehouseResponse response = warehouseService.updateWarehouse(orgId, warehouseId, updateReq);
@@ -107,18 +110,43 @@ class WarehouseServiceTest {
     }
 
     @Test
-    @DisplayName("Deactivate warehouse sets active flag to false without deleting row")
-    void deactivateWarehouseSetsActiveFalse() {
+    @DisplayName("Deactivate warehouse sets active flag to false without deleting row and activate restores active true")
+    void deactivateAndActivateWarehouseLifecycle() {
         UUID warehouseId = UUID.randomUUID();
         Warehouse warehouse = new Warehouse(orgId, "WH-DEACT", "Deactivate Me", null, 2);
         assertThat(warehouse.isActive()).isTrue();
 
         when(warehouseRepository.findByIdAndOrganizationId(warehouseId, orgId)).thenReturn(Optional.of(warehouse));
-        when(warehouseRepository.save(any(Warehouse.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(warehouseRepository.saveAndFlush(any(Warehouse.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         WarehouseResponse response = warehouseService.deactivateWarehouse(orgId, warehouseId);
-
         assertThat(response.active()).isFalse();
         verify(warehouseRepository, never()).delete(any());
+
+        WarehouseResponse reactivated = warehouseService.activateWarehouse(orgId, warehouseId);
+        assertThat(reactivated.active()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Deactivate warehouse blocks with WAREHOUSE_HAS_ACTIVE_STOCK when stock remains")
+    void deactivateWarehouseBlocksWithActiveStock() {
+        JdbcWarehouseOperations jdbcOps = mock(JdbcWarehouseOperations.class);
+        WarehouseService wiredService = new WarehouseService(warehouseRepository, jdbcOps, null);
+        UUID warehouseId = UUID.randomUUID();
+        Warehouse warehouse = new Warehouse(orgId, "WH-BUSY", "Busy WH", null, 1);
+
+        when(jdbcOps.lockWarehouseForUpdate(orgId, warehouseId)).thenReturn(true);
+        when(warehouseRepository.findByIdAndOrganizationId(warehouseId, orgId)).thenReturn(Optional.of(warehouse));
+        when(jdbcOps.lockAndSummarizeStock(orgId, warehouseId))
+                .thenReturn(new JdbcWarehouseOperations.WarehouseStockSummary(2, new BigDecimal("15.25"), BigDecimal.ZERO));
+
+        assertThatThrownBy(() -> wiredService.deactivateWarehouse(orgId, warehouseId))
+                .isInstanceOf(ResourceConflictException.class)
+                .satisfies(ex -> {
+                    ResourceConflictException conflict = (ResourceConflictException) ex;
+                    assertThat(conflict.getCode()).isEqualTo("WAREHOUSE_HAS_ACTIVE_STOCK");
+                    assertThat(conflict.getDetails()).containsEntry("affectedSkuCount", 2);
+                    assertThat(conflict.getDetails()).containsEntry("totalOnHand", "15.25");
+                });
     }
 }

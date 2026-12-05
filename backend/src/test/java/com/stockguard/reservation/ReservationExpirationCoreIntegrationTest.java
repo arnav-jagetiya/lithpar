@@ -151,7 +151,7 @@ class ReservationExpirationCoreIntegrationTest {
     @Test
     @DisplayName("A1-A6 & A8: Expired pending order with active reservation expires cleanly with (0, -Q) deltas and reconciles")
     void expiredPendingOrderExpiresCleanly() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-EXP-1", null, "USD",
@@ -205,8 +205,8 @@ class ReservationExpirationCoreIntegrationTest {
     @Test
     @DisplayName("A7: Split allocations across multiple warehouses are released correctly upon expiration")
     void splitAllocationsAcrossWarehousesReleasedCorrectly() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 15L, "WH1 Stock"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse2.getId(), 25L, "WH2 Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 15L, "WH1 Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse2.getId(), 25L, "WH2 Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Request 30 units: allocates 15 from WH1 (priority 10) and 15 from WH2 (priority 20)
         CreateOrderRequest orderReq = new CreateOrderRequest(
@@ -245,7 +245,7 @@ class ReservationExpirationCoreIntegrationTest {
     @Test
     @DisplayName("B9: Confirmed order with expires_at = NULL remains untouched")
     void confirmedOrderWithNullExpiresAtRemainsUntouched() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-CONF", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), null);
         reservationService.createReservation(orgId, actorUserId, order.id(), null);
@@ -264,7 +264,7 @@ class ReservationExpirationCoreIntegrationTest {
     @Test
     @DisplayName("B10: Pending order with future expiry remains untouched")
     void pendingOrderWithFutureExpiryRemainsUntouched() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-FUTURE", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), null);
         reservationService.createReservation(orgId, actorUserId, order.id(), null);
@@ -285,7 +285,7 @@ class ReservationExpirationCoreIntegrationTest {
     @Test
     @DisplayName("B11: Cancelled order remains untouched")
     void cancelledOrderRemainsUntouched() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-CANC", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), null);
         ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
@@ -304,7 +304,7 @@ class ReservationExpirationCoreIntegrationTest {
     @Test
     @DisplayName("B12: Fulfilled order remains untouched")
     void fulfilledOrderRemainsUntouched() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-FULF", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), null);
         ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
@@ -324,7 +324,7 @@ class ReservationExpirationCoreIntegrationTest {
     @Test
     @DisplayName("B13: Already expired order is not processed again")
     void alreadyExpiredOrderNotProcessedAgain() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-EXP-TWICE", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), null);
         ReservationResponse res = reservationService.createReservation(orgId, actorUserId, order.id(), null);
@@ -342,7 +342,7 @@ class ReservationExpirationCoreIntegrationTest {
     @Test
     @DisplayName("B14 & B15: Order without an active reservation is not processed and no zero-delta ledgers are created")
     void orderWithoutActiveReservationNotProcessed() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 50L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         OrderResponse order = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-NO-RES", null, "USD", List.of(new OrderItemRequest(productA.getId(), 10L, new BigDecimal("10.0000")))), null);
 
@@ -362,7 +362,7 @@ class ReservationExpirationCoreIntegrationTest {
     @Test
     @DisplayName("C16-C18: Failure after partial inventory mutation rolls back candidate completely, leaving it eligible for later retry")
     void transactionalRollbackOnCandidateFailureAndSuccessfulRetry() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 100L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         CreateOrderRequest orderReq = new CreateOrderRequest(
                 "CUST-ROLLBACK", null, "USD",
@@ -419,8 +419,8 @@ class ReservationExpirationCoreIntegrationTest {
     @Test
     @DisplayName("C19: Failure for one candidate does not roll back another successfully processed candidate")
     void candidateFailureDoesNotRollbackOtherCandidates() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 200L, "Stock A"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productB.getId(), warehouse1.getId(), 200L, "Stock B"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 200L, "Stock A"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productB.getId(), warehouse1.getId(), 200L, "Stock B"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Candidate 1 (product A, will fail due to corrupted balance)
         OrderResponse o1 = orderService.createOrder(orgId, actorUserId, new CreateOrderRequest("CUST-FAIL-1", null, "USD", List.of(new OrderItemRequest(productA.getId(), 20L, new BigDecimal("10.0000")))), null);
@@ -459,7 +459,7 @@ class ReservationExpirationCoreIntegrationTest {
     @Test
     @DisplayName("E27-E28: Batch never processes more than configured maximum and additional candidates are processed in next sweep")
     void batchNeverExceedsConfiguredMaximumAndSubsequentSweepsProcessRemainder() {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 500L, "Stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productA.getId(), warehouse1.getId(), 500L, "Stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Set batch size to 3
         int originalBatchSize = reservationProperties.getExpiration().getBatchSize();

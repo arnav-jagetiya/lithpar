@@ -1,9 +1,12 @@
 package com.stockguard.inventory.dto;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.stockguard.inventory.domain.DiscrepancyStatus;
 import com.stockguard.inventory.domain.DiscrepancyType;
 import com.stockguard.inventory.domain.ResolutionSource;
+import com.stockguard.shared.jackson.QuantityPlainStringSerializer;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -14,10 +17,14 @@ public record DiscrepancyResponse(
         UUID warehouseId,
         DiscrepancyType discrepancyType,
         DiscrepancyStatus status,
-        long observedBalanceOnHand,
-        long observedLedgerOnHand,
-        long observedBalanceReserved,
-        long observedLedgerReserved,
+        @JsonSerialize(using = QuantityPlainStringSerializer.class)
+        BigDecimal observedBalanceOnHand,
+        @JsonSerialize(using = QuantityPlainStringSerializer.class)
+        BigDecimal observedLedgerOnHand,
+        @JsonSerialize(using = QuantityPlainStringSerializer.class)
+        BigDecimal observedBalanceReserved,
+        @JsonSerialize(using = QuantityPlainStringSerializer.class)
+        BigDecimal observedLedgerReserved,
         int consecutiveDetectionCount,
         Instant firstDetectedAt,
         Instant lastDetectedAt,

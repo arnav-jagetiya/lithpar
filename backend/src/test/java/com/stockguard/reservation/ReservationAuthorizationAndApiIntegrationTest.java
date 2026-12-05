@@ -161,7 +161,7 @@ class ReservationAuthorizationAndApiIntegrationTest {
         product = productRepository.save(new Product(orgId, "P-AUTH-" + UUID.randomUUID().toString().substring(0, 5), "Auth Prod", null));
 
         // Seed ample stock
-        inventoryService.recordOpeningBalance(orgId, adminUserId, new OpeningBalanceRequest(product.getId(), warehouse.getId(), 500L, "Initial stock"), null);
+        inventoryService.recordOpeningBalance(orgId, adminUserId, new OpeningBalanceRequest(product.getId(), warehouse.getId(), 500L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
     }
 
     @Test

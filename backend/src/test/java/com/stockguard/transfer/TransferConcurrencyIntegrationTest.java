@@ -122,7 +122,7 @@ class TransferConcurrencyIntegrationTest {
     @DisplayName("Concurrent transfers competing for limited stock preserve exact inventory bounds without overdrawing")
     void concurrentTransfersCompeteForStock() throws Exception {
         // Initial stock = 100 at warehouse1
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), warehouse1.getId(), 100L, "Initial stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), warehouse1.getId(), 100L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // 10 concurrent threads each attempting to transfer 20 units (total demand = 200, supply = 100)
         int threadCount = 10;
@@ -181,8 +181,8 @@ class TransferConcurrencyIntegrationTest {
     @DisplayName("Opposite-direction transfers between two warehouses execute without deadlocks due to canonical lock ordering")
     void oppositeDirectionTransfersPreventDeadlock() throws Exception {
         // Establish 100 units at warehouse 1 and 100 units at warehouse 2
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), warehouse1.getId(), 100L, "Initial stock"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), warehouse2.getId(), 100L, "Initial stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), warehouse1.getId(), 100L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), warehouse2.getId(), 100L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         int transfersPerDirection = 6;
         int totalThreads = transfersPerDirection * 2;
@@ -264,10 +264,10 @@ class TransferConcurrencyIntegrationTest {
     @Test
     @DisplayName("Multi-product opposite-direction transfers preserve lock-ordering consistency and physical conservation")
     void multiProductOppositeDirectionTransfers() throws Exception {
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), warehouse1.getId(), 100L, "Initial stock"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product2.getId(), warehouse1.getId(), 100L, "Initial stock"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), warehouse2.getId(), 100L, "Initial stock"), null);
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product2.getId(), warehouse2.getId(), 100L, "Initial stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), warehouse1.getId(), 100L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product2.getId(), warehouse1.getId(), 100L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product1.getId(), warehouse2.getId(), 100L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product2.getId(), warehouse2.getId(), 100L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         int iterations = 4;
         int totalThreads = iterations * 2;

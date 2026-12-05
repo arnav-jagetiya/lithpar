@@ -31,7 +31,7 @@ public class WarehouseController {
     @PreAuthorize("hasAuthority('warehouse:manage')")
     public ResponseEntity<WarehouseResponse> createWarehouse(@Valid @RequestBody CreateWarehouseRequest request) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
-        WarehouseResponse response = warehouseService.createWarehouse(context.organizationId(), request);
+        WarehouseResponse response = warehouseService.createWarehouse(context.organizationId(), context.userId(), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -61,7 +61,15 @@ public class WarehouseController {
             @Valid @RequestBody UpdateWarehouseRequest request
     ) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
-        WarehouseResponse response = warehouseService.updateWarehouse(context.organizationId(), warehouseId, request);
+        WarehouseResponse response = warehouseService.updateWarehouse(context.organizationId(), context.userId(), warehouseId, request);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/{warehouseId}/activate")
+    @PreAuthorize("hasAuthority('warehouse:manage')")
+    public ResponseEntity<WarehouseResponse> activateWarehouse(@PathVariable UUID warehouseId) {
+        OrganizationContext context = OrganizationContextHolder.requireContext();
+        WarehouseResponse response = warehouseService.activateWarehouse(context.organizationId(), context.userId(), warehouseId);
         return ResponseEntity.ok(response);
     }
 
@@ -69,7 +77,7 @@ public class WarehouseController {
     @PreAuthorize("hasAuthority('warehouse:manage')")
     public ResponseEntity<WarehouseResponse> deactivateWarehouse(@PathVariable UUID warehouseId) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
-        WarehouseResponse response = warehouseService.deactivateWarehouse(context.organizationId(), warehouseId);
+        WarehouseResponse response = warehouseService.deactivateWarehouse(context.organizationId(), context.userId(), warehouseId);
         return ResponseEntity.ok(response);
     }
 }

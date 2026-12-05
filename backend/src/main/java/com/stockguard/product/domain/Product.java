@@ -1,9 +1,13 @@
 package com.stockguard.product.domain;
 
+import com.stockguard.shared.exception.InvalidOperationException;
+import com.stockguard.shared.validation.NumericQuantityValidator;
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -12,6 +16,11 @@ import java.util.UUID;
 @Entity
 @Table(name = "products")
 public class Product {
+
+    public static final String DEFAULT_BASE_UOM = "UNIT";
+    public static final Set<String> ALLOWED_BASE_UOMS = Set.of(
+            "UNIT", "PCS", "BOX", "CARTON", "CASE", "PACK", "KG", "G", "L", "ML", "M"
+    );
 
     @Id
     @GeneratedValue(strategy = GenerationType.AUTO)
@@ -32,6 +41,15 @@ public class Product {
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
+    @Column(name = "base_uom", nullable = false, length = 20)
+    private String baseUom = DEFAULT_BASE_UOM;
+
+    @Column(name = "allow_fractional", nullable = false)
+    private boolean allowFractional = false;
+
+    @Column(name = "reorder_threshold", nullable = false, precision = 19, scale = 4)
+    private BigDecimal reorderThreshold = BigDecimal.ZERO;
+
     @Column(name = "active", nullable = false)
     private boolean active = true;
 
@@ -46,14 +64,49 @@ public class Product {
     }
 
     public Product(UUID organizationId, String sku, String name, String description) {
+        this(organizationId, sku, name, description, DEFAULT_BASE_UOM, false, BigDecimal.ZERO);
+    }
+
+    public Product(
+            UUID organizationId,
+            String sku,
+            String name,
+            String description,
+            String baseUom,
+            boolean allowFractional,
+            BigDecimal reorderThreshold
+    ) {
         this.organizationId = Objects.requireNonNull(organizationId, "organizationId must not be null");
         this.sku = validateSku(sku);
         this.normalizedSku = normalizeSku(sku);
         this.name = validateName(name);
         this.description = description;
+        this.baseUom = normalizeAndValidateBaseUom(baseUom);
+        this.allowFractional = allowFractional;
+        this.reorderThreshold = validateReorderThreshold(reorderThreshold, this.allowFractional);
         this.active = true;
         this.createdAt = Instant.now();
         this.updatedAt = Instant.now();
+    }
+
+    public static String normalizeAndValidateBaseUom(String rawBaseUom) {
+        if (rawBaseUom == null || rawBaseUom.isBlank()) {
+            return DEFAULT_BASE_UOM;
+        }
+        String normalized = rawBaseUom.trim().toUpperCase(Locale.ROOT);
+        if (!ALLOWED_BASE_UOMS.contains(normalized)) {
+            throw new InvalidOperationException(
+                    "Unsupported baseUom '" + rawBaseUom + "'. Allowed values: " + ALLOWED_BASE_UOMS
+            );
+        }
+        return normalized;
+    }
+
+    public static BigDecimal validateReorderThreshold(BigDecimal threshold, boolean allowFractional) {
+        if (threshold == null) {
+            return BigDecimal.ZERO;
+        }
+        return NumericQuantityValidator.validateNonNegative(threshold, "reorderThreshold", allowFractional);
     }
 
     public static String normalizeSku(String rawSku) {
@@ -86,8 +139,21 @@ public class Product {
     }
 
     public void updateDetails(String newName, String newDescription) {
+        updateDetails(newName, newDescription, this.baseUom, this.allowFractional, this.reorderThreshold);
+    }
+
+    public void updateDetails(
+            String newName,
+            String newDescription,
+            String newBaseUom,
+            boolean newAllowFractional,
+            BigDecimal newReorderThreshold
+    ) {
         this.name = validateName(newName);
         this.description = newDescription;
+        this.baseUom = normalizeAndValidateBaseUom(newBaseUom);
+        this.allowFractional = newAllowFractional;
+        this.reorderThreshold = validateReorderThreshold(newReorderThreshold, newAllowFractional);
         this.updatedAt = Instant.now();
     }
 
@@ -123,6 +189,18 @@ public class Product {
 
     public String getDescription() {
         return description;
+    }
+
+    public String getBaseUom() {
+        return baseUom;
+    }
+
+    public boolean isAllowFractional() {
+        return allowFractional;
+    }
+
+    public BigDecimal getReorderThreshold() {
+        return NumericQuantityValidator.normalize(reorderThreshold);
     }
 
     public boolean isActive() {

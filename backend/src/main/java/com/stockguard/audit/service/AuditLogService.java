@@ -4,6 +4,7 @@ import com.stockguard.audit.domain.AuditAction;
 import com.stockguard.audit.domain.AuditEntityType;
 import com.stockguard.audit.domain.AuditLog;
 import com.stockguard.audit.repository.JdbcAuditLogOperations;
+import com.stockguard.shared.validation.NumericQuantityValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -52,23 +53,45 @@ public class AuditLogService {
             String reason,
             UUID transactionId
     ) {
+        logInventoryAdjustment(
+                organizationId, actorUserId, productId, warehouseId,
+                BigDecimal.valueOf(beforeOnHand), BigDecimal.valueOf(beforeReserved),
+                BigDecimal.valueOf(onHandDelta), reason, transactionId
+        );
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void logInventoryAdjustment(
+            UUID organizationId,
+            UUID actorUserId,
+            UUID productId,
+            UUID warehouseId,
+            BigDecimal beforeOnHand,
+            BigDecimal beforeReserved,
+            BigDecimal onHandDelta,
+            String reason,
+            UUID transactionId
+    ) {
         Objects.requireNonNull(organizationId, "organizationId must not be null");
         Objects.requireNonNull(actorUserId, "actorUserId must not be null for user-initiated stock adjustment");
         Objects.requireNonNull(productId, "productId must not be null");
         Objects.requireNonNull(warehouseId, "warehouseId must not be null");
+        BigDecimal beforeOnHandNorm = NumericQuantityValidator.normalize(Objects.requireNonNull(beforeOnHand));
+        BigDecimal beforeReservedNorm = NumericQuantityValidator.normalize(Objects.requireNonNull(beforeReserved));
+        BigDecimal deltaNorm = NumericQuantityValidator.normalize(Objects.requireNonNull(onHandDelta));
 
         Map<String, Object> beforeState = new LinkedHashMap<>();
-        beforeState.put("on_hand", beforeOnHand);
-        beforeState.put("reserved", beforeReserved);
+        beforeState.put("on_hand", beforeOnHandNorm);
+        beforeState.put("reserved", beforeReservedNorm);
 
         Map<String, Object> afterState = new LinkedHashMap<>();
-        afterState.put("on_hand", beforeOnHand + onHandDelta);
-        afterState.put("reserved", beforeReserved);
+        afterState.put("on_hand", NumericQuantityValidator.normalize(beforeOnHandNorm.add(deltaNorm)));
+        afterState.put("reserved", beforeReservedNorm);
 
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("productId", productId.toString());
         metadata.put("warehouseId", warehouseId.toString());
-        metadata.put("onHandDelta", onHandDelta);
+        metadata.put("onHandDelta", deltaNorm);
         metadata.put("reason", reason);
         if (transactionId != null) {
             metadata.put("transactionId", transactionId.toString());
@@ -112,23 +135,45 @@ public class AuditLogService {
             String notes,
             UUID transactionId
     ) {
+        logOpeningBalance(
+                organizationId, actorUserId, productId, warehouseId,
+                BigDecimal.valueOf(beforeOnHand), BigDecimal.valueOf(beforeReserved),
+                BigDecimal.valueOf(onHand), notes, transactionId
+        );
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void logOpeningBalance(
+            UUID organizationId,
+            UUID actorUserId,
+            UUID productId,
+            UUID warehouseId,
+            BigDecimal beforeOnHand,
+            BigDecimal beforeReserved,
+            BigDecimal onHand,
+            String notes,
+            UUID transactionId
+    ) {
         Objects.requireNonNull(organizationId, "organizationId must not be null");
         Objects.requireNonNull(actorUserId, "actorUserId must not be null for user-initiated opening balance");
         Objects.requireNonNull(productId, "productId must not be null");
         Objects.requireNonNull(warehouseId, "warehouseId must not be null");
+        BigDecimal beforeOnHandNorm = NumericQuantityValidator.normalize(Objects.requireNonNull(beforeOnHand));
+        BigDecimal beforeReservedNorm = NumericQuantityValidator.normalize(Objects.requireNonNull(beforeReserved));
+        BigDecimal onHandNorm = NumericQuantityValidator.normalize(Objects.requireNonNull(onHand));
 
         Map<String, Object> beforeState = new LinkedHashMap<>();
-        beforeState.put("on_hand", beforeOnHand);
-        beforeState.put("reserved", beforeReserved);
+        beforeState.put("on_hand", beforeOnHandNorm);
+        beforeState.put("reserved", beforeReservedNorm);
 
         Map<String, Object> afterState = new LinkedHashMap<>();
-        afterState.put("on_hand", onHand);
-        afterState.put("reserved", 0L);
+        afterState.put("on_hand", onHandNorm);
+        afterState.put("reserved", BigDecimal.ZERO);
 
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("productId", productId.toString());
         metadata.put("warehouseId", warehouseId.toString());
-        metadata.put("onHand", onHand);
+        metadata.put("onHand", onHandNorm);
         if (notes != null && !notes.isBlank()) {
             metadata.put("notes", notes);
         }
@@ -174,23 +219,46 @@ public class AuditLogService {
             String notes,
             UUID transactionId
     ) {
+        logStockReceipt(
+                organizationId, actorUserId, productId, warehouseId,
+                BigDecimal.valueOf(beforeOnHand), BigDecimal.valueOf(beforeReserved),
+                BigDecimal.valueOf(quantityReceived), referenceId, notes, transactionId
+        );
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void logStockReceipt(
+            UUID organizationId,
+            UUID actorUserId,
+            UUID productId,
+            UUID warehouseId,
+            BigDecimal beforeOnHand,
+            BigDecimal beforeReserved,
+            BigDecimal quantityReceived,
+            String referenceId,
+            String notes,
+            UUID transactionId
+    ) {
         Objects.requireNonNull(organizationId, "organizationId must not be null");
         Objects.requireNonNull(actorUserId, "actorUserId must not be null for user-initiated stock receipt");
         Objects.requireNonNull(productId, "productId must not be null");
         Objects.requireNonNull(warehouseId, "warehouseId must not be null");
+        BigDecimal beforeOnHandNorm = NumericQuantityValidator.normalize(Objects.requireNonNull(beforeOnHand));
+        BigDecimal beforeReservedNorm = NumericQuantityValidator.normalize(Objects.requireNonNull(beforeReserved));
+        BigDecimal qtyNorm = NumericQuantityValidator.normalize(Objects.requireNonNull(quantityReceived));
 
         Map<String, Object> beforeState = new LinkedHashMap<>();
-        beforeState.put("on_hand", beforeOnHand);
-        beforeState.put("reserved", beforeReserved);
+        beforeState.put("on_hand", beforeOnHandNorm);
+        beforeState.put("reserved", beforeReservedNorm);
 
         Map<String, Object> afterState = new LinkedHashMap<>();
-        afterState.put("on_hand", beforeOnHand + quantityReceived);
-        afterState.put("reserved", beforeReserved);
+        afterState.put("on_hand", NumericQuantityValidator.normalize(beforeOnHandNorm.add(qtyNorm)));
+        afterState.put("reserved", beforeReservedNorm);
 
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("productId", productId.toString());
         metadata.put("warehouseId", warehouseId.toString());
-        metadata.put("quantityReceived", quantityReceived);
+        metadata.put("quantityReceived", qtyNorm);
         if (referenceId != null && !referenceId.isBlank()) {
             metadata.put("referenceId", referenceId);
         }
@@ -828,7 +896,6 @@ public class AuditLogService {
             Map<String, Object> metadata
     ) {
         Objects.requireNonNull(organizationId, "organizationId must not be null");
-        Objects.requireNonNull(actorUserId, "actorUserId must not be null");
         Objects.requireNonNull(productId, "productId must not be null");
         Objects.requireNonNull(action, "action must not be null");
 
@@ -856,7 +923,6 @@ public class AuditLogService {
             Map<String, Object> metadata
     ) {
         Objects.requireNonNull(organizationId, "organizationId must not be null");
-        Objects.requireNonNull(actorUserId, "actorUserId must not be null");
         Objects.requireNonNull(warehouseId, "warehouseId must not be null");
         Objects.requireNonNull(action, "action must not be null");
 

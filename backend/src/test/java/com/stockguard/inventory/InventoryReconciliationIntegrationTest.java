@@ -16,6 +16,7 @@ import com.stockguard.product.domain.Product;
 import com.stockguard.product.repository.ProductRepository;
 import com.stockguard.security.domain.User;
 import com.stockguard.security.repository.UserRepository;
+import com.stockguard.testutil.TestIdempotency;
 import com.stockguard.warehouse.domain.Warehouse;
 import com.stockguard.warehouse.repository.WarehouseRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +32,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -114,9 +116,9 @@ class InventoryReconciliationIntegrationTest {
     @DisplayName("Mathematical reconciliation reports zero discrepancies when balances match ledger sum")
     void reconciliationReportsZeroDiscrepanciesWhenConsistent() {
         // Record opening balance of 100
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productId, warehouseId, 100L, "Initial"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productId, warehouseId, 100L, "Initial"), com.stockguard.testutil.TestIdempotency.nextKey());
         // Receive 50
-        inventoryService.receiveStock(orgId, actorUserId, new ReceiveStockRequest(productId, warehouseId, 50L, null, "PO-1"), null);
+        inventoryService.receiveStock(orgId, actorUserId, new ReceiveStockRequest(productId, warehouseId, 50L, null, "PO-1"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         ReconciliationReport report = reconciliationService.reconcile(orgId);
 
@@ -129,7 +131,7 @@ class InventoryReconciliationIntegrationTest {
     @DisplayName("Mathematical reconciliation detects delta mismatch when balance is tampered without ledger history")
     void reconciliationDetectsDeltaMismatchOnTamperedBalance() {
         // Record 50 units
-        inventoryService.receiveStock(orgId, actorUserId, new ReceiveStockRequest(productId, warehouseId, 50L, null, "PO-1"), null);
+        inventoryService.receiveStock(orgId, actorUserId, new ReceiveStockRequest(productId, warehouseId, 50L, null, "PO-1"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Tamper directly with the balance row (simulate data corruption)
         jdbcTemplate.update(
@@ -145,8 +147,8 @@ class InventoryReconciliationIntegrationTest {
         var discrepancy = report.discrepancies().get(0);
         assertThat(discrepancy.productId()).isEqualTo(productId);
         assertThat(discrepancy.warehouseId()).isEqualTo(warehouseId);
-        assertThat(discrepancy.balanceOnHand()).isEqualTo(999L);
-        assertThat(discrepancy.ledgerOnHandSum()).isEqualTo(50L);
+        assertThat(discrepancy.balanceOnHand()).isEqualByComparingTo("999");
+        assertThat(discrepancy.ledgerOnHandSum()).isEqualByComparingTo("50");
         assertThat(discrepancy.discrepancyType()).isEqualTo("DELTA_MISMATCH");
 
         // Verify that reconciliation is strictly read-only and did not modify the balance
@@ -186,5 +188,30 @@ class InventoryReconciliationIntegrationTest {
         assertThat(report.reconciledAt()).isNotNull();
         assertThat(report.reconciledAt()).isAfterOrEqualTo(dbTimeBefore);
         assertThat(report.reconciledAt()).isBeforeOrEqualTo(dbTimeAfter);
+    }
+
+    @Test
+    @DisplayName("Mathematical reconciliation detects sub-integer 0.2500 fractional discrepancy accurately")
+    void reconciliationDetectsFractionalDiscrepancy() {
+        Product fracProd = productRepository.save(new Product(
+                orgId, "SKU-RECON-KG-" + UUID.randomUUID().toString().substring(0, 6), "Bulk Item", null,
+                "KG", true, BigDecimal.ZERO
+        ));
+        inventoryService.receiveStock(
+                orgId, actorUserId,
+                new ReceiveStockRequest(fracProd.getId(), warehouseId, new BigDecimal("10.5000"), null, "PO-FRAC"),
+                TestIdempotency.nextKey()
+        );
+
+        jdbcTemplate.update(
+                "UPDATE inventory_balances SET on_hand = 10.7500 WHERE organization_id = ? AND product_id = ? AND warehouse_id = ?",
+                orgId, fracProd.getId(), warehouseId
+        );
+
+        ReconciliationReport report = reconciliationService.reconcile(orgId);
+        assertThat(report.discrepantBalances()).isEqualTo(1);
+        assertThat(report.discrepancies()).hasSize(1);
+        assertThat(report.discrepancies().get(0).balanceOnHand()).isEqualByComparingTo("10.75");
+        assertThat(report.discrepancies().get(0).ledgerOnHandSum()).isEqualByComparingTo("10.5");
     }
 }

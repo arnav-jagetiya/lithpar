@@ -673,8 +673,8 @@ class DiscrepancyPersistenceAndSyncIntegrationTest {
         // 1. Tx1 runs and captures D1 at version 3 in its REPEATABLE READ snapshot
         ReconciliationReport tx1Report = reconciliationService.reconcile(orgId);
         assertThat(tx1Report.discrepancies()).hasSize(1);
-        assertThat(tx1Report.discrepancies().get(0).balanceOnHand()).isEqualTo(100);
-        assertThat(tx1Report.discrepancies().get(0).ledgerOnHandSum()).isEqualTo(80);
+        assertThat(tx1Report.discrepancies().get(0).balanceOnHand()).isEqualByComparingTo("100");
+        assertThat(tx1Report.discrepancies().get(0).ledgerOnHandSum()).isEqualByComparingTo("80");
 
         // 2. Concurrently, a separate transaction detects newer observations (150, 120) and advances D1 to version 4
         CountDownLatch concurrentTxDone = new CountDownLatch(1);

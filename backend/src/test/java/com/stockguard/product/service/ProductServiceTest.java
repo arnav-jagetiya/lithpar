@@ -4,14 +4,18 @@ import com.stockguard.product.domain.Product;
 import com.stockguard.product.dto.CreateProductRequest;
 import com.stockguard.product.dto.ProductResponse;
 import com.stockguard.product.dto.UpdateProductRequest;
+import com.stockguard.product.repository.JdbcProductOperations;
 import com.stockguard.product.repository.ProductRepository;
 import com.stockguard.shared.exception.DuplicateResourceException;
+import com.stockguard.shared.exception.InvalidOperationException;
+import com.stockguard.shared.exception.ResourceConflictException;
 import com.stockguard.shared.exception.ResourceNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -95,7 +99,7 @@ class ProductServiceTest {
         UUID productId = UUID.randomUUID();
         Product product = new Product(orgId, "SKU-IMMUTABLE", "Original Name", "Original Desc");
         when(productRepository.findByIdAndOrganizationId(productId, orgId)).thenReturn(Optional.of(product));
-        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(productRepository.saveAndFlush(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         UpdateProductRequest updateReq = new UpdateProductRequest("Updated Name", "Updated Desc");
         ProductResponse response = productService.updateProduct(orgId, productId, updateReq);
@@ -113,11 +117,76 @@ class ProductServiceTest {
         assertThat(product.isActive()).isTrue();
 
         when(productRepository.findByIdAndOrganizationId(productId, orgId)).thenReturn(Optional.of(product));
-        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(productRepository.saveAndFlush(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         ProductResponse response = productService.deactivateProduct(orgId, productId);
 
         assertThat(response.active()).isFalse();
         verify(productRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("Create product supports UOM, allowFractional, and decimal reorderThreshold while rejecting invalid UOM and discrete fraction")
+    void createProductUomAndDecimalValidation() {
+        CreateProductRequest validReq = new CreateProductRequest(
+                "SKU-FLOUR", "Bulk Flour", "25kg bag", "kg", true, new BigDecimal("12.5000")
+        );
+        when(productRepository.existsByOrganizationIdAndNormalizedSku(orgId, "SKU-FLOUR")).thenReturn(false);
+        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ProductResponse validResp = productService.createProduct(orgId, validReq);
+        assertThat(validResp.baseUom()).isEqualTo("KG");
+        assertThat(validResp.allowFractional()).isTrue();
+        assertThat(validResp.reorderThreshold()).isEqualByComparingTo("12.5");
+
+        CreateProductRequest badUom = new CreateProductRequest("SKU-BAD-UOM", "Bad UOM", null, "GALLON", true, BigDecimal.ONE);
+        assertThatThrownBy(() -> productService.createProduct(orgId, badUom))
+                .isInstanceOf(InvalidOperationException.class)
+                .hasMessageContaining("Unsupported baseUom");
+
+        CreateProductRequest badDiscreteThreshold = new CreateProductRequest(
+                "SKU-DISCRETE", "Discrete SKU", null, "UNIT", false, new BigDecimal("2.5")
+        );
+        assertThatThrownBy(() -> productService.createProduct(orgId, badDiscreteThreshold))
+                .isInstanceOf(InvalidOperationException.class)
+                .hasMessageContaining("does not permit fractional quantities");
+    }
+
+    @Test
+    @DisplayName("Product update rejects baseUom or allowFractional change when history exists and blocks deactivation on stock or pending orders")
+    void productConflictGuards() {
+        JdbcProductOperations jdbcOps = mock(JdbcProductOperations.class);
+        ProductService wiredService = new ProductService(productRepository, jdbcOps, null);
+        UUID productId = UUID.randomUUID();
+        Product product = new Product(orgId, "SKU-GUARD", "Guard", null, "UNIT", false, BigDecimal.TEN);
+
+        when(jdbcOps.lockProductForUpdate(orgId, productId)).thenReturn(true);
+        when(productRepository.findByIdAndOrganizationId(productId, orgId)).thenReturn(Optional.of(product));
+        when(jdbcOps.hasUsageHistory(orgId, productId)).thenReturn(true);
+
+        assertThatThrownBy(() -> wiredService.updateProduct(
+                orgId, productId, new UpdateProductRequest("Guard", null, "KG", false, BigDecimal.TEN)
+        )).isInstanceOf(ResourceConflictException.class)
+                .satisfies(ex -> assertThat(((ResourceConflictException) ex).getCode()).isEqualTo("PRODUCT_UOM_IMMUTABLE"));
+
+        when(jdbcOps.lockAndSummarizeStock(orgId, productId))
+                .thenReturn(new JdbcProductOperations.ProductStockSummary(new BigDecimal("5.5"), BigDecimal.ZERO));
+
+        assertThatThrownBy(() -> wiredService.deactivateProduct(orgId, productId))
+                .isInstanceOf(ResourceConflictException.class)
+                .satisfies(ex -> assertThat(((ResourceConflictException) ex).getCode()).isEqualTo("PRODUCT_HAS_ACTIVE_STOCK"));
+
+        when(jdbcOps.lockAndSummarizeStock(orgId, productId))
+                .thenReturn(new JdbcProductOperations.ProductStockSummary(BigDecimal.ZERO, BigDecimal.ZERO));
+        UUID pendingOrderId = UUID.randomUUID();
+        when(jdbcOps.findPendingOrderIdsForProduct(orgId, productId)).thenReturn(List.of(pendingOrderId));
+
+        assertThatThrownBy(() -> wiredService.deactivateProduct(orgId, productId))
+                .isInstanceOf(ResourceConflictException.class)
+                .satisfies(ex -> {
+                    ResourceConflictException conflict = (ResourceConflictException) ex;
+                    assertThat(conflict.getCode()).isEqualTo("PRODUCT_HAS_PENDING_ORDERS");
+                    assertThat(conflict.getDetails()).containsEntry("blockingOrderCount", 1);
+                });
     }
 }

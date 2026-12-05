@@ -1,13 +1,18 @@
 package com.stockguard.inventory.controller;
 
-import com.stockguard.inventory.dto.*;
+import com.stockguard.inventory.dto.AdjustStockRequest;
+import com.stockguard.inventory.dto.InventoryBalanceResponse;
+import com.stockguard.inventory.dto.InventoryTransactionResponse;
+import com.stockguard.inventory.dto.OpeningBalanceRequest;
+import com.stockguard.inventory.dto.ReceiveStockRequest;
+import com.stockguard.inventory.dto.ReconciliationReport;
 import com.stockguard.inventory.service.InventoryReconciliationService;
 import com.stockguard.inventory.service.InventoryService;
 import com.stockguard.security.context.OrganizationContext;
 import com.stockguard.security.context.OrganizationContextHolder;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Profile;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -63,50 +68,50 @@ public class InventoryController {
 
     @PostMapping("/opening-balances")
     @PreAuthorize("hasAuthority('inventory:receive')")
-    public ResponseEntity<InventoryTransactionResponse> recordOpeningBalance(
+    public ResponseEntity<?> recordOpeningBalance(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
-            @Valid @RequestBody OpeningBalanceRequest request
+            @Valid @RequestBody OpeningBalanceRequest request,
+            HttpServletRequest httpRequest
     ) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
-        InventoryTransactionResponse response = inventoryService.recordOpeningBalance(
+        return inventoryService.recordOpeningBalanceOutcome(
                 context.organizationId(),
                 context.userId(),
                 request,
                 idempotencyKey
-        );
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        ).toResponseEntity(httpRequest.getRequestURI());
     }
 
     @PostMapping("/receipts")
     @PreAuthorize("hasAuthority('inventory:receive')")
-    public ResponseEntity<InventoryTransactionResponse> receiveStock(
+    public ResponseEntity<?> receiveStock(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
-            @Valid @RequestBody ReceiveStockRequest request
+            @Valid @RequestBody ReceiveStockRequest request,
+            HttpServletRequest httpRequest
     ) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
-        InventoryTransactionResponse response = inventoryService.receiveStock(
+        return inventoryService.receiveStockOutcome(
                 context.organizationId(),
                 context.userId(),
                 request,
                 idempotencyKey
-        );
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        ).toResponseEntity(httpRequest.getRequestURI());
     }
 
     @PostMapping("/adjustments")
     @PreAuthorize("hasAuthority('inventory:adjust')")
-    public ResponseEntity<InventoryTransactionResponse> adjustStock(
+    public ResponseEntity<?> adjustStock(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
-            @Valid @RequestBody AdjustStockRequest request
+            @Valid @RequestBody AdjustStockRequest request,
+            HttpServletRequest httpRequest
     ) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
-        InventoryTransactionResponse response = inventoryService.adjustStock(
+        return inventoryService.adjustStockOutcome(
                 context.organizationId(),
                 context.userId(),
                 request,
                 idempotencyKey
-        );
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        ).toResponseEntity(httpRequest.getRequestURI());
     }
 
     @GetMapping("/transactions")

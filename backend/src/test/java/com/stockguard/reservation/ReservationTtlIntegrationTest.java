@@ -137,7 +137,7 @@ class ReservationTtlIntegrationTest {
         warehouse = warehouseRepository.save(new Warehouse(orgId, "WH-TTL-" + UUID.randomUUID().toString().substring(0, 5), "TTL WH", "Loc", 1));
         product = productRepository.save(new Product(orgId, "P-TTL-" + UUID.randomUUID().toString().substring(0, 5), "TTL Prod", null));
 
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product.getId(), warehouse.getId(), 500L, "Seed stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product.getId(), warehouse.getId(), 500L, "Seed stock"), com.stockguard.testutil.TestIdempotency.nextKey());
     }
 
     @Test

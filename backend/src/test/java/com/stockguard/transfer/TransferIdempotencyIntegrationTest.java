@@ -117,7 +117,7 @@ class TransferIdempotencyIntegrationTest {
         product = productRepository.save(new Product(orgId, "SKU-IDEM-" + UUID.randomUUID().toString().substring(0, 6), "Idem Product", null));
 
         // Initial stock = 200
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product.getId(), sourceWarehouse.getId(), 200L, "Initial stock"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(product.getId(), sourceWarehouse.getId(), 200L, "Initial stock"), com.stockguard.testutil.TestIdempotency.nextKey());
     }
 
     @Test

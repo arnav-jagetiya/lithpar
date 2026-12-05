@@ -16,6 +16,7 @@ import com.stockguard.security.domain.User;
 import com.stockguard.security.repository.UserRepository;
 import com.stockguard.shared.exception.InsufficientStockException;
 import com.stockguard.shared.exception.InvalidOperationException;
+import com.stockguard.testutil.TestIdempotency;
 import com.stockguard.warehouse.domain.Warehouse;
 import com.stockguard.warehouse.repository.WarehouseRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +33,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -114,13 +116,13 @@ class InventoryCoreIntegrationTest {
     @DisplayName("Opening balance establishes initial stock, updates balance, and inserts immutable ledger entry")
     void recordOpeningBalanceSuccess() {
         OpeningBalanceRequest req = new OpeningBalanceRequest(productId, warehouseId, 50L, "Initial stock opening");
-        InventoryTransactionResponse tx = inventoryService.recordOpeningBalance(orgId, actorUserId, req, null);
+        InventoryTransactionResponse tx = inventoryService.recordOpeningBalance(orgId, actorUserId, req, com.stockguard.testutil.TestIdempotency.nextKey());
 
         assertThat(tx.transactionType()).isEqualTo("OPENING_BALANCE");
         assertThat(tx.actorUserId()).isEqualTo(actorUserId);
         assertThat(tx.entries()).hasSize(1);
-        assertThat(tx.entries().get(0).onHandDelta()).isEqualTo(50L);
-        assertThat(tx.entries().get(0).reservedDelta()).isEqualTo(0L);
+        assertThat(tx.entries().get(0).onHandDelta()).isEqualByComparingTo("50");
+        assertThat(tx.entries().get(0).reservedDelta()).isEqualByComparingTo("0");
 
         InventoryBalance balance = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productId, warehouseId).orElseThrow();
         assertThat(balance.getOnHand()).isEqualTo(50L);
@@ -128,7 +130,7 @@ class InventoryCoreIntegrationTest {
         assertThat(balance.getAvailable()).isEqualTo(50L);
 
         // Attempting a second opening balance when on_hand > 0 is rejected
-        assertThatThrownBy(() -> inventoryService.recordOpeningBalance(orgId, actorUserId, req, null))
+        assertThatThrownBy(() -> inventoryService.recordOpeningBalance(orgId, actorUserId, req, TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("Opening balance has already been established");
     }
@@ -137,13 +139,13 @@ class InventoryCoreIntegrationTest {
     @DisplayName("Receive stock increments on-hand and records RECEIPT transaction with dual-delta ledger")
     void receiveStockIncrementsOnHand() {
         ReceiveStockRequest req1 = new ReceiveStockRequest(productId, warehouseId, 25L, null, "PO receipt 1");
-        inventoryService.receiveStock(orgId, actorUserId, req1, null);
+        inventoryService.receiveStock(orgId, actorUserId, req1, com.stockguard.testutil.TestIdempotency.nextKey());
 
         ReceiveStockRequest req2 = new ReceiveStockRequest(productId, warehouseId, 15L, null, "PO receipt 2");
-        InventoryTransactionResponse tx2 = inventoryService.receiveStock(orgId, actorUserId, req2, null);
+        InventoryTransactionResponse tx2 = inventoryService.receiveStock(orgId, actorUserId, req2, com.stockguard.testutil.TestIdempotency.nextKey());
 
         assertThat(tx2.transactionType()).isEqualTo("RECEIPT");
-        assertThat(tx2.entries().get(0).onHandDelta()).isEqualTo(15L);
+        assertThat(tx2.entries().get(0).onHandDelta()).isEqualByComparingTo("15");
 
         InventoryBalance balance = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productId, warehouseId).orElseThrow();
         assertThat(balance.getOnHand()).isEqualTo(40L);
@@ -154,25 +156,25 @@ class InventoryCoreIntegrationTest {
     @DisplayName("Stock adjustments support positive and negative deltas with mandatory reason and boundary checks")
     void adjustStockPositiveAndNegativeDeltas() {
         // Initial receipt of 30 units
-        inventoryService.receiveStock(orgId, actorUserId, new ReceiveStockRequest(productId, warehouseId, 30L, null, "Setup"), null);
+        inventoryService.receiveStock(orgId, actorUserId, new ReceiveStockRequest(productId, warehouseId, 30L, null, "Setup"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Positive adjustment: +10 units
         AdjustStockRequest posReq = new AdjustStockRequest(productId, warehouseId, 10L, "Found extra stock during cycle count", null);
-        inventoryService.adjustStock(orgId, actorUserId, posReq, null);
+        inventoryService.adjustStock(orgId, actorUserId, posReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
         InventoryBalance bal1 = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productId, warehouseId).orElseThrow();
         assertThat(bal1.getOnHand()).isEqualTo(40L);
 
         // Negative adjustment: -5 units
         AdjustStockRequest negReq = new AdjustStockRequest(productId, warehouseId, -5L, "Damaged water leak in warehouse aisle 3", null);
-        inventoryService.adjustStock(orgId, actorUserId, negReq, null);
+        inventoryService.adjustStock(orgId, actorUserId, negReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
         InventoryBalance bal2 = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productId, warehouseId).orElseThrow();
         assertThat(bal2.getOnHand()).isEqualTo(35L);
 
         // Negative adjustment that would result in negative on-hand is rejected
         AdjustStockRequest excessiveNeg = new AdjustStockRequest(productId, warehouseId, -40L, "Excessive reduction", null);
-        assertThatThrownBy(() -> inventoryService.adjustStock(orgId, actorUserId, excessiveNeg, null))
+        assertThatThrownBy(() -> inventoryService.adjustStock(orgId, actorUserId, excessiveNeg, TestIdempotency.nextKey()))
                 .isInstanceOf(InsufficientStockException.class)
                 .hasMessageContaining("negative on-hand inventory");
 
@@ -194,13 +196,13 @@ class InventoryCoreIntegrationTest {
 
         // Reduction of 10 would leave on_hand = 10, which is strictly < reserved (15)
         AdjustStockRequest req = new AdjustStockRequest(productId, warehouseId, -10L, "Reduction below hold", null);
-        assertThatThrownBy(() -> inventoryService.adjustStock(orgId, actorUserId, req, null))
+        assertThatThrownBy(() -> inventoryService.adjustStock(orgId, actorUserId, req, TestIdempotency.nextKey()))
                 .isInstanceOf(InsufficientStockException.class)
                 .hasMessageContaining("below current reserved holds");
 
         // Reduction of 5 leaves on_hand = 15 == reserved (15), which is permitted
         AdjustStockRequest validReq = new AdjustStockRequest(productId, warehouseId, -5L, "Reduction to reserved hold boundary", null);
-        inventoryService.adjustStock(orgId, actorUserId, validReq, null);
+        inventoryService.adjustStock(orgId, actorUserId, validReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
         InventoryBalance balance = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productId, warehouseId).orElseThrow();
         assertThat(balance.getOnHand()).isEqualTo(15L);
@@ -212,7 +214,7 @@ class InventoryCoreIntegrationTest {
     @DisplayName("Database immutability trigger prevents UPDATE or DELETE on inventory_ledger_entries")
     void ledgerImmutabilityEnforcedByDatabaseTrigger() {
         ReceiveStockRequest req = new ReceiveStockRequest(productId, warehouseId, 20L, null, "PO-1");
-        InventoryTransactionResponse tx = inventoryService.receiveStock(orgId, actorUserId, req, null);
+        InventoryTransactionResponse tx = inventoryService.receiveStock(orgId, actorUserId, req, com.stockguard.testutil.TestIdempotency.nextKey());
         UUID ledgerEntryId = tx.entries().get(0).id();
 
         // Attempting direct UPDATE on ledger table fails at DB trigger level
@@ -233,14 +235,14 @@ class InventoryCoreIntegrationTest {
     void secondOpeningBalanceRejectedAfterDepletionToZero() {
         // 1. Initial opening balance of 10 units
         OpeningBalanceRequest openReq = new OpeningBalanceRequest(productId, warehouseId, 10L, "Initial 10 units");
-        inventoryService.recordOpeningBalance(orgId, actorUserId, openReq, null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, openReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
         InventoryBalance bal1 = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productId, warehouseId).orElseThrow();
         assertThat(bal1.getOnHand()).isEqualTo(10L);
 
         // 2. Deplete on-hand to zero via valid adjustment of -10 units
         AdjustStockRequest depleteReq = new AdjustStockRequest(productId, warehouseId, -10L, "Deplete completely to zero", null);
-        inventoryService.adjustStock(orgId, actorUserId, depleteReq, null);
+        inventoryService.adjustStock(orgId, actorUserId, depleteReq, com.stockguard.testutil.TestIdempotency.nextKey());
 
         InventoryBalance bal2 = balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productId, warehouseId).orElseThrow();
         assertThat(bal2.getOnHand()).isEqualTo(0L);
@@ -256,7 +258,7 @@ class InventoryCoreIntegrationTest {
 
         // 3. Attempt second opening balance: MUST be rejected because an OPENING_BALANCE historically occurred
         OpeningBalanceRequest secondOpenReq = new OpeningBalanceRequest(productId, warehouseId, 25L, "Second opening attempt");
-        assertThatThrownBy(() -> inventoryService.recordOpeningBalance(orgId, actorUserId, secondOpenReq, null))
+        assertThatThrownBy(() -> inventoryService.recordOpeningBalance(orgId, actorUserId, secondOpenReq, TestIdempotency.nextKey()))
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("Opening balance has already been established");
 
@@ -279,7 +281,7 @@ class InventoryCoreIntegrationTest {
     @DisplayName("Historical opening balance is detected even if the balance row is re-initialized")
     void historicalOpeningBalanceDetectedEvenIfBalanceRowReinitialized() {
         // Initial opening balance of 15
-        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productId, warehouseId, 15L, "Opening"), null);
+        inventoryService.recordOpeningBalance(orgId, actorUserId, new OpeningBalanceRequest(productId, warehouseId, 15L, "Opening"), com.stockguard.testutil.TestIdempotency.nextKey());
 
         // Even if on_hand and reserved are reset to 0 in inventory_balances table
         jdbcTemplate.update("""
@@ -290,8 +292,62 @@ class InventoryCoreIntegrationTest {
 
         // Historical transaction/ledger check detects prior opening balance and forbids another
         assertThatThrownBy(() -> inventoryService.recordOpeningBalance(
-                orgId, actorUserId, new OpeningBalanceRequest(productId, warehouseId, 20L, "Re-open"), null
+                orgId, actorUserId, new OpeningBalanceRequest(productId, warehouseId, 20L, "Re-open"), TestIdempotency.nextKey()
         )).isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("Opening balance has already been established");
+    }
+
+    @Test
+    @DisplayName("Fractional SKUs support 4-decimal quantities while discrete SKUs reject fractions and excess precision without orphan rows")
+    void fractionalPolicyAndZeroOrphanRowsEnforced() {
+        Product fractionalProduct = productRepository.save(new Product(
+                orgId, "SKU-KG-" + UUID.randomUUID().toString().substring(0, 6), "Bulk Grain", null,
+                "KG", true, new BigDecimal("5.5")
+        ));
+
+        InventoryTransactionResponse openTx = inventoryService.recordOpeningBalance(
+                orgId, actorUserId,
+                new OpeningBalanceRequest(fractionalProduct.getId(), warehouseId, new BigDecimal("12.5000"), "Initial bulk"),
+                TestIdempotency.nextKey()
+        );
+        assertThat(openTx.entries().get(0).onHandDelta()).isEqualByComparingTo("12.5");
+
+        inventoryService.receiveStock(
+                orgId, actorUserId,
+                new ReceiveStockRequest(fractionalProduct.getId(), warehouseId, new BigDecimal("0.3750"), null, "Top-up"),
+                TestIdempotency.nextKey()
+        );
+        inventoryService.adjustStock(
+                orgId, actorUserId,
+                new AdjustStockRequest(fractionalProduct.getId(), warehouseId, new BigDecimal("-2.125"), "Sample QC", null),
+                TestIdempotency.nextKey()
+        );
+
+        InventoryBalanceResponse balance = inventoryService.getBalance(orgId, fractionalProduct.getId(), warehouseId);
+        assertThat(balance.onHand()).isEqualByComparingTo("10.75");
+        assertThat(balance.available()).isEqualByComparingTo("10.75");
+
+        // Excess precision (> 4 decimal digits) rejected on fractional SKU
+        assertThatThrownBy(() -> inventoryService.receiveStock(
+                orgId, actorUserId,
+                new ReceiveStockRequest(fractionalProduct.getId(), warehouseId, new BigDecimal("10.12345"), null, "Too precise"),
+                TestIdempotency.nextKey()
+        )).isInstanceOf(InvalidOperationException.class)
+                .hasMessageContaining("4 decimal places");
+
+        // Discrete SKU rejects 0.5 and leaves no orphan inventory_balances row
+        assertThat(balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productId, warehouseId)).isEmpty();
+        assertThatThrownBy(() -> inventoryService.receiveStock(
+                orgId, actorUserId,
+                new ReceiveStockRequest(productId, warehouseId, new BigDecimal("0.5"), null, "Fractional discrete"),
+                TestIdempotency.nextKey()
+        )).isInstanceOf(InvalidOperationException.class)
+                .hasMessageContaining("does not permit fractional quantities");
+        assertThatThrownBy(() -> inventoryService.adjustStock(
+                orgId, actorUserId,
+                new AdjustStockRequest(productId, warehouseId, new BigDecimal("-5"), "Negative on missing row", null),
+                TestIdempotency.nextKey()
+        )).isInstanceOf(InsufficientStockException.class);
+        assertThat(balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, productId, warehouseId)).isEmpty();
     }
 }

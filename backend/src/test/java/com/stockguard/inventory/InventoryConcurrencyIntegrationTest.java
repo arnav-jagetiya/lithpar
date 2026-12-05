@@ -137,9 +137,7 @@ class InventoryConcurrencyIntegrationTest {
                     inventoryService.receiveStock(
                             orgId,
                             actorUserId,
-                            new ReceiveStockRequest(productId, warehouseId, unitsPerThread, null, "Concurrent receipt"),
-                            null
-                    );
+                            new ReceiveStockRequest(productId, warehouseId, unitsPerThread, null, "Concurrent receipt"), com.stockguard.testutil.TestIdempotency.nextKey());
                     successCount.incrementAndGet();
                 } catch (Throwable t) {
                     errors.add(t);
@@ -228,7 +226,7 @@ class InventoryConcurrencyIntegrationTest {
             readyLatch.countDown();
             try {
                 startLatch.await();
-                inventoryService.recordOpeningBalance(orgId, actorUserId, req1, null);
+                inventoryService.recordOpeningBalance(orgId, actorUserId, req1, com.stockguard.testutil.TestIdempotency.nextKey());
                 successCount.incrementAndGet();
             } catch (InvalidOperationException ex) {
                 if (ex.getMessage().contains("Opening balance has already been established")) {
@@ -248,7 +246,7 @@ class InventoryConcurrencyIntegrationTest {
             readyLatch.countDown();
             try {
                 startLatch.await();
-                inventoryService.recordOpeningBalance(orgId, actorUserId, req2, null);
+                inventoryService.recordOpeningBalance(orgId, actorUserId, req2, com.stockguard.testutil.TestIdempotency.nextKey());
                 successCount.incrementAndGet();
             } catch (InvalidOperationException ex) {
                 if (ex.getMessage().contains("Opening balance has already been established")) {
