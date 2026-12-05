@@ -17,8 +17,11 @@ import com.stockguard.product.dto.CreateProductRequest;
 import com.stockguard.product.dto.ProductResponse;
 import com.stockguard.product.dto.UpdateProductRequest;
 import com.stockguard.product.service.ProductService;
+import com.stockguard.security.domain.AuthSession;
 import com.stockguard.security.domain.User;
+import com.stockguard.security.repository.AuthSessionRepository;
 import com.stockguard.security.repository.UserRepository;
+import com.stockguard.security.service.JwtService;
 import com.stockguard.shared.exception.DuplicateResourceException;
 import com.stockguard.shared.exception.InvalidOperationException;
 import com.stockguard.shared.exception.ResourceConflictException;
@@ -31,15 +34,21 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -51,9 +60,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.hasItem;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @ActiveProfiles("dev")
 class ProductAndWarehouseIntegrationTest {
 
@@ -98,20 +114,39 @@ class ProductAndWarehouseIntegrationTest {
     private UserRepository userRepository;
 
     @Autowired
+    private WebApplicationContext wac;
+
+    @Autowired
+    private AuthSessionRepository authSessionRepository;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    private MockMvc mockMvc;
     private UUID orgAId;
     private UUID orgBId;
     private UUID actorUserId;
+    private String actorJwt;
 
     @BeforeEach
     void setUp() {
+        mockMvc = MockMvcBuilders.webAppContextSetup(wac)
+                .apply(springSecurity())
+                .build();
         Organization orgA = organizationRepository.save(Organization.create("Organization A " + UUID.randomUUID()));
         Organization orgB = organizationRepository.save(Organization.create("Organization B " + UUID.randomUUID()));
         orgAId = orgA.getId();
         orgBId = orgB.getId();
-        actorUserId = userRepository.save(User.create("cat." + UUID.randomUUID() + "@stockguard.com", "hash")).getId();
+        User actorUser = userRepository.save(User.create("cat." + UUID.randomUUID() + "@stockguard.com", "hash"));
+        actorUserId = actorUser.getId();
         membershipRepository.save(OrganizationMembership.create(orgAId, actorUserId, Role.ADMIN));
+        AuthSession session = authSessionRepository.save(
+                AuthSession.create(actorUserId, Instant.now().plus(7, ChronoUnit.DAYS), "127.0.0.1", "JUnit")
+        );
+        actorJwt = jwtService.generateAccessToken(actorUserId, actorUser.getNormalizedEmail(), session.getId());
     }
 
     @Test
@@ -329,5 +364,62 @@ class ProductAndWarehouseIntegrationTest {
             assertThat(whActive).isFalse();
             assertThat(onHand).isEqualByComparingTo("0");
         }
+    }
+
+    @Test
+    @DisplayName("M7 HTTP API contract: /api/products exposes hasUsageHistory consistently, rejects invalid UOM EA (400), and enforces 409 PRODUCT_UOM_IMMUTABLE")
+    void productApiContractExposesUsageHistoryAndEnforcesUomRules() throws Exception {
+        // Invalid UOM 'EA' rejected with 400 Bad Request
+        mockMvc.perform(post("/api/products")
+                        .header("Authorization", "Bearer " + actorJwt)
+                        .header("X-Organization-Id", orgAId.toString())
+                        .header("X-StockGuard-CSRF", "1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sku\":\"SKU-BAD-EA\",\"name\":\"Bad EA\",\"baseUom\":\"EA\",\"allowFractional\":false}"))
+                .andExpect(status().isBadRequest());
+
+        ProductResponse usedProd = productService.createProduct(orgAId, actorUserId,
+                new CreateProductRequest("SKU-USED-HTTP", "Used HTTP", null, "KG", true, new BigDecimal("5")));
+        ProductResponse unusedProd = productService.createProduct(orgAId, actorUserId,
+                new CreateProductRequest("SKU-NEW-HTTP", "Unused HTTP", null, "UNIT", false, BigDecimal.ZERO));
+        WarehouseResponse wh = warehouseService.createWarehouse(orgAId, actorUserId,
+                new CreateWarehouseRequest("WH-HTTP-1", "HTTP WH", "Bay 1", 1));
+
+        // Before inventory movement: both have hasUsageHistory=false
+        mockMvc.perform(get("/api/products/" + usedProd.id())
+                        .header("Authorization", "Bearer " + actorJwt)
+                        .header("X-Organization-Id", orgAId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasUsageHistory").value(false));
+
+        // Create inventory history for usedProd
+        inventoryService.receiveStock(orgAId, actorUserId,
+                new ReceiveStockRequest(usedProd.id(), wh.id(), new BigDecimal("7.5"), null, "Seed"),
+                TestIdempotency.nextKey());
+
+        // Detail endpoint matches used=true
+        mockMvc.perform(get("/api/products/" + usedProd.id())
+                        .header("Authorization", "Bearer " + actorJwt)
+                        .header("X-Organization-Id", orgAId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasUsageHistory").value(true));
+
+        // Listing endpoint batch-resolves used=true and unused=false accurately
+        mockMvc.perform(get("/api/products")
+                        .header("Authorization", "Bearer " + actorJwt)
+                        .header("X-Organization-Id", orgAId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id=='" + usedProd.id() + "')].hasUsageHistory").value(hasItem(true)))
+                .andExpect(jsonPath("$[?(@.id=='" + unusedProd.id() + "')].hasUsageHistory").value(hasItem(false)));
+
+        // Defense-in-depth: PUT attempting UOM change on used SKU returns 409 PRODUCT_UOM_IMMUTABLE
+        mockMvc.perform(put("/api/products/" + usedProd.id())
+                        .header("Authorization", "Bearer " + actorJwt)
+                        .header("X-Organization-Id", orgAId.toString())
+                        .header("X-StockGuard-CSRF", "1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Used HTTP\",\"baseUom\":\"UNIT\",\"allowFractional\":false,\"reorderThreshold\":\"5\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_UOM_IMMUTABLE"));
     }
 }

@@ -254,9 +254,9 @@
 ## Milestone M5 — Full Backend Testcontainers Verification Gate
 
 ### `R1A-M5-01` — Real PostgreSQL 16 Transaction, Concurrency & Parity Verification Suite
-- **1. Task ID / Milestone:** `R1A-M5-01` (`M5`)
+- **1. Task ID / Milestone:** `R1A-M5-01` (`M5`) — **[IMPLEMENTED]**
 - **3. Objective:** Build comprehensive PostgreSQL 16 Testcontainers integration tests proving all R1A concurrency, `OperationOutcome<T>`, decimal, deactivation, and ledger invariants.
-- **4. Current Repo State:** Existing tests cover `BIGINT` transfers, expirations, and basic idempotency; zero `OperationOutcome` savepoint-free 4xx replay, cross-deactivation `CountDownLatch`, or decimal/trigger specs exist.
+- **4. Current Repo State:** Full PostgreSQL 16 Testcontainers suite executed cleanly (`557/557` passing in M5 run against real PostgreSQL 16 containers via Flyway `V1`–`V5.1`); background-worker test-profile & lifecycle hardening completed cleanly alongside M6 (`c736cf773da758b656ee67d06f84e147909fd803`).
 - **5. Affected Files:** New/updated integration test classes under `backend/src/test/java/com/stockguard/{shared/idempotency,inventory,product,warehouse,order,reservation}/`.
 - **6. Required Work:** Implement real-PostgreSQL tests specified in [R1A_VERIFICATION_MATRIX.md](R1A_VERIFICATION_MATRIX.md) (atomic `409` caching with zero Hibernate flush & zero `UnexpectedRollbackException`, `40P01` rollback & fresh `REQUIRES_NEW` retry, `410` tombstone expiry, `CountDownLatch` `receiveStock` vs `deactivateWarehouse`/`deactivateProduct`, `createOrder` vs `deactivateProduct`, fractional/discrete precision & DB trigger rejections, full ledger-to-balance parity sweep).
 - **7. Dependencies:** All `M1`–`M4` tasks complete.
@@ -273,9 +273,9 @@
 ## Milestone M6 — Frontend Contracts, Auth Context & Formatters
 
 ### `R1A-M6-01` — Update TS Domain Types, Decimal Formatters & Org Timezone/Currency Helpers
-- **1. Task ID / Milestone:** `R1A-M6-01` (`M6`)
+- **1. Task ID / Milestone:** `R1A-M6-01` (`M6`) — **[IMPLEMENTED]**
 - **3. Objective:** Switch frontend TypeScript quantity types to decimal strings (`string`), remove `FULFILLING`, add `expiredCount`, add UOM/org settings types, and implement safe `Intl` currency/timezone/decimal utilities.
-- **4. Current Repo State:** `types/{inventory,order,transfer,dashboard}.ts` use `number` quantities; `types/order.ts:1` contains `'FULFILLING'`; `types/product.ts` omits UOM/fractional/reorder; `types/auth.ts` omits currency/timezone.
+- **4. Current Repo State:** Converted TS domain types to canonical decimal strings (`QuantityPlainStringSerializer` parity), removed retired `FULFILLING`, added `expiredCount`, UOM/fractional/reorder fields, org currency/timezone types, and implemented `BigInt` fixed-point `NUMERIC(19,4)` formatters/validators in `frontend/src/utils/formatters.ts` (completed in M6 commit `c736cf773da758b656ee67d06f84e147909fd803`).
 - **5. Affected Files:** `frontend/src/types/{inventory,order,transfer,dashboard,product,auth,organization}.ts`, `frontend/src/utils/formatters.ts` (new).
 - **6. Required Work:** Type quantities strictly as `string` (plain decimal); update `OrderStatus` to canonical 5 states; add `defaultCurrency`/`timezone` to auth org summaries; create deterministic decimal display & `Intl.NumberFormat`/`Intl.DateTimeFormat` timezone formatters.
 - **7. Dependencies:** `M2`–`M4` API contracts finalized.
@@ -288,9 +288,9 @@
 - **14. Risks/Rollback:** Breaks old page components temporarily until `M7` updates consumers cleanly (`tsc` guides all touchpoints).
 
 ### `R1A-M6-02` — API Client `Idempotency-Key` Integration, Activation/Release Endpoints & `409`/`410` Recovery Parsing
-- **1. Task ID / Milestone:** `R1A-M6-02` (`M6`)
+- **1. Task ID / Milestone:** `R1A-M6-02` (`M6`) — **[IMPLEMENTED]**
 - **3. Objective:** Ensure every required mutating API helper attaches a caller/form-scoped UUIDv4 `Idempotency-Key`, expose new R1A endpoints (`/activate`, `/release`, `/settings`), and parse structured `409`/`410` error metadata.
-- **4. Current Repo State:** `client.ts:64,90-93` accepts `idempotencyKey`, yet `orders.ts`, `transfers.ts`, `reconciliation.ts`, `inventory.ts` never pass it; `products.ts`/`warehouses.ts`/`reservations.ts`/`organizations.ts` lack new R1A routes.
+- **4. Current Repo State:** Added `createIdempotencyKey()`, attached `Idempotency-Key` on inventory/transfer/order/reservation/reconciliation mutations, added `/activate`, `/release`, `/settings` helpers, and added typed `ApiError.payload` `409`/`410` parsing (`c736cf773da758b656ee67d06f84e147909fd803`); M7 fixed `updateOrganizationSettingsApi` HTTP method from `PUT` to `PATCH` with live MockMvc/Testcontainers verification.
 - **5. Affected Files:** `frontend/src/api/{client,inventory,orders,transfers,reservations,products,warehouses,organizations,reconciliation}.ts`.
 - **6. Required Work:** Add `createIdempotencyKey()` helper (`crypto.randomUUID()` fallback); require/accept `idempotencyKey` on inventory/transfer/order/reservation/reconciliation-trigger calls; add `activateProductApi`, `activateWarehouseApi`, `releaseReservationApi`, `updateOrganizationSettingsApi`; expose typed `ApiError.payload` parsing for `409` blocking entities & `410` `resourceId`.
 - **7. Dependencies:** `R1A-M6-01`.
@@ -303,9 +303,9 @@
 - **14. Risks/Rollback:** None.
 
 ### `R1A-M6-03` — Sync `AuthProvider`, Remove Phantom `'organization:manage'` & Align `VIEWER` `audit:view`
-- **1. Task ID / Milestone:** `R1A-M6-03` (`M6`)
+- **1. Task ID / Milestone:** `R1A-M6-03` (`M6`) — **[IMPLEMENTED]**
 - **3. Objective:** Remove phantom `'organization:manage'` (`AuthProvider.tsx:250`), remove `'audit:view'` from `VIEWER` (`L290`), store org `defaultCurrency`/`timezone` in auth context, and ensure live `/switch-org` server authorities drive `Sidebar` & guards.
-- **4. Current Repo State:** `AuthProvider.tsx:250` returns `'organization:manage'`, `L249,290` grants `VIEWER` `'audit:view'`.
+- **4. Current Repo State:** Removed phantom `'organization:manage'` and `VIEWER` `'audit:view'`, stored org localization metadata & dynamic authority sync in `AuthProvider`, and gated `Sidebar` navigation strictly by permissions (`c736cf773da758b656ee67d06f84e147909fd803`).
 - **5. Affected Files:** `frontend/src/context/{AuthContext,AuthProvider}.tsx`, `frontend/src/components/layout/Sidebar.tsx`, `frontend/src/context/__tests__/AuthProvider.test.tsx`.
 - **6. Required Work:** Align fallback map strictly with 24 backend `Permission` authorities (excluding `audit:view` from `VIEWER`), store active `defaultCurrency`/`timezone` on active org state, expose clean helper `hasPermission(...)`.
 - **7. Dependencies:** `R1A-M2-03`, `R1A-M2-04`, `R1A-M6-01`.
@@ -322,9 +322,9 @@
 ## Milestone M7 — Frontend Operational Workflows & Tests
 
 ### `R1A-M7-01` — Upgrade Catalog Pages (`ProductsPage`, `WarehousesPage`)
-- **1. Task ID / Milestone:** `R1A-M7-01` (`M7`)
+- **1. Task ID / Milestone:** `R1A-M7-01` (`M7`) — **[IMPLEMENTED]**
 - **3. Objective:** Add UOM/fractional/reorder fields, SKU/warehouse reactivation toggles, and structured `409` deactivation conflict recovery modals linking cleanly to blocking orders or stock transfers.
-- **4. Current Repo State:** `ProductsPage` & `WarehousesPage` offer create/edit/deactivate only, with generic error toasts on failure and no UOM/fractional/reorder fields.
+- **4. Current Repo State:** Added batch-computed `hasUsageHistory` on backend `ProductResponse` (via `JdbcProductOperations.findProductIdsWithUsageHistory` without N+1 queries) and MockMvc `ProductAndWarehouseIntegrationTest` contract coverage; updated `ProductsPage` to default `UNIT` across backend's 11 allowed UOMs, proactively lock `baseUom` and `allowFractional` in Edit modal when `hasUsageHistory` is true (preserving `409 PRODUCT_UOM_IMMUTABLE` defense-in-depth), and keep `WarehousesPage` / `ProductsPage` activation toggles and `409` recovery modals covered in `ProductsPage.test.tsx` & `WarehousesPage.test.tsx`.
 - **5. Affected Files:** `frontend/src/pages/app/{ProductsPage,WarehousesPage}.tsx`, `frontend/src/pages/app/__tests__/ProductsPage.test.tsx`.
 - **6. Required Work:** Add `baseUom` select + `allowFractional` toggle (disabled/read-only with helper note once product has transactions/stock/orders) + `reorderThreshold` decimal input; add `Activate` button on inactive rows; intercept `409` blocking dependency responses in an actionable recovery modal linking directly to `/app/orders` or `/app/transfers`.
 - **7. Dependencies:** `R1A-M6-02`, `R1A-M6-03`, `R1A-M3-01`, `R1A-M3-02`.
@@ -337,9 +337,9 @@
 - **14. Risks/Rollback:** None.
 
 ### `R1A-M7-02` — Upgrade Operational Workflows (`Dashboard`, `Inventory`, `Orders`, `Reservations`, `Transfers`, `Reconciliation`, `Audit`, `OrgSettings`)
-- **1. Task ID / Milestone:** `R1A-M7-02` (`M7`)
+- **1. Task ID / Milestone:** `R1A-M7-02` (`M7`) — **[IMPLEMENTED]**
 - **3. Objective:** Complete decimal string/UOM rendering, per-submission persistent `Idempotency-Key` retries, manual reservation release + re-reserve UI, `FULFILLING` removal, `EXPIRED` KPI, org timezone/currency rendering, and Org Settings UI.
-- **4. Current Repo State:** `OrdersPage.tsx` renders `FULFILLING` badge/filter (`L220-221,306`), omits manual release button; `InventoryPage` uses raw integer inputs; `DashboardPage` omits `EXPIRED`; no Org Settings UI exists.
+- **4. Current Repo State:** Aligned `updateOrganizationSettingsApi` to `PATCH` + added `HttpRequestMethodNotSupportedException` `405` mapping in `GlobalExceptionHandler`; implemented canonical payload-bound `Idempotency-Key` reuse/rotation and shared `IdempotencyExpiredBanner` `410` recovery across `InventoryPage`, `OrdersPage`, `ReservationsPage`, `TransfersPage`, and `ReconciliationPage`; added decimal string `unitPrice` & live `BigInt` subtotal/total in `OrdersPage`; enriched `ReservationsPage` allocations with SKU/facility/UOM lookup; excluded inactive SKUs/warehouses from action selectors while preserving historical display labels; aligned `ResolutionSource` (`SYSTEM`/`HUMAN`); added `<RequirePermission>` route guards in `App.tsx`, tenant `<Outlet key={currentOrg?.id}>` remounting in `AppShell.tsx`, and ARIA dialog semantics in `Modal.tsx`.
 - **5. Affected Files:** `frontend/src/pages/app/{DashboardPage,InventoryPage,OrdersPage,ReservationsPage,TransfersPage,ReconciliationPage,AuditLogsPage}.tsx`, `OrgSettingsPanel` / `TeamPage.tsx` (or `/app/settings` route in `App.tsx`), `Sidebar.tsx`.
 - **6. Required Work:** Wire submission-level `idempotencyKey` state (reset on form edit/modal reopen, reused across retries); display `baseUom` & decimal validation (`0.0001` vs integer); default order currency to `org.defaultCurrency`; format amounts & timestamps via `M6-01` helpers; remove `FULFILLING` badge/filter; add **Release Reservation** (`reservation:release`) & **Re-Reserve** actions; add `EXPIRED` pipeline card on `DashboardPage`; handle `410` expired tombstone recovery links cleanly; add Org Settings editor (`membership:manage`).
 - **7. Dependencies:** `R1A-M6-01`, `R1A-M6-02`, `R1A-M6-03`, `M4`.
@@ -352,9 +352,9 @@
 - **14. Risks/Rollback:** Coordinate `OrdersPage.test.tsx` `FULFILLING` test removal cleanly (`OrdersPage.test.tsx:120-168`).
 
 ### `R1A-M7-03` — Full Frontend Build, Type-Check & Regression Suite Sign-off
-- **1. Task ID / Milestone:** `R1A-M7-03` (`M7`)
+- **1. Task ID / Milestone:** `R1A-M7-03` (`M7`) — **[IMPLEMENTED]**
 - **3. Objective:** Verify zero TypeScript, `oxlint`, Vitest, or Vite bundle errors across the updated frontend codebase.
-- **4. Current Repo State:** Baseline holds `14` test files.
+- **4. Current Repo State:** `npx tsc -b` passed (`0` errors), `oxlint` passed (`0` warnings, `0` errors across `107` files), Vitest passed (`20` files, `78` tests), and `vite build` completed in `2.05s` keeping `vendor-three` (`537.90 kB`) isolated to `MarketingPage` & `WarehouseVisualizer` chunks outside `/app`.
 - **5. Affected Files:** `frontend/src/**/*`.
 - **6. Required Work:** Run full static & test checks; ensure bundle chunks (`vendor-three`, `vendor-react`, `vendor-lucide`) build cleanly without pulling `Three.js` into `/app`.
 - **7. Dependencies:** `R1A-M7-01`, `R1A-M7-02`.

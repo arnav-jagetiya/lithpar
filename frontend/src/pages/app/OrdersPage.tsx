@@ -20,22 +20,27 @@ import type { Order, OrderDetail, OrderItemRequest, OrderStatus } from '../../ty
 import type { Product } from '../../types/product';
 import type { Reservation } from '../../types/reservation';
 import {
+  addDecimals,
   formatCurrency,
   formatOrgTimestamp,
   formatQuantity,
+  multiplyDecimalByUnitPrice,
   normalizeDecimalString,
   validateDecimalInput,
 } from '../../utils/formatters';
 import {
-  clearSubmissionKey,
-  ensureSubmissionKey,
-  resolveMutationErrorMessage,
+  resetPayloadBoundKey,
+  resolveMutationError,
+  resolvePayloadBoundKey,
+  type ExpiredIdempotencyResource,
+  type PayloadBoundKeyEntry,
 } from '../../utils/idempotency';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { Modal } from '../../components/common/Modal';
 import { Badge } from '../../components/common/Badge';
+import { IdempotencyExpiredBanner } from '../../components/common/IdempotencyExpiredBanner';
 import { Table, TableHead, TableHeader, TableBody, TableRow, TableCell } from '../../components/common/Table';
 import { TableSkeleton } from '../../components/common/Skeleton';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
@@ -73,9 +78,13 @@ export const OrdersPage: React.FC = () => {
   const [inspectReservation, setInspectReservation] = useState<Reservation | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const createKeyRef = useRef<string | null>(null);
-  const transitionKeyRef = useRef<string | null>(null);
-  const transitionTargetRef = useRef<string | null>(null);
+  const [createExpiredResource, setCreateExpiredResource] = useState<ExpiredIdempotencyResource | null>(null);
+  const [transitionExpiredBanner, setTransitionExpiredBanner] = useState<{
+    message: string;
+    expired: ExpiredIdempotencyResource;
+  } | null>(null);
+  const createKeyRef = useRef<PayloadBoundKeyEntry | null>(null);
+  const transitionKeyRef = useRef<PayloadBoundKeyEntry | null>(null);
 
   // Cancel Confirmation
   const [orderToCancel, setOrderToCancel] = useState<string | null>(null);
@@ -86,29 +95,42 @@ export const OrdersPage: React.FC = () => {
   const [currency, setCurrency] = useState(currentOrg?.defaultCurrency || 'USD');
   const [items, setItems] = useState<OrderItemRequest[]>([]);
 
-  const resolveTransitionKey = (scope: string): string => {
-    if (transitionTargetRef.current !== scope) {
-      transitionTargetRef.current = scope;
-      transitionKeyRef.current = null;
+  const activeProducts = products.filter((p) => p.active !== false);
+
+  const computeLineSubtotal = (qty: string, price: string | number): string | null => {
+    try {
+      return multiplyDecimalByUnitPrice(qty, price);
+    } catch {
+      return null;
     }
-    return ensureSubmissionKey(transitionKeyRef);
   };
 
-  const resetTransitionKey = () => {
-    transitionTargetRef.current = null;
-    clearSubmissionKey(transitionKeyRef);
+  const computeOrderTotal = (): string | null => {
+    if (items.length === 0) return null;
+    let total = '0';
+    for (const item of items) {
+      const lineTotal = computeLineSubtotal(String(item.quantity), item.unitPrice);
+      if (lineTotal === null) return null;
+      total = addDecimals(total, lineTotal);
+    }
+    return total;
   };
 
   const fetchOrders = useCallback(async (signal?: AbortSignal) => {
     try {
       const [orderList, prodList] = await Promise.all([
         listOrdersApi((selectedStatus as OrderStatus) || undefined, 50, signal),
-        listProductsApi(undefined, true, signal),
+        listProductsApi(undefined, false, signal),
       ]);
       if (!signal?.aborted) {
         setOrders(orderList);
         setProducts(prodList);
-        setItems((prev) => (prev.length === 0 && prodList.length > 0 ? [{ productId: prodList[0].id, quantity: '1', unitPrice: 10.0 }] : prev));
+        const usableProducts = prodList.filter((p) => p.active !== false);
+        setItems((prev) =>
+          prev.length === 0 && usableProducts.length > 0
+            ? [{ productId: usableProducts[0].id, quantity: '1', unitPrice: '10.00' }]
+            : prev
+        );
       }
     } catch (err: unknown) {
       if (isAbortError(err)) return;
@@ -158,37 +180,47 @@ export const OrdersPage: React.FC = () => {
         setActionError(qtyErr);
         return;
       }
-      const parsedPrice = Number(it.unitPrice);
-      if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
-        setActionError(`Line ${i + 1} unit price must be zero or positive.`);
+      const priceErr = validateDecimalInput(String(it.unitPrice), {
+        allowFractional: true,
+        allowNegative: false,
+        allowZero: true,
+        fieldName: `Line ${i + 1} unit price`,
+      });
+      if (priceErr) {
+        setActionError(priceErr);
         return;
       }
       normalizedItems.push({
         productId: it.productId,
         quantity: normalizeDecimalString(String(it.quantity)),
-        unitPrice: parsedPrice,
+        unitPrice: normalizeDecimalString(String(it.unitPrice)),
       });
     }
 
+    const requestPayload = {
+      customerReference: customerRef.trim() || undefined,
+      currency: (currency.trim() || currentOrg?.defaultCurrency || 'USD').toUpperCase(),
+      items: normalizedItems,
+    };
+
     setActionError(null);
+    setCreateExpiredResource(null);
     setIsSubmitting(true);
     try {
       await createOrderApi(
-        {
-          customerReference: customerRef.trim() || undefined,
-          currency: (currency.trim() || currentOrg?.defaultCurrency || 'USD').toUpperCase(),
-          items: normalizedItems,
-        },
-        ensureSubmissionKey(createKeyRef)
+        requestPayload,
+        resolvePayloadBoundKey(createKeyRef, 'order:create', requestPayload)
       );
-      clearSubmissionKey(createKeyRef);
+      resetPayloadBoundKey(createKeyRef);
       setIsCreateOpen(false);
       setCustomerRef('');
       toast.success('Order created successfully.');
       setIsLoading(true);
       await fetchOrders();
     } catch (err: unknown) {
-      setActionError(resolveMutationErrorMessage(err, createKeyRef, 'Failed to create order.'));
+      const resolved = resolveMutationError(err, createKeyRef, 'Failed to create order.');
+      setActionError(resolved.message);
+      setCreateExpiredResource(resolved.expiredResource);
     } finally {
       setIsSubmitting(false);
     }
@@ -207,93 +239,106 @@ export const OrdersPage: React.FC = () => {
     }
   };
 
+  const handleTransitionError = (prefix: string, err: unknown, fallback: string) => {
+    const resolved = resolveMutationError(err, transitionKeyRef, fallback);
+    if (resolved.expiredResource) {
+      setTransitionExpiredBanner({ message: resolved.message, expired: resolved.expiredResource });
+    }
+    toast.error(`${prefix}: ${resolved.message}`);
+  };
+
   const handleReserve = async (orderId: string) => {
     setActionError(null);
+    setTransitionExpiredBanner(null);
     try {
-      await reserveOrderApi(orderId, resolveTransitionKey(`reserve:${orderId}`));
-      resetTransitionKey();
+      await reserveOrderApi(orderId, resolvePayloadBoundKey(transitionKeyRef, 'order:reserve', { orderId }));
+      resetPayloadBoundKey(transitionKeyRef);
       toast.success('Stock reserved for order.');
       setIsLoading(true);
       await fetchOrders();
       if (inspectOrder?.id === orderId) void handleInspect(orderId);
     } catch (err: unknown) {
-      toast.error(`Reservation failed: ${resolveMutationErrorMessage(err, transitionKeyRef, 'Reservation error')}`);
+      handleTransitionError('Reservation failed', err, 'Reservation error');
     }
   };
 
   const handleReleaseReservation = async (orderId: string) => {
+    setTransitionExpiredBanner(null);
     try {
-      await releaseOrderReservationApi(orderId, resolveTransitionKey(`release:${orderId}`));
-      resetTransitionKey();
+      await releaseOrderReservationApi(
+        orderId,
+        resolvePayloadBoundKey(transitionKeyRef, 'order:release-reservation', { orderId })
+      );
+      resetPayloadBoundKey(transitionKeyRef);
       toast.success('Reservation released back to available stock.');
       setIsLoading(true);
       await fetchOrders();
       if (inspectOrder?.id === orderId) void handleInspect(orderId);
     } catch (err: unknown) {
-      toast.error(`Release failed: ${resolveMutationErrorMessage(err, transitionKeyRef, 'Release error')}`);
+      handleTransitionError('Release failed', err, 'Release error');
     }
   };
 
   const handleConfirm = async (orderId: string) => {
+    setTransitionExpiredBanner(null);
     try {
-      await confirmOrderApi(orderId, resolveTransitionKey(`confirm:${orderId}`));
-      resetTransitionKey();
+      await confirmOrderApi(orderId, resolvePayloadBoundKey(transitionKeyRef, 'order:confirm', { orderId }));
+      resetPayloadBoundKey(transitionKeyRef);
       toast.success('Order confirmed.');
       setIsLoading(true);
       await fetchOrders();
       if (inspectOrder?.id === orderId) void handleInspect(orderId);
     } catch (err: unknown) {
-      toast.error(`Confirmation failed: ${resolveMutationErrorMessage(err, transitionKeyRef, 'Confirmation error')}`);
+      handleTransitionError('Confirmation failed', err, 'Confirmation error');
     }
   };
 
   const handleFulfill = async (orderId: string) => {
+    setTransitionExpiredBanner(null);
     try {
-      await fulfillOrderApi(orderId, resolveTransitionKey(`fulfill:${orderId}`));
-      resetTransitionKey();
+      await fulfillOrderApi(orderId, resolvePayloadBoundKey(transitionKeyRef, 'order:fulfill', { orderId }));
+      resetPayloadBoundKey(transitionKeyRef);
       toast.success('Order fulfilled and inventory ledger deducted.');
       setIsLoading(true);
       await fetchOrders();
       if (inspectOrder?.id === orderId) void handleInspect(orderId);
     } catch (err: unknown) {
-      toast.error(`Fulfillment failed: ${resolveMutationErrorMessage(err, transitionKeyRef, 'Fulfillment error')}`);
+      handleTransitionError('Fulfillment failed', err, 'Fulfillment error');
     }
   };
 
   const confirmCancelOrder = async () => {
     if (!orderToCancel) return;
+    setTransitionExpiredBanner(null);
     setIsCancelling(true);
     try {
-      await cancelOrderApi(orderToCancel, resolveTransitionKey(`cancel:${orderToCancel}`));
-      resetTransitionKey();
+      await cancelOrderApi(orderToCancel, resolvePayloadBoundKey(transitionKeyRef, 'order:cancel', { orderId: orderToCancel }));
+      resetPayloadBoundKey(transitionKeyRef);
       toast.success('Order cancelled and reserved stock released.');
       setIsLoading(true);
       await fetchOrders();
       if (inspectOrder?.id === orderToCancel) void handleInspect(orderToCancel);
       setOrderToCancel(null);
     } catch (err: unknown) {
-      toast.error(`Cancel failed: ${resolveMutationErrorMessage(err, transitionKeyRef, 'Cancellation error')}`);
+      handleTransitionError('Cancel failed', err, 'Cancellation error');
     } finally {
       setIsCancelling(false);
     }
   };
 
   const addItemRow = () => {
-    if (products.length === 0) return;
-    clearSubmissionKey(createKeyRef);
+    if (activeProducts.length === 0) return;
     setItems((prev) => [
       ...prev,
-      { productId: products[0].id, quantity: '1', unitPrice: 10.0 },
+      { productId: activeProducts[0].id, quantity: '1', unitPrice: '10.00' },
     ]);
   };
 
   const removeItemRow = (index: number) => {
-    clearSubmissionKey(createKeyRef);
     setItems((prev) => prev.filter((_, i) => i !== index));
   };
 
   const updateItem = (index: number, field: keyof OrderItemRequest, val: string | number) => {
-    clearSubmissionKey(createKeyRef);
     setItems((prev) => {
       const copy = [...prev];
       copy[index] = { ...copy[index], [field]: val };
@@ -342,7 +387,8 @@ export const OrdersPage: React.FC = () => {
           <Button
             onClick={() => {
               setActionError(null);
-              clearSubmissionKey(createKeyRef);
+              setCreateExpiredResource(null);
+              resetPayloadBoundKey(createKeyRef);
               setCurrency(currentOrg?.defaultCurrency || 'USD');
               setIsCreateOpen(true);
             }}
@@ -352,6 +398,14 @@ export const OrdersPage: React.FC = () => {
           </Button>
         )}
       </div>
+
+      {transitionExpiredBanner && (
+        <IdempotencyExpiredBanner
+          expired={transitionExpiredBanner.expired}
+          message={transitionExpiredBanner.message}
+          onDismiss={() => setTransitionExpiredBanner(null)}
+        />
+      )}
 
       {/* Filter */}
       <div className="space-y-3 bg-white dark:bg-[#111A17] p-3.5 rounded-xl border border-[#D9E1D7] dark:border-[#26362E] shadow-sm">
@@ -530,7 +584,12 @@ export const OrdersPage: React.FC = () => {
         maxWidth="xl"
       >
         <form onSubmit={handleCreateOrder} className="space-y-4">
-          {actionError && (
+          <IdempotencyExpiredBanner
+            expired={createExpiredResource}
+            message={actionError}
+            onDismiss={() => setCreateExpiredResource(null)}
+          />
+          {actionError && !createExpiredResource && (
             <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs">
               {actionError}
             </div>
@@ -565,21 +624,22 @@ export const OrdersPage: React.FC = () => {
 
             <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
               {items.map((it, idx) => {
-                const selectedProd = products.find((p) => p.id === it.productId);
+                const selectedProd = activeProducts.find((p) => p.id === it.productId) || products.find((p) => p.id === it.productId);
+                const lineSubtotal = computeLineSubtotal(String(it.quantity), it.unitPrice);
                 return (
-                  <div key={idx} className="flex items-center gap-2 p-2.5 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E]">
-                    <div className="flex-1">
+                  <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2.5 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E]">
+                    <div className="flex-1 min-w-[180px]">
                       <Select
                         aria-label={`Order product line ${idx + 1}`}
                         value={it.productId}
                         onChange={(e) => updateItem(idx, 'productId', e.target.value)}
-                        options={products.map((p) => ({
+                        options={activeProducts.map((p) => ({
                           value: p.id,
-                          label: `${p.sku} — ${p.name} (${p.baseUom || 'EA'})`,
+                          label: `${p.sku} — ${p.name} (${p.baseUom || 'UNIT'})`,
                         }))}
                       />
                     </div>
-                    <div className="w-28">
+                    <div className="w-24">
                       <Input
                         aria-label={`Order quantity line ${idx + 1}`}
                         type="text"
@@ -591,23 +651,27 @@ export const OrdersPage: React.FC = () => {
                       />
                     </div>
                     <span className="text-[10px] font-mono text-[#657369] dark:text-[#9AA99E]">
-                      {selectedProd?.baseUom || 'EA'}
+                      {selectedProd?.baseUom || 'UNIT'}
                     </span>
                     <div className="w-28">
                       <Input
                         aria-label={`Unit price line ${idx + 1}`}
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        value={it.unitPrice}
-                        onChange={(e) => updateItem(idx, 'unitPrice', parseFloat(e.target.value) || 0)}
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        value={String(it.unitPrice)}
+                        onChange={(e) => updateItem(idx, 'unitPrice', e.target.value)}
                         required
                       />
                     </div>
+                    <span className="text-xs font-mono text-[#18231D] dark:text-[#EEF3EA] whitespace-nowrap min-w-[78px] text-right">
+                      {lineSubtotal !== null ? formatCurrency(lineSubtotal, currency || currentOrg?.defaultCurrency || 'USD') : '—'}
+                    </span>
                     {items.length > 1 && (
                       <button
                         type="button"
                         onClick={() => removeItemRow(idx)}
+                        aria-label={`Remove order line ${idx + 1}`}
                         className="p-2 text-[#8A988E] hover:text-rose-500 transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -616,6 +680,15 @@ export const OrdersPage: React.FC = () => {
                   </div>
                 );
               })}
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 text-xs font-mono text-[#18231D] dark:text-[#EEF3EA]">
+              <span className="text-[#657369] dark:text-[#9AA99E]">Estimated Total:</span>
+              <span className="font-bold text-sm">
+                {(() => {
+                  const total = computeOrderTotal();
+                  return total !== null ? formatCurrency(total, currency || currentOrg?.defaultCurrency || 'USD') : '—';
+                })()}
+              </span>
             </div>
           </div>
 

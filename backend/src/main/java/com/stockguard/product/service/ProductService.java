@@ -18,9 +18,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -75,21 +77,32 @@ public class ProductService {
 
         Product saved = productRepository.save(product);
         logLifecycleAudit(organizationId, actorUserId, saved.getId(), AuditAction.PRODUCT_CREATED, null, toAuditState(saved));
-        return ProductResponse.fromDomain(saved);
+        return ProductResponse.fromDomain(saved, false);
     }
 
     @Transactional(readOnly = true)
     public ProductResponse getProduct(UUID organizationId, UUID productId) {
         Product product = productRepository.findByIdAndOrganizationId(productId, organizationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found: " + productId));
-        return ProductResponse.fromDomain(product);
+        boolean hasUsageHistory = jdbcProductOperations != null
+                && jdbcProductOperations.hasUsageHistory(organizationId, product.getId());
+        return ProductResponse.fromDomain(product, hasUsageHistory);
     }
 
     @Transactional(readOnly = true)
     public List<ProductResponse> listProducts(UUID organizationId, String query, boolean activeOnly) {
         List<Product> products = productRepository.searchProducts(organizationId, query, activeOnly);
+        if (products.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Set<UUID> usedProductIds = jdbcProductOperations != null
+                ? jdbcProductOperations.findProductIdsWithUsageHistory(
+                        organizationId,
+                        products.stream().map(Product::getId).toList()
+                )
+                : Collections.emptySet();
         return products.stream()
-                .map(ProductResponse::fromDomain)
+                .map(p -> ProductResponse.fromDomain(p, usedProductIds.contains(p.getId())))
                 .toList();
     }
 
@@ -122,8 +135,8 @@ public class ProductService {
         boolean uomOrFractionalChanged = !product.getBaseUom().equals(targetBaseUom)
                 || product.isAllowFractional() != targetAllowFractional;
 
-        if (uomOrFractionalChanged && jdbcProductOperations != null
-                && jdbcProductOperations.hasUsageHistory(organizationId, productId)) {
+        boolean used = jdbcProductOperations != null && jdbcProductOperations.hasUsageHistory(organizationId, productId);
+        if (uomOrFractionalChanged && used) {
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("productId", productId.toString());
             details.put("currentBaseUom", product.getBaseUom());
@@ -146,7 +159,7 @@ public class ProductService {
         );
         Product saved = productRepository.saveAndFlush(product);
         logLifecycleAudit(organizationId, actorUserId, saved.getId(), AuditAction.PRODUCT_UPDATED, beforeState, toAuditState(saved));
-        return ProductResponse.fromDomain(saved);
+        return ProductResponse.fromDomain(saved, used);
     }
 
     public ProductResponse activateProduct(UUID organizationId, UUID productId) {
@@ -162,7 +175,8 @@ public class ProductService {
         product.activate();
         Product saved = productRepository.saveAndFlush(product);
         logLifecycleAudit(organizationId, actorUserId, saved.getId(), AuditAction.PRODUCT_ACTIVATED, beforeState, toAuditState(saved));
-        return ProductResponse.fromDomain(saved);
+        boolean used = jdbcProductOperations != null && jdbcProductOperations.hasUsageHistory(organizationId, saved.getId());
+        return ProductResponse.fromDomain(saved, used);
     }
 
     public ProductResponse deactivateProduct(UUID organizationId, UUID productId) {
@@ -174,6 +188,7 @@ public class ProductService {
         Product product = productRepository.findByIdAndOrganizationId(productId, organizationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found: " + productId));
 
+        boolean used = false;
         if (jdbcProductOperations != null) {
             JdbcProductOperations.ProductStockSummary stock =
                     jdbcProductOperations.lockAndSummarizeStock(organizationId, productId);
@@ -201,13 +216,14 @@ public class ProductService {
                         details
                 );
             }
+            used = jdbcProductOperations.hasUsageHistory(organizationId, productId);
         }
 
         Map<String, Object> beforeState = toAuditState(product);
         product.deactivate();
         Product saved = productRepository.saveAndFlush(product);
         logLifecycleAudit(organizationId, actorUserId, saved.getId(), AuditAction.PRODUCT_DEACTIVATED, beforeState, toAuditState(saved));
-        return ProductResponse.fromDomain(saved);
+        return ProductResponse.fromDomain(saved, used);
     }
 
     private void lockProductRow(UUID organizationId, UUID productId) {

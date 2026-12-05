@@ -5,6 +5,13 @@ import { releaseOrderReservationApi, releaseReservationApi } from '../reservatio
 import { activateProductApi } from '../products';
 import { activateWarehouseApi } from '../warehouses';
 import { getOrganizationSettingsApi, updateOrganizationSettingsApi } from '../organizations';
+import {
+  resolvePayloadBoundKey,
+  resetPayloadBoundKey,
+  resolveMutationError,
+  resolveExpiredResourcePath,
+  type PayloadBoundKeyEntry,
+} from '../../utils/idempotency';
 
 describe('M6 API contracts, idempotency keys & structured error parsing', () => {
   const fetchMock = vi.fn();
@@ -86,6 +93,61 @@ describe('M6 API contracts, idempotency keys & structured error parsing', () => 
     expect(fetchMock.mock.calls[4][0]).toBe('/api/products/prod-1/activate');
     expect(fetchMock.mock.calls[5][0]).toBe('/api/warehouses/wh-1/activate');
     expect(fetchMock.mock.calls[6][0]).toBe('/api/organizations/current/settings');
-    expect(fetchMock.mock.calls[7][1]?.method).toBe('PUT');
+    expect(fetchMock.mock.calls[7][1]?.method).toBe('PATCH');
+  });
+
+  it('reuses payload-bound Idempotency-Key on identical retries, rotates on edits or 409 conflict, and resolves 410 recovery paths', () => {
+    const keyRef: { current: PayloadBoundKeyEntry | null } = { current: null };
+
+    const key1 = resolvePayloadBoundKey(keyRef, 'order:create', {
+      currency: 'USD',
+      items: [{ productId: 'p1', quantity: '2.5', unitPrice: '10' }],
+    });
+    const key1Retry = resolvePayloadBoundKey(keyRef, 'order:create', {
+      items: [{ unitPrice: '10', quantity: '2.5', productId: 'p1' }],
+      currency: 'USD',
+    });
+    expect(key1Retry).toBe(key1);
+
+    // Changing any field rotates the key automatically
+    const key2 = resolvePayloadBoundKey(keyRef, 'order:create', {
+      currency: 'USD',
+      items: [{ productId: 'p1', quantity: '3', unitPrice: '10' }],
+    });
+    expect(key2).not.toBe(key1);
+
+    // 409 IDEMPOTENCY_KEY_CONFLICT clears ref and provides new key
+    const conflictErr = new ApiError(409, 'Conflict', {
+      status: 409,
+      code: 'IDEMPOTENCY_KEY_CONFLICT',
+      message: 'Payload mismatch',
+    });
+    const conflictResolution = resolveMutationError(conflictErr, keyRef, 'fallback');
+    expect(conflictResolution.expiredResource).toBeNull();
+    expect(conflictResolution.message).toMatch(/conflicted with an earlier payload/i);
+    expect(keyRef.current).toBeNull();
+
+    // 410 IDEMPOTENCY_RECORD_EXPIRED extracts recovery route & rotates key
+    resolvePayloadBoundKey(keyRef, 'order:create', { currency: 'EUR' });
+    const expiredErr = new ApiError(410, 'Expired', {
+      status: 410,
+      code: 'IDEMPOTENCY_RECORD_EXPIRED',
+      message: 'Idempotency record expired',
+      resourceType: 'ORDER',
+      resourceId: 'ord-999',
+    });
+    const expiredResolution = resolveMutationError(expiredErr, keyRef, 'fallback');
+    expect(expiredResolution.expiredResource).toEqual({
+      resourceType: 'ORDER',
+      resourceId: 'ord-999',
+      routePath: '/app/orders',
+    });
+    expect(resolveExpiredResourcePath('TRANSFER')).toBe('/app/transfers');
+    expect(resolveExpiredResourcePath('INVENTORY')).toBe('/app/inventory');
+    expect(resolveExpiredResourcePath('RESERVATION')).toBe('/app/reservations');
+    expect(resolveExpiredResourcePath('RECONCILIATION')).toBe('/app/reconciliation');
+
+    resetPayloadBoundKey(keyRef);
+    expect(keyRef.current).toBeNull();
   });
 });

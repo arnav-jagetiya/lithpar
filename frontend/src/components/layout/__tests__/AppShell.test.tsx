@@ -1,7 +1,9 @@
+import React, { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AppShell } from '../AppShell';
+import { RequirePermission } from '../RequirePermission';
 import { AuthContext, type AuthContextType } from '../../../context/AuthContext';
 import { ThemeProvider } from '../../../context/ThemeContext';
 
@@ -92,5 +94,115 @@ describe('AppShell Layout & Demo Banner', () => {
     );
 
     expect(screen.queryByTestId('demo-visitor-banner')).not.toBeInTheDocument();
+  });
+
+  it('hides Audit Trail from VIEWER sidebar, blocks unauthorized /app/audit-logs navigation, and remounts Outlet on tenant switch', () => {
+    const StatefulProbe: React.FC = () => {
+      const [count, setCount] = useState(0);
+      return (
+        <div>
+          <span data-testid="probe-count">count:{count}</span>
+          <button type="button" onClick={() => setCount((c) => c + 1)}>
+            Increment Probe
+          </button>
+        </div>
+      );
+    };
+
+    const viewerAuth = createMockAuth({
+      role: 'VIEWER',
+      permissions: new Set(['dashboard:view']),
+      hasPermission: (p) => p === 'dashboard:view',
+    });
+
+    const { rerender } = render(
+      <MemoryRouter initialEntries={['/app/audit-logs']}>
+        <ThemeProvider>
+          <AuthContext.Provider value={viewerAuth}>
+            <Routes>
+              <Route path="/app" element={<AppShell />}>
+                <Route
+                  path="audit-logs"
+                  element={
+                    <RequirePermission permission="audit:view" moduleName="Audit Trail">
+                      <StatefulProbe />
+                    </RequirePermission>
+                  }
+                />
+              </Route>
+            </Routes>
+          </AuthContext.Provider>
+        </ThemeProvider>
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByText('Audit Trail')).not.toBeInTheDocument();
+    expect(screen.getByText('Access Restricted')).toBeInTheDocument();
+    expect(screen.queryByTestId('probe-count')).not.toBeInTheDocument();
+
+    const adminOrg1Auth = createMockAuth({
+      organizations: [
+        { id: 'org-1', name: 'Acme Logistics', role: 'ADMIN' },
+        { id: 'org-2', name: 'Beta Corp', role: 'ADMIN' },
+      ],
+      currentOrg: { id: 'org-1', name: 'Acme Logistics', role: 'ADMIN' },
+      permissions: new Set(['dashboard:view', 'audit:view']),
+      hasPermission: () => true,
+    });
+
+    rerender(
+      <MemoryRouter initialEntries={['/app/audit-logs']}>
+        <ThemeProvider>
+          <AuthContext.Provider value={adminOrg1Auth}>
+            <Routes>
+              <Route path="/app" element={<AppShell />}>
+                <Route
+                  path="audit-logs"
+                  element={
+                    <RequirePermission permission="audit:view" moduleName="Audit Trail">
+                      <StatefulProbe />
+                    </RequirePermission>
+                  }
+                />
+              </Route>
+            </Routes>
+          </AuthContext.Provider>
+        </ThemeProvider>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Audit Trail')).toBeInTheDocument();
+    expect(screen.getByTestId('probe-count')).toHaveTextContent('count:0');
+    fireEvent.click(screen.getByRole('button', { name: 'Increment Probe' }));
+    expect(screen.getByTestId('probe-count')).toHaveTextContent('count:1');
+
+    // Switching organization must remount Outlet and clear stale page component state
+    const adminOrg2Auth = createMockAuth({
+      ...adminOrg1Auth,
+      currentOrg: { id: 'org-2', name: 'Beta Corp', role: 'ADMIN' },
+    });
+
+    rerender(
+      <MemoryRouter initialEntries={['/app/audit-logs']}>
+        <ThemeProvider>
+          <AuthContext.Provider value={adminOrg2Auth}>
+            <Routes>
+              <Route path="/app" element={<AppShell />}>
+                <Route
+                  path="audit-logs"
+                  element={
+                    <RequirePermission permission="audit:view" moduleName="Audit Trail">
+                      <StatefulProbe />
+                    </RequirePermission>
+                  }
+                />
+              </Route>
+            </Routes>
+          </AuthContext.Provider>
+        </ThemeProvider>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTestId('probe-count')).toHaveTextContent('count:0');
   });
 });

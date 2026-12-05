@@ -1,6 +1,16 @@
 export type DiscrepancyType = 'DELTA_MISMATCH' | 'MISSING_BALANCE_ROW' | 'MISSING_LEDGER_ENTRIES';
 export type DiscrepancyStatus = 'OPEN' | 'ACKNOWLEDGED' | 'INVESTIGATING' | 'RESOLVED' | 'REJECTED';
-export type ResolutionSource = 'OPERATOR_OVERRIDE' | 'AUTOMATED_AUTO_HEAL';
+export type ResolutionSource = 'SYSTEM' | 'HUMAN';
+
+export interface ReconciliationDiscrepancy {
+  productId: string;
+  warehouseId: string;
+  balanceOnHand: string;
+  ledgerOnHandSum: string;
+  balanceReserved: string;
+  ledgerReservedSum: string;
+  discrepancyType: DiscrepancyType;
+}
 
 export interface Discrepancy {
   id: string;
@@ -50,5 +60,5 @@ export interface ReconciliationReport {
   matchingBalances: number;
   discrepantBalances: number;
   reconciledAt: string;
-  discrepancies: Discrepancy[];
+  discrepancies: ReconciliationDiscrepancy[];
 }

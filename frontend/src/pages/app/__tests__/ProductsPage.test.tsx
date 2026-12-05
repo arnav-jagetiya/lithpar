@@ -233,4 +233,47 @@ describe('ProductsPage Lifecycle & Search Concurrency', () => {
       expect(screen.getByText(/On-Hand: 25 EA/i)).toBeInTheDocument();
     });
   });
+
+  it('defaults create UOM to UNIT with backend 11-item UOM list and locks UOM/fractional controls when hasUsageHistory is true', async () => {
+    const productsWithHistory: Product[] = [
+      { ...mockProducts[0], baseUom: 'UNIT', hasUsageHistory: true },
+      { ...mockProducts[1], baseUom: 'KG', hasUsageHistory: false, active: true },
+    ];
+    vi.mocked(productsApi.listProductsApi).mockResolvedValue(productsWithHistory);
+
+    renderProductsPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('SKU-WIDGET-A')).toBeInTheDocument();
+    });
+
+    // Check Create modal UOM default and option set
+    fireEvent.click(screen.getByRole('button', { name: /Create Product/i }));
+    const createUomSelect = screen.getByLabelText('Base Unit of Measure (UOM)') as HTMLSelectElement;
+    expect(createUomSelect.value).toBe('UNIT');
+    const optionValues = Array.from(createUomSelect.options).map((o) => o.value);
+    expect(optionValues).toEqual(['UNIT', 'PCS', 'BOX', 'CARTON', 'CASE', 'PACK', 'KG', 'G', 'L', 'ML', 'M']);
+    expect(optionValues).not.toContain('EA');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    // Edit SKU-WIDGET-A (hasUsageHistory: true) -> UOM and allowFractional disabled with explanation
+    const editButtons = screen.getAllByTitle('Edit Product');
+    fireEvent.click(editButtons[0]);
+    expect(
+      screen.getByText(/Base UOM and fractional quantity mode are locked because this SKU already has usage history/i)
+    ).toBeInTheDocument();
+    const editLockedUom = screen.getByLabelText('Base Unit of Measure (UOM)') as HTMLSelectElement;
+    const editLockedCheckbox = screen.getByLabelText(/Allow fractional decimal quantities/i) as HTMLInputElement;
+    expect(editLockedUom).toBeDisabled();
+    expect(editLockedCheckbox).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    // Edit SKU-WIDGET-B (hasUsageHistory: false) -> controls remain enabled
+    fireEvent.click(editButtons[1]);
+    expect(
+      screen.queryByText(/Base UOM and fractional quantity mode are locked/i)
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Base Unit of Measure (UOM)')).not.toBeDisabled();
+    expect(screen.getByLabelText(/Allow fractional decimal quantities/i)).not.toBeDisabled();
+  });
 });

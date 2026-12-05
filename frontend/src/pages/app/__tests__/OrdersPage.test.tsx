@@ -7,6 +7,7 @@ import * as productsApi from '../../../api/products';
 import * as reservationsApi from '../../../api/reservations';
 import { AuthContext, type AuthContextType } from '../../../context/AuthContext';
 import { ToastProvider } from '../../../context/ToastContext';
+import { ApiError } from '../../../api/client';
 import type { Order, OrderDetail } from '../../../types/order';
 import type { Product } from '../../../types/product';
 import type { Reservation } from '../../../types/reservation';
@@ -215,11 +216,70 @@ describe('OrdersPage Domain Lifecycle, UOM Snapshot & Localization', () => {
         {
           customerReference: undefined,
           currency: 'INR',
-          items: [{ productId: 'prod-1', quantity: '2.5', unitPrice: 10 }],
+          items: [{ productId: 'prod-1', quantity: '2.5', unitPrice: '10' }],
         },
         expect.any(String)
       );
     });
+  });
+
+  it('preserves high-precision decimal unitPrice, computes live order total, and renders 410 expiration recovery', async () => {
+    vi.mocked(ordersApi.listOrdersApi).mockResolvedValue([]);
+    vi.mocked(productsApi.listProductsApi).mockResolvedValue(mockProducts);
+    vi.mocked(ordersApi.createOrderApi)
+      .mockRejectedValueOnce(
+        new ApiError(410, 'Idempotency record expired', {
+          status: 410,
+          code: 'IDEMPOTENCY_RECORD_EXPIRED',
+          message: 'Idempotency key expired.',
+          resourceType: 'ORDER',
+          resourceId: 'ord-existing-77',
+        })
+      )
+      .mockResolvedValue({
+        id: 'ord-new',
+        organizationId: 'org-1',
+        orderNumber: 'ORD-NEW',
+        status: 'PENDING',
+        currency: 'INR',
+        totalAmount: '30.86',
+        createdAt: '2026-06-15T10:00:00Z',
+        updatedAt: '2026-06-15T10:00:00Z',
+      });
+
+    render(
+      <MemoryRouter>
+        <AuthContext.Provider value={mockAuthContext}>
+          <ToastProvider>
+            <OrdersPage />
+          </ToastProvider>
+        </AuthContext.Provider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Create Order' })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create Order' }));
+    fireEvent.change(screen.getByLabelText('Order quantity line 1'), { target: { value: '2.5' } });
+    fireEvent.change(screen.getByLabelText('Unit price line 1'), { target: { value: '12.3456' } });
+
+    expect(screen.getByText('Estimated Total:')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Order' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      expect(screen.getByText(/ID: ord-existing-77/i)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Verify Existing Record/i })).toHaveAttribute('href', '/app/orders');
+    });
+
+    expect(ordersApi.createOrderApi).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [{ productId: 'prod-1', quantity: '2.5', unitPrice: '12.3456' }],
+      }),
+      expect.any(String)
+    );
   });
 
   it('displays uomSnapshot in Order Details modal and supports manual reservation release', async () => {

@@ -9,9 +9,11 @@ import {
   subtractDecimals,
 } from '../../utils/formatters';
 import {
-  clearSubmissionKey,
-  ensureSubmissionKey,
-  resolveMutationErrorMessage,
+  resetPayloadBoundKey,
+  resolveMutationError,
+  resolvePayloadBoundKey,
+  type ExpiredIdempotencyResource,
+  type PayloadBoundKeyEntry,
 } from '../../utils/idempotency';
 import {
   triggerReconciliationApi,
@@ -34,6 +36,7 @@ import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { Modal } from '../../components/common/Modal';
 import { Badge } from '../../components/common/Badge';
+import { IdempotencyExpiredBanner } from '../../components/common/IdempotencyExpiredBanner';
 import { Table, TableHead, TableHeader, TableBody, TableRow, TableCell } from '../../components/common/Table';
 import { TableSkeleton } from '../../components/common/Skeleton';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
@@ -53,7 +56,9 @@ export const ReconciliationPage: React.FC = () => {
   const { hasPermission, currentOrg } = useAuth();
   const toast = useToast();
   const canReconcile = hasPermission('inventory:reconcile');
-  const sweepKeyRef = useRef<string | null>(null);
+  const sweepKeyRef = useRef<PayloadBoundKeyEntry | null>(null);
+  const [expiredResource, setExpiredResource] = useState<ExpiredIdempotencyResource | null>(null);
+  const [expiredMessage, setExpiredMessage] = useState<string | null>(null);
 
   const [discrepancies, setDiscrepancies] = useState<Discrepancy[]>([]);
   const [totalElements, setTotalElements] = useState(0);
@@ -89,8 +94,8 @@ export const ReconciliationPage: React.FC = () => {
           offset: page * pageSize,
           signal,
         }),
-        listProductsApi(undefined, true, signal),
-        listWarehousesApi(undefined, true, signal),
+        listProductsApi(undefined, false, signal),
+        listWarehousesApi(undefined, false, signal),
         getMembershipsApi(signal).catch((err: unknown) => {
           if (isAbortError(err)) throw err;
           return [];
@@ -132,16 +137,25 @@ export const ReconciliationPage: React.FC = () => {
 
   const handleTriggerSweep = async () => {
     setIsSweepConfirmOpen(false);
+    setExpiredResource(null);
+    setExpiredMessage(null);
     setIsTriggering(true);
     try {
-      const report = await triggerReconciliationApi(ensureSubmissionKey(sweepKeyRef));
-      clearSubmissionKey(sweepKeyRef);
+      const report = await triggerReconciliationApi(
+        resolvePayloadBoundKey(sweepKeyRef, 'reconciliation:trigger', { action: 'TRIGGER_SWEEP' })
+      );
+      resetPayloadBoundKey(sweepKeyRef);
       setTriggerReport(report);
       toast.success('Reconciliation sweep executed successfully.');
       setIsLoading(true);
       await loadData();
     } catch (err: unknown) {
-      toast.error(`Sweep failed: ${resolveMutationErrorMessage(err, sweepKeyRef, 'Reconciliation error.')}`);
+      const resolved = resolveMutationError(err, sweepKeyRef, 'Reconciliation error.');
+      if (resolved.expiredResource) {
+        setExpiredResource(resolved.expiredResource);
+        setExpiredMessage(resolved.message);
+      }
+      toast.error(`Sweep failed: ${resolved.message}`);
     } finally {
       setIsTriggering(false);
     }
@@ -232,7 +246,12 @@ export const ReconciliationPage: React.FC = () => {
         {canReconcile && (
           <Button
             data-testid="trigger-sweep-btn"
-            onClick={() => setIsSweepConfirmOpen(true)}
+            onClick={() => {
+              setExpiredResource(null);
+              setExpiredMessage(null);
+              resetPayloadBoundKey(sweepKeyRef);
+              setIsSweepConfirmOpen(true);
+            }}
             isLoading={isTriggering}
             icon={<RotateCw className="w-4 h-4" />}
           >
@@ -240,6 +259,15 @@ export const ReconciliationPage: React.FC = () => {
           </Button>
         )}
       </div>
+
+      <IdempotencyExpiredBanner
+        expired={expiredResource}
+        message={expiredMessage}
+        onDismiss={() => {
+          setExpiredResource(null);
+          setExpiredMessage(null);
+        }}
+      />
 
       {/* Operational Context & Verification Notice */}
       <div className="p-3.5 rounded-xl bg-[#F9FAF7] dark:bg-[#16221E] border border-[#D9E1D7] dark:border-[#26362E] flex items-start gap-3">
@@ -257,21 +285,33 @@ export const ReconciliationPage: React.FC = () => {
 
       {/* Sweep Banner if triggered */}
       {triggerReport && (
-        <div className="p-4 rounded-xl bg-[#147C68]/10 border border-[#147C68]/30 text-xs text-[#147C68] dark:text-[#6CD8C0] flex items-start justify-between gap-4 animate-in fade-in">
-          <div className="space-y-1">
-            <span className="font-bold flex items-center gap-1.5 text-[#147C68] dark:text-[#6CD8C0]">
-              <CheckCircle2 className="w-4 h-4 text-[#147C68] dark:text-[#6CD8C0]" /> Reconciliation Sweep Complete
-            </span>
-            <p className="font-mono text-[#657369] dark:text-[#9AA99E]">
-              Inspected: {triggerReport.totalBalancesInspected} balances | Matching: {triggerReport.matchingBalances} | Discrepant: {triggerReport.discrepantBalances}
-            </p>
+        <div className="p-4 rounded-xl bg-[#147C68]/10 border border-[#147C68]/30 text-xs text-[#147C68] dark:text-[#6CD8C0] space-y-2 animate-in fade-in">
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-1">
+              <span className="font-bold flex items-center gap-1.5 text-[#147C68] dark:text-[#6CD8C0]">
+                <CheckCircle2 className="w-4 h-4 text-[#147C68] dark:text-[#6CD8C0]" /> Reconciliation Sweep Complete
+              </span>
+              <p className="font-mono text-[#657369] dark:text-[#9AA99E]">
+                Inspected: {triggerReport.totalBalancesInspected} balances | Matching: {triggerReport.matchingBalances} | Discrepant: {triggerReport.discrepantBalances}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTriggerReport(null)}
+              className="text-[#657369] hover:text-[#18231D] dark:hover:text-[#EEF3EA] text-xs underline cursor-pointer"
+            >
+              Dismiss
+            </button>
           </div>
-          <button
-            onClick={() => setTriggerReport(null)}
-            className="text-[#657369] hover:text-[#18231D] dark:hover:text-[#EEF3EA] text-xs underline cursor-pointer"
-          >
-            Dismiss
-          </button>
+          {triggerReport.discrepancies && triggerReport.discrepancies.length > 0 && (
+            <ul className="space-y-1 pt-2 border-t border-[#147C68]/20 font-mono text-[11px] text-[#18231D] dark:text-[#EEF3EA]">
+              {triggerReport.discrepancies.map((item, idx) => (
+                <li key={`${item.productId}-${item.warehouseId}-${idx}`}>
+                  {getProductName(item.productId)} @ {getWarehouseName(item.warehouseId)}: {item.discrepancyType} (OnHand {formatQuantity(item.balanceOnHand)} vs Ledger {formatQuantity(item.ledgerOnHandSum)})
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 

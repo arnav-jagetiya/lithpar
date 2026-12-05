@@ -9,7 +9,8 @@ import { LoadingSpinner } from './components/common/LoadingSpinner';
 const MarketingPage = lazy(() => import('./pages/marketing/MarketingPage').then((m) => ({ default: m.MarketingPage })));
 const LoginPage = lazy(() => import('./pages/auth/LoginPage').then((m) => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() => import('./pages/auth/RegisterPage').then((m) => ({ default: m.RegisterPage })));
-const AppShell = lazy(() => import('./components/layout/AppShell').then((m) => ({ default: m.AppShell })));
+import { AppShell } from './components/layout/AppShell';
+import { RequirePermission } from './components/layout/RequirePermission';
 
 // Authenticated Application Modules
 const DashboardPage = lazy(() => import('./pages/app/DashboardPage').then((m) => ({ default: m.DashboardPage })));
@@ -47,16 +48,16 @@ export default function App() {
                 {/* Authenticated Operations Console */}
                 <Route path="/app" element={<AppShell />}>
                   <Route index element={<Navigate to="/app/dashboard" replace />} />
-                  <Route path="dashboard" element={<DashboardPage />} />
-                  <Route path="products" element={<ProductsPage />} />
-                  <Route path="warehouses" element={<WarehousesPage />} />
-                  <Route path="inventory" element={<InventoryPage />} />
-                  <Route path="orders" element={<OrdersPage />} />
-                  <Route path="reservations" element={<ReservationsPage />} />
-                  <Route path="transfers" element={<TransfersPage />} />
-                  <Route path="reconciliation" element={<ReconciliationPage />} />
-                  <Route path="audit-logs" element={<AuditLogsPage />} />
-                  <Route path="team" element={<TeamPage />} />
+                  <Route path="dashboard" element={<RequirePermission permission="dashboard:view" moduleName="Operations Overview"><DashboardPage /></RequirePermission>} />
+                  <Route path="products" element={<RequirePermission permission="product:view" moduleName="Product Catalog"><ProductsPage /></RequirePermission>} />
+                  <Route path="warehouses" element={<RequirePermission permission="warehouse:view" moduleName="Warehouse Facilities"><WarehousesPage /></RequirePermission>} />
+                  <Route path="inventory" element={<RequirePermission permission="inventory:view" moduleName="Inventory & Ledger"><InventoryPage /></RequirePermission>} />
+                  <Route path="orders" element={<RequirePermission permission="order:view" moduleName="Order Pipeline"><OrdersPage /></RequirePermission>} />
+                  <Route path="reservations" element={<RequirePermission permission="reservation:view" moduleName="Stock Reservations"><ReservationsPage /></RequirePermission>} />
+                  <Route path="transfers" element={<RequirePermission permission="transfer:view" moduleName="Facility Transfers"><TransfersPage /></RequirePermission>} />
+                  <Route path="reconciliation" element={<RequirePermission permission="inventory:discrepancy:view" moduleName="Inventory Reconciliation"><ReconciliationPage /></RequirePermission>} />
+                  <Route path="audit-logs" element={<RequirePermission permission="audit:view" moduleName="Immutable Audit Trail"><AuditLogsPage /></RequirePermission>} />
+                  <Route path="team" element={<RequirePermission permission="membership:view" moduleName="Team & Localization Settings"><TeamPage /></RequirePermission>} />
                 </Route>
 
                 {/* Wildcard / Catch-All */}

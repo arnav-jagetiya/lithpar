@@ -10,9 +10,11 @@ import {
   validateDecimalInput,
 } from '../../utils/formatters';
 import {
-  clearSubmissionKey,
-  ensureSubmissionKey,
-  resolveMutationErrorMessage,
+  resetPayloadBoundKey,
+  resolveMutationError,
+  resolvePayloadBoundKey,
+  type ExpiredIdempotencyResource,
+  type PayloadBoundKeyEntry,
 } from '../../utils/idempotency';
 import {
   getBalancesApi,
@@ -31,6 +33,7 @@ import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { Modal } from '../../components/common/Modal';
 import { Badge } from '../../components/common/Badge';
+import { IdempotencyExpiredBanner } from '../../components/common/IdempotencyExpiredBanner';
 import { Table, TableHead, TableHeader, TableBody, TableRow, TableCell } from '../../components/common/Table';
 import { TableSkeleton } from '../../components/common/Skeleton';
 import { EmptyState } from '../../components/common/EmptyState';
@@ -51,9 +54,9 @@ export const InventoryPage: React.FC = () => {
   const canReceive = hasPermission('inventory:receive');
   const canAdjust = hasPermission('inventory:adjust');
 
-  const receiveKeyRef = useRef<string | null>(null);
-  const adjustKeyRef = useRef<string | null>(null);
-  const openingKeyRef = useRef<string | null>(null);
+  const receiveKeyRef = useRef<PayloadBoundKeyEntry | null>(null);
+  const adjustKeyRef = useRef<PayloadBoundKeyEntry | null>(null);
+  const openingKeyRef = useRef<PayloadBoundKeyEntry | null>(null);
 
   const [activeTab, setActiveTab] = useState<'balances' | 'transactions'>('balances');
   const [balances, setBalances] = useState<InventoryBalance[]>([]);
@@ -75,6 +78,7 @@ export const InventoryPage: React.FC = () => {
   const [isOpeningOpen, setIsOpeningOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [expiredResource, setExpiredResource] = useState<ExpiredIdempotencyResource | null>(null);
 
   // Modal form states
   const [modalProduct, setModalProduct] = useState('');
@@ -90,8 +94,8 @@ export const InventoryPage: React.FC = () => {
     const loadCatalogs = async () => {
       try {
         const [prods, whs] = await Promise.all([
-          listProductsApi(undefined, true, controller.signal),
-          listWarehousesApi(undefined, true, controller.signal),
+          listProductsApi(undefined, false, controller.signal),
+          listWarehousesApi(undefined, false, controller.signal),
         ]);
         if (!controller.signal.aborted) {
           setProducts(prods);
@@ -151,11 +155,14 @@ export const InventoryPage: React.FC = () => {
     };
   }, [loadData]);
 
+  const activeProducts = products.filter((p) => p.active !== false);
+  const activeWarehouses = warehouses.filter((w) => w.active !== false);
   const selectedModalProduct = products.find((p) => p.id === modalProduct);
 
   const handleReceiveStock = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setExpiredResource(null);
     const errMsg = validateDecimalInput(modalQuantity, {
       allowFractional: selectedModalProduct?.allowFractional ?? true,
       allowNegative: false,
@@ -167,24 +174,28 @@ export const InventoryPage: React.FC = () => {
       return;
     }
 
+    const requestPayload = {
+      productId: modalProduct,
+      warehouseId: modalWarehouse,
+      quantity: normalizeDecimalString(modalQuantity),
+      notes: modalNotes.trim() || undefined,
+    };
+
     setIsSubmitting(true);
     try {
       await receiveStockApi(
-        {
-          productId: modalProduct,
-          warehouseId: modalWarehouse,
-          quantity: normalizeDecimalString(modalQuantity),
-          notes: modalNotes.trim() || undefined,
-        },
-        ensureSubmissionKey(receiveKeyRef)
+        requestPayload,
+        resolvePayloadBoundKey(receiveKeyRef, 'inventory:receive', requestPayload)
       );
-      clearSubmissionKey(receiveKeyRef);
+      resetPayloadBoundKey(receiveKeyRef);
       setIsReceiveOpen(false);
       toast.success('Stock received and ledger entry recorded successfully.');
       setIsLoading(true);
       await loadData();
     } catch (err: unknown) {
-      setFormError(resolveMutationErrorMessage(err, receiveKeyRef, 'Failed to receive stock.'));
+      const resolved = resolveMutationError(err, receiveKeyRef, 'Failed to receive stock.');
+      setFormError(resolved.message);
+      setExpiredResource(resolved.expiredResource);
     } finally {
       setIsSubmitting(false);
     }
@@ -193,6 +204,7 @@ export const InventoryPage: React.FC = () => {
   const handleAdjustStock = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setExpiredResource(null);
     const errMsg = validateDecimalInput(modalDelta, {
       allowFractional: selectedModalProduct?.allowFractional ?? true,
       allowNegative: true,
@@ -204,24 +216,28 @@ export const InventoryPage: React.FC = () => {
       return;
     }
 
+    const requestPayload = {
+      productId: modalProduct,
+      warehouseId: modalWarehouse,
+      delta: normalizeDecimalString(modalDelta),
+      reason: modalReason.trim(),
+    };
+
     setIsSubmitting(true);
     try {
       await adjustStockApi(
-        {
-          productId: modalProduct,
-          warehouseId: modalWarehouse,
-          delta: normalizeDecimalString(modalDelta),
-          reason: modalReason.trim(),
-        },
-        ensureSubmissionKey(adjustKeyRef)
+        requestPayload,
+        resolvePayloadBoundKey(adjustKeyRef, 'inventory:adjust', requestPayload)
       );
-      clearSubmissionKey(adjustKeyRef);
+      resetPayloadBoundKey(adjustKeyRef);
       setIsAdjustOpen(false);
       toast.success('Stock adjusted with mandatory audit reason recorded.');
       setIsLoading(true);
       await loadData();
     } catch (err: unknown) {
-      setFormError(resolveMutationErrorMessage(err, adjustKeyRef, 'Failed to adjust stock.'));
+      const resolved = resolveMutationError(err, adjustKeyRef, 'Failed to adjust stock.');
+      setFormError(resolved.message);
+      setExpiredResource(resolved.expiredResource);
     } finally {
       setIsSubmitting(false);
     }
@@ -230,6 +246,7 @@ export const InventoryPage: React.FC = () => {
   const handleOpeningBalance = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setExpiredResource(null);
     const errMsg = validateDecimalInput(modalQuantity, {
       allowFractional: selectedModalProduct?.allowFractional ?? true,
       allowNegative: false,
@@ -241,24 +258,28 @@ export const InventoryPage: React.FC = () => {
       return;
     }
 
+    const requestPayload = {
+      productId: modalProduct,
+      warehouseId: modalWarehouse,
+      quantity: normalizeDecimalString(modalQuantity),
+      notes: modalNotes.trim() || undefined,
+    };
+
     setIsSubmitting(true);
     try {
       await recordOpeningBalanceApi(
-        {
-          productId: modalProduct,
-          warehouseId: modalWarehouse,
-          quantity: normalizeDecimalString(modalQuantity),
-          notes: modalNotes.trim() || undefined,
-        },
-        ensureSubmissionKey(openingKeyRef)
+        requestPayload,
+        resolvePayloadBoundKey(openingKeyRef, 'inventory:opening-balance', requestPayload)
       );
-      clearSubmissionKey(openingKeyRef);
+      resetPayloadBoundKey(openingKeyRef);
       setIsOpeningOpen(false);
       toast.success('Opening balance established successfully.');
       setIsLoading(true);
       await loadData();
     } catch (err: unknown) {
-      setFormError(resolveMutationErrorMessage(err, openingKeyRef, 'Failed to establish opening balance.'));
+      const resolved = resolveMutationError(err, openingKeyRef, 'Failed to establish opening balance.');
+      setFormError(resolved.message);
+      setExpiredResource(resolved.expiredResource);
     } finally {
       setIsSubmitting(false);
     }
@@ -321,8 +342,10 @@ export const InventoryPage: React.FC = () => {
                 size="sm"
                 onClick={() => {
                   setFormError(null);
-                  if (products[0]) setModalProduct(products[0].id);
-                  if (warehouses[0]) setModalWarehouse(warehouses[0].id);
+                  setExpiredResource(null);
+                  resetPayloadBoundKey(openingKeyRef);
+                  if (activeProducts[0]) setModalProduct(activeProducts[0].id);
+                  if (activeWarehouses[0]) setModalWarehouse(activeWarehouses[0].id);
                   setIsOpeningOpen(true);
                 }}
                 icon={<BookmarkPlus className="w-3.5 h-3.5" />}
@@ -333,8 +356,10 @@ export const InventoryPage: React.FC = () => {
                 size="sm"
                 onClick={() => {
                   setFormError(null);
-                  if (products[0]) setModalProduct(products[0].id);
-                  if (warehouses[0]) setModalWarehouse(warehouses[0].id);
+                  setExpiredResource(null);
+                  resetPayloadBoundKey(receiveKeyRef);
+                  if (activeProducts[0]) setModalProduct(activeProducts[0].id);
+                  if (activeWarehouses[0]) setModalWarehouse(activeWarehouses[0].id);
                   setIsReceiveOpen(true);
                 }}
                 icon={<ArrowDownLeft className="w-3.5 h-3.5" />}
@@ -350,8 +375,10 @@ export const InventoryPage: React.FC = () => {
               size="sm"
               onClick={() => {
                 setFormError(null);
-                if (products[0]) setModalProduct(products[0].id);
-                if (warehouses[0]) setModalWarehouse(warehouses[0].id);
+                setExpiredResource(null);
+                resetPayloadBoundKey(adjustKeyRef);
+                if (activeProducts[0]) setModalProduct(activeProducts[0].id);
+                if (activeWarehouses[0]) setModalWarehouse(activeWarehouses[0].id);
                 setIsAdjustOpen(true);
               }}
               icon={<SlidersHorizontal className="w-3.5 h-3.5" />}
@@ -657,7 +684,8 @@ export const InventoryPage: React.FC = () => {
         description="Record an incoming purchase or replenishment delivery into a facility."
       >
         <form onSubmit={handleReceiveStock} className="space-y-4">
-          {formError && (
+          <IdempotencyExpiredBanner expired={expiredResource} message={formError} onDismiss={() => setExpiredResource(null)} />
+          {formError && !expiredResource && (
             <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs">
               {formError}
             </div>
@@ -665,20 +693,14 @@ export const InventoryPage: React.FC = () => {
           <Select
             label="Product"
             value={modalProduct}
-            onChange={(e) => {
-              clearSubmissionKey(receiveKeyRef);
-              setModalProduct(e.target.value);
-            }}
-            options={products.map((p) => ({ value: p.id, label: `${p.sku} — ${p.name} (${p.baseUom || 'EA'})` }))}
+            onChange={(e) => setModalProduct(e.target.value)}
+            options={activeProducts.map((p) => ({ value: p.id, label: `${p.sku} — ${p.name} (${p.baseUom || 'UNIT'})` }))}
           />
           <Select
             label="Destination Facility"
             value={modalWarehouse}
-            onChange={(e) => {
-              clearSubmissionKey(receiveKeyRef);
-              setModalWarehouse(e.target.value);
-            }}
-            options={warehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
+            onChange={(e) => setModalWarehouse(e.target.value)}
+            options={activeWarehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
           />
           <Input
             label={`Quantity to Receive (${selectedModalProduct?.baseUom || 'units'})`}
@@ -687,10 +709,7 @@ export const InventoryPage: React.FC = () => {
             placeholder={selectedModalProduct?.allowFractional === false ? 'Whole number' : '0.0000'}
             helperText={selectedModalProduct?.allowFractional === false ? 'Whole numbers only for this SKU.' : 'Supports up to 4 decimal places.'}
             value={modalQuantity}
-            onChange={(e) => {
-              clearSubmissionKey(receiveKeyRef);
-              setModalQuantity(e.target.value);
-            }}
+            onChange={(e) => setModalQuantity(e.target.value)}
             required
           />
           <Input
@@ -718,7 +737,8 @@ export const InventoryPage: React.FC = () => {
         description="Record manual cycle count correction or damage delta. Mandatory audit reason required."
       >
         <form onSubmit={handleAdjustStock} className="space-y-4">
-          {formError && (
+          <IdempotencyExpiredBanner expired={expiredResource} message={formError} onDismiss={() => setExpiredResource(null)} />
+          {formError && !expiredResource && (
             <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs">
               {formError}
             </div>
@@ -726,30 +746,21 @@ export const InventoryPage: React.FC = () => {
           <Select
             label="Product"
             value={modalProduct}
-            onChange={(e) => {
-              clearSubmissionKey(adjustKeyRef);
-              setModalProduct(e.target.value);
-            }}
-            options={products.map((p) => ({ value: p.id, label: `${p.sku} — ${p.name} (${p.baseUom || 'EA'})` }))}
+            onChange={(e) => setModalProduct(e.target.value)}
+            options={activeProducts.map((p) => ({ value: p.id, label: `${p.sku} — ${p.name} (${p.baseUom || 'UNIT'})` }))}
           />
           <Select
             label="Facility"
             value={modalWarehouse}
-            onChange={(e) => {
-              clearSubmissionKey(adjustKeyRef);
-              setModalWarehouse(e.target.value);
-            }}
-            options={warehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
+            onChange={(e) => setModalWarehouse(e.target.value)}
+            options={activeWarehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
           />
           <Input
             label={`Delta (${selectedModalProduct?.baseUom || 'units'}: + to add, - to subtract)`}
             type="text"
             inputMode="decimal"
             value={modalDelta}
-            onChange={(e) => {
-              clearSubmissionKey(adjustKeyRef);
-              setModalDelta(e.target.value);
-            }}
+            onChange={(e) => setModalDelta(e.target.value)}
             required
             helperText={selectedModalProduct?.allowFractional === false ? 'Whole numbers only (e.g. +10 or -5).' : 'Decimal delta supported (e.g. 10.5 or -2.25).'}
           />
@@ -779,7 +790,8 @@ export const InventoryPage: React.FC = () => {
         description="Initialize baseline inventory balance for an onboarding SKU at a warehouse."
       >
         <form onSubmit={handleOpeningBalance} className="space-y-4">
-          {formError && (
+          <IdempotencyExpiredBanner expired={expiredResource} message={formError} onDismiss={() => setExpiredResource(null)} />
+          {formError && !expiredResource && (
             <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs">
               {formError}
             </div>
@@ -787,20 +799,14 @@ export const InventoryPage: React.FC = () => {
           <Select
             label="Product"
             value={modalProduct}
-            onChange={(e) => {
-              clearSubmissionKey(openingKeyRef);
-              setModalProduct(e.target.value);
-            }}
-            options={products.map((p) => ({ value: p.id, label: `${p.sku} — ${p.name} (${p.baseUom || 'EA'})` }))}
+            onChange={(e) => setModalProduct(e.target.value)}
+            options={activeProducts.map((p) => ({ value: p.id, label: `${p.sku} — ${p.name} (${p.baseUom || 'UNIT'})` }))}
           />
           <Select
             label="Facility"
             value={modalWarehouse}
-            onChange={(e) => {
-              clearSubmissionKey(openingKeyRef);
-              setModalWarehouse(e.target.value);
-            }}
-            options={warehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
+            onChange={(e) => setModalWarehouse(e.target.value)}
+            options={activeWarehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
           />
           <Input
             label={`Initial Quantity (${selectedModalProduct?.baseUom || 'units'})`}
@@ -808,10 +814,7 @@ export const InventoryPage: React.FC = () => {
             inputMode="decimal"
             placeholder={selectedModalProduct?.allowFractional === false ? 'Whole number' : '0.0000'}
             value={modalQuantity}
-            onChange={(e) => {
-              clearSubmissionKey(openingKeyRef);
-              setModalQuantity(e.target.value);
-            }}
+            onChange={(e) => setModalQuantity(e.target.value)}
             required
           />
           <Input

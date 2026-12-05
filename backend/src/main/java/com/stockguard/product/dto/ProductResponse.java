@@ -20,10 +20,15 @@ public record ProductResponse(
         @JsonSerialize(using = QuantityPlainStringSerializer.class)
         BigDecimal reorderThreshold,
         boolean active,
+        boolean hasUsageHistory,
         Instant createdAt,
         Instant updatedAt
 ) {
     public static ProductResponse fromDomain(Product product) {
+        return fromDomain(product, false);
+    }
+
+    public static ProductResponse fromDomain(Product product, boolean hasUsageHistory) {
         return new ProductResponse(
                 product.getId(),
                 product.getOrganizationId(),
@@ -35,6 +40,7 @@ public record ProductResponse(
                 product.isAllowFractional(),
                 product.getReorderThreshold(),
                 product.isActive(),
+                hasUsageHistory,
                 product.getCreatedAt(),
                 product.getUpdatedAt()
         );

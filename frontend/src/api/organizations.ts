@@ -15,7 +15,7 @@ export async function updateOrganizationSettingsApi(
   data: UpdateOrganizationSettingsRequest
 ): Promise<OrganizationSettingsResponse> {
   return apiClient<OrganizationSettingsResponse>('/api/organizations/current/settings', {
-    method: 'PUT',
+    method: 'PATCH',
     body: JSON.stringify(data),
   });
 }

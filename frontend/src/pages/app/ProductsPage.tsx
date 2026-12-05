@@ -30,11 +30,12 @@ import {
 } from '../../utils/formatters';
 
 const BASE_UOM_OPTIONS = [
-  { value: 'EA', label: 'EA — Each (Discrete unit)' },
   { value: 'UNIT', label: 'UNIT — Unit' },
   { value: 'PCS', label: 'PCS — Pieces' },
   { value: 'BOX', label: 'BOX — Box' },
+  { value: 'CARTON', label: 'CARTON — Carton' },
   { value: 'CASE', label: 'CASE — Case' },
+  { value: 'PACK', label: 'PACK — Pack' },
   { value: 'KG', label: 'KG — Kilogram' },
   { value: 'G', label: 'G — Gram' },
   { value: 'L', label: 'L — Liter' },
@@ -65,7 +66,7 @@ export const ProductsPage: React.FC = () => {
   const [formSku, setFormSku] = useState('');
   const [formName, setFormName] = useState('');
   const [formDesc, setFormDesc] = useState('');
-  const [formBaseUom, setFormBaseUom] = useState('EA');
+  const [formBaseUom, setFormBaseUom] = useState('UNIT');
   const [formAllowFractional, setFormAllowFractional] = useState(false);
   const [formReorderThreshold, setFormReorderThreshold] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -128,7 +129,7 @@ export const ProductsPage: React.FC = () => {
         sku: formSku.trim(),
         name: formName.trim(),
         description: formDesc.trim() || undefined,
-        baseUom: formBaseUom.trim().toUpperCase() || 'EA',
+        baseUom: formBaseUom.trim().toUpperCase() || 'UNIT',
         allowFractional: formAllowFractional,
         reorderThreshold: normalizedThreshold,
       });
@@ -168,7 +169,7 @@ export const ProductsPage: React.FC = () => {
       await updateProductApi(editingProduct.id, {
         name: formName.trim(),
         description: formDesc.trim() || undefined,
-        baseUom: formBaseUom.trim().toUpperCase() || editingProduct.baseUom || 'EA',
+        baseUom: formBaseUom.trim().toUpperCase() || editingProduct.baseUom || 'UNIT',
         allowFractional: formAllowFractional,
         reorderThreshold: normalizedThreshold,
       });
@@ -230,7 +231,7 @@ export const ProductsPage: React.FC = () => {
     setEditingProduct(p);
     setFormName(p.name);
     setFormDesc(p.description || '');
-    setFormBaseUom(p.baseUom || 'EA');
+    setFormBaseUom(p.baseUom || 'UNIT');
     setFormAllowFractional(Boolean(p.allowFractional));
     setFormReorderThreshold(p.reorderThreshold ?? '');
     setFormError(null);
@@ -240,7 +241,7 @@ export const ProductsPage: React.FC = () => {
     setFormSku('');
     setFormName('');
     setFormDesc('');
-    setFormBaseUom('EA');
+    setFormBaseUom('UNIT');
     setFormAllowFractional(false);
     setFormReorderThreshold('');
     setFormError(null);
@@ -378,14 +379,14 @@ export const ProductsPage: React.FC = () => {
                 </TableCell>
                 <TableCell className="font-mono text-xs">
                   <div className="flex items-center gap-1.5">
-                    <Badge variant="info">{p.baseUom || 'EA'}</Badge>
+                    <Badge variant="info">{p.baseUom || 'UNIT'}</Badge>
                     <span className="text-[10px] text-[#657369] dark:text-[#9AA99E]">
                       {p.allowFractional ? 'Fractional' : 'Whole'}
                     </span>
                   </div>
                 </TableCell>
                 <TableCell className="font-mono text-xs text-[#657369] dark:text-[#9AA99E]">
-                  {p.reorderThreshold ? formatQuantity(p.reorderThreshold, p.baseUom || 'EA') : '—'}
+                  {p.reorderThreshold ? formatQuantity(p.reorderThreshold, p.baseUom || 'UNIT') : '—'}
                 </TableCell>
                 <TableCell>
                   {p.active ? (
@@ -528,10 +529,16 @@ export const ProductsPage: React.FC = () => {
             value={formDesc}
             onChange={(e) => setFormDesc(e.target.value)}
           />
+          {editingProduct?.hasUsageHistory && (
+            <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs">
+              Base UOM and fractional quantity mode are locked because this SKU already has usage history in inventory, ledger, transfers, or orders. Name, description, and reorder threshold remain editable.
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Select
               label="Base Unit of Measure (UOM)"
               value={formBaseUom}
+              disabled={Boolean(editingProduct?.hasUsageHistory)}
               onChange={(e) => setFormBaseUom(e.target.value)}
               options={
                 BASE_UOM_OPTIONS.some((o) => o.value === formBaseUom)
@@ -548,12 +555,17 @@ export const ProductsPage: React.FC = () => {
               onChange={(e) => setFormReorderThreshold(e.target.value)}
             />
           </div>
-          <label className="flex items-center gap-2 text-xs text-[#657369] dark:text-[#9AA99E] cursor-pointer select-none">
+          <label
+            className={`flex items-center gap-2 text-xs text-[#657369] dark:text-[#9AA99E] select-none ${
+              editingProduct?.hasUsageHistory ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+            }`}
+          >
             <input
               type="checkbox"
               checked={formAllowFractional}
+              disabled={Boolean(editingProduct?.hasUsageHistory)}
               onChange={(e) => setFormAllowFractional(e.target.checked)}
-              className="rounded border-[#D9E1D7] dark:border-[#26362E] text-[#456B1F] dark:text-[#C6F36B]"
+              className="rounded border-[#D9E1D7] dark:border-[#26362E] text-[#456B1F] dark:text-[#C6F36B] disabled:cursor-not-allowed"
             />
             Allow fractional decimal quantities (immutable once ledger/order history exists)
           </label>

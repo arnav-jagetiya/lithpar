@@ -13,6 +13,7 @@ import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { Modal } from '../../components/common/Modal';
 import { Badge } from '../../components/common/Badge';
+import { IdempotencyExpiredBanner } from '../../components/common/IdempotencyExpiredBanner';
 import { Table, TableHead, TableHeader, TableBody, TableRow, TableCell } from '../../components/common/Table';
 import { TableSkeleton } from '../../components/common/Skeleton';
 import { EmptyState } from '../../components/common/EmptyState';
@@ -23,9 +24,11 @@ import {
   validateDecimalInput,
 } from '../../utils/formatters';
 import {
-  clearSubmissionKey,
-  ensureSubmissionKey,
-  resolveMutationErrorMessage,
+  resetPayloadBoundKey,
+  resolveMutationError,
+  resolvePayloadBoundKey,
+  type ExpiredIdempotencyResource,
+  type PayloadBoundKeyEntry,
 } from '../../utils/idempotency';
 
 export const TransfersPage: React.FC = () => {
@@ -43,7 +46,8 @@ export const TransfersPage: React.FC = () => {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const submitKeyRef = useRef<string | null>(null);
+  const [expiredResource, setExpiredResource] = useState<ExpiredIdempotencyResource | null>(null);
+  const submitKeyRef = useRef<PayloadBoundKeyEntry | null>(null);
 
   // Form
   const [sourceWh, setSourceWh] = useState('');
@@ -51,24 +55,29 @@ export const TransfersPage: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState<TransferItemRequest[]>([]);
 
+  const activeWarehouses = warehouses.filter((w) => w.active !== false);
+  const activeProducts = products.filter((p) => p.active !== false);
+
   const loadData = useCallback(async (signal?: AbortSignal) => {
     try {
       const [txList, whList, prodList] = await Promise.all([
         listTransfersApi(selectedWarehouse || undefined, 50, signal),
-        listWarehousesApi(undefined, true, signal),
-        listProductsApi(undefined, true, signal),
+        listWarehousesApi(undefined, false, signal),
+        listProductsApi(undefined, false, signal),
       ]);
       if (!signal?.aborted) {
         setTransfers(txList);
         setWarehouses(whList);
         setProducts(prodList);
 
-        if (whList.length >= 2) {
-          setSourceWh((prev) => (!prev ? whList[0].id : prev));
-          setDestWh((prev) => (!prev ? whList[1].id : prev));
+        const usableWarehouses = whList.filter((w) => w.active !== false);
+        const usableProducts = prodList.filter((p) => p.active !== false);
+        if (usableWarehouses.length >= 2) {
+          setSourceWh((prev) => (!prev ? usableWarehouses[0].id : prev));
+          setDestWh((prev) => (!prev ? usableWarehouses[1].id : prev));
         }
-        if (prodList.length > 0) {
-          setItems((prev) => (prev.length === 0 ? [{ productId: prodList[0].id, quantity: '5' }] : prev));
+        if (usableProducts.length > 0) {
+          setItems((prev) => (prev.length === 0 ? [{ productId: usableProducts[0].id, quantity: '5' }] : prev));
         }
       }
     } catch (err: unknown) {
@@ -136,50 +145,49 @@ export const TransfersPage: React.FC = () => {
       });
     }
 
+    const requestPayload = {
+      sourceWarehouseId: sourceWh,
+      destinationWarehouseId: destWh,
+      notes: notes.trim() || undefined,
+      items: normalizedItems,
+    };
+
     setFormError(null);
+    setExpiredResource(null);
     setIsSubmitting(true);
     try {
-      const key = ensureSubmissionKey(submitKeyRef);
-      await executeTransferApi(
-        {
-          sourceWarehouseId: sourceWh,
-          destinationWarehouseId: destWh,
-          notes: notes.trim() || undefined,
-          items: normalizedItems,
-        },
-        key
-      );
-      clearSubmissionKey(submitKeyRef);
+      const key = resolvePayloadBoundKey(submitKeyRef, 'transfer:execute', requestPayload);
+      await executeTransferApi(requestPayload, key);
+      resetPayloadBoundKey(submitKeyRef);
       setIsCreateOpen(false);
       setNotes('');
       toast.success('Inter-facility transfer executed and dual ledger entries posted.');
       setIsLoading(true);
       await loadData();
     } catch (err: unknown) {
-      setFormError(resolveMutationErrorMessage(err, submitKeyRef, 'Failed to execute transfer.'));
+      const resolved = resolveMutationError(err, submitKeyRef, 'Failed to execute transfer.');
+      setFormError(resolved.message);
+      setExpiredResource(resolved.expiredResource);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const availableProducts = products.filter(
+  const availableProducts = activeProducts.filter(
     (p) => !items.some((item) => item.productId === p.id)
   );
   const canAddItem = availableProducts.length > 0;
 
   const addItem = () => {
     if (!canAddItem) return;
-    clearSubmissionKey(submitKeyRef);
     setItems((prev) => [...prev, { productId: availableProducts[0].id, quantity: '1' }]);
   };
 
   const removeItem = (idx: number) => {
-    clearSubmissionKey(submitKeyRef);
     setItems((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const updateItem = (idx: number, field: keyof TransferItemRequest, val: string) => {
-    clearSubmissionKey(submitKeyRef);
     setItems((prev) => {
       const copy = [...prev];
       copy[idx] = { ...copy[idx], [field]: val };
@@ -207,6 +215,8 @@ export const TransfersPage: React.FC = () => {
           <Button
             onClick={() => {
               setFormError(null);
+              setExpiredResource(null);
+              resetPayloadBoundKey(submitKeyRef);
               setIsCreateOpen(true);
             }}
             icon={<Plus className="w-4 h-4" />}
@@ -316,7 +326,8 @@ export const TransfersPage: React.FC = () => {
         maxWidth="xl"
       >
         <form onSubmit={handleExecuteTransfer} className="space-y-4">
-          {formError && (
+          <IdempotencyExpiredBanner expired={expiredResource} message={formError} onDismiss={() => setExpiredResource(null)} />
+          {formError && !expiredResource && (
             <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs">
               {formError}
             </div>
@@ -327,13 +338,13 @@ export const TransfersPage: React.FC = () => {
               label="Source Facility"
               value={sourceWh}
               onChange={(e) => setSourceWh(e.target.value)}
-              options={warehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
+              options={activeWarehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
             />
             <Select
               label="Destination Facility"
               value={destWh}
               onChange={(e) => setDestWh(e.target.value)}
-              options={warehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
+              options={activeWarehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
             />
           </div>
 
@@ -348,7 +359,7 @@ export const TransfersPage: React.FC = () => {
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[#18231D] dark:text-[#EEF3EA]">Transfer Items</span>
               <div className="flex items-center gap-2">
-                {!canAddItem && products.length > 0 && (
+                {!canAddItem && activeProducts.length > 0 && (
                   <span className="text-[11px] text-[#8A988E] dark:text-[#6C7D71]">All products added</span>
                 )}
                 <button
@@ -370,7 +381,7 @@ export const TransfersPage: React.FC = () => {
 
             <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
               {items.map((it, idx) => {
-                const selectableProducts = products.filter(
+                const selectableProducts = activeProducts.filter(
                   (p) => p.id === it.productId || !items.some((other, oIdx) => oIdx !== idx && other.productId === p.id)
                 );
                 const selectedProd = products.find((p) => p.id === it.productId);
@@ -383,7 +394,7 @@ export const TransfersPage: React.FC = () => {
                         onChange={(e) => updateItem(idx, 'productId', e.target.value)}
                         options={selectableProducts.map((p) => ({
                           value: p.id,
-                          label: `${p.sku} — ${p.name} (${p.baseUom || 'EA'})`,
+                          label: `${p.sku} — ${p.name} (${p.baseUom || 'UNIT'})`,
                         }))}
                       />
                     </div>
@@ -400,7 +411,7 @@ export const TransfersPage: React.FC = () => {
                     </div>
                     {selectedProd && (
                       <span className="text-[10px] font-mono text-[#657369] dark:text-[#9AA99E] whitespace-nowrap">
-                        {selectedProd.baseUom || 'EA'}
+                        {selectedProd.baseUom || 'UNIT'}
                       </span>
                     )}
                     {items.length > 1 && (

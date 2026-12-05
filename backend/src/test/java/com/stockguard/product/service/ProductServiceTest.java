@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -188,5 +189,28 @@ class ProductServiceTest {
                     assertThat(conflict.getCode()).isEqualTo("PRODUCT_HAS_PENDING_ORDERS");
                     assertThat(conflict.getDetails()).containsEntry("blockingOrderCount", 1);
                 });
+    }
+
+    @Test
+    @DisplayName("listProducts batch-resolves hasUsageHistory via single findProductIdsWithUsageHistory call (no N+1)")
+    void listProductsBatchResolvesUsageHistoryWithoutNPlusOne() {
+        JdbcProductOperations jdbcOps = mock(JdbcProductOperations.class);
+        ProductService wiredService = new ProductService(productRepository, jdbcOps, null);
+        Product pUsed = new Product(orgId, "SKU-USED", "Used", null);
+        Product pUnused = new Product(orgId, "SKU-NEW", "New", null);
+        ReflectionTestUtils.setField(pUsed, "id", UUID.randomUUID());
+        ReflectionTestUtils.setField(pUnused, "id", UUID.randomUUID());
+
+        when(productRepository.searchProducts(orgId, null, false)).thenReturn(List.of(pUsed, pUnused));
+        when(jdbcOps.findProductIdsWithUsageHistory(orgId, List.of(pUsed.getId(), pUnused.getId())))
+                .thenReturn(java.util.Set.of(pUsed.getId()));
+
+        List<ProductResponse> results = wiredService.listProducts(orgId, null, false);
+        assertThat(results).hasSize(2);
+        assertThat(results.get(0).hasUsageHistory()).isTrue();
+        assertThat(results.get(1).hasUsageHistory()).isFalse();
+
+        verify(jdbcOps, times(1)).findProductIdsWithUsageHistory(orgId, List.of(pUsed.getId(), pUnused.getId()));
+        verify(jdbcOps, never()).hasUsageHistory(any(), any());
     }
 }

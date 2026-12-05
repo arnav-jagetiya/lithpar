@@ -39,6 +39,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -202,5 +203,13 @@ class OrganizationSettingsIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"defaultCurrency\":\"EUR\",\"timezone\":\"Mars/Olympus_Mons\"}"))
                 .andExpect(status().isBadRequest());
+
+        mockMvc.perform(put("/api/organizations/current/settings")
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("X-Organization-Id", orgAId.toString())
+                        .header("X-StockGuard-CSRF", "1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"defaultCurrency\":\"EUR\",\"timezone\":\"UTC\"}"))
+                .andExpect(status().isMethodNotAllowed());
     }
 }

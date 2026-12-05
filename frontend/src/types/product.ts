@@ -9,6 +9,7 @@ export interface Product {
   allowFractional: boolean;
   reorderThreshold?: string | null;
   active: boolean;
+  hasUsageHistory?: boolean;
   createdAt: string;
   updatedAt: string;
 }

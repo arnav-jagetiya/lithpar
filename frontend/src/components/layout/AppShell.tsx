@@ -8,7 +8,7 @@ import { LoadingSpinner } from '../common/LoadingSpinner';
 import { LogOut, User as UserIcon, Menu } from 'lucide-react';
 
 export const AppShell: React.FC = () => {
-  const { user, isAuthenticated, isLoading, logout, isDemoVisitor } = useAuth();
+  const { user, currentOrg, isAuthenticated, isLoading, logout, isDemoVisitor } = useAuth();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   if (isLoading) {
@@ -94,7 +94,9 @@ export const AppShell: React.FC = () => {
 
         {/* Scrollable Page Content */}
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-[#F4F5EF] dark:bg-[#0B100F] transition-colors relative">
-          <Outlet />
+          <div key={currentOrg?.id || 'no-org'} className="contents">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

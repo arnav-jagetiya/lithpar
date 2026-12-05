@@ -50,10 +50,11 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         </div>
 
         <div className="flex justify-end gap-3 pt-3 border-t border-[#D9E1D7] dark:border-[#26362E]">
-          <Button variant="secondary" onClick={onClose} disabled={isLoading}>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>
             {cancelLabel}
           </Button>
           <Button
+            type="button"
             variant={variant === 'danger' ? 'danger' : variant === 'warning' ? 'secondary' : 'primary'}
             onClick={onConfirm}
             isLoading={isLoading}

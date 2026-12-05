@@ -6,24 +6,31 @@ import {
   reserveOrderApi,
 } from '../../api/reservations';
 import { listOrdersApi } from '../../api/orders';
+import { listProductsApi } from '../../api/products';
+import { listWarehousesApi } from '../../api/warehouses';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import type { Reservation } from '../../types/reservation';
 import type { Order } from '../../types/order';
+import type { Product } from '../../types/product';
+import type { Warehouse as WarehouseType } from '../../types/warehouse';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { Card } from '../../components/common/Card';
 import { Badge } from '../../components/common/Badge';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
+import { IdempotencyExpiredBanner } from '../../components/common/IdempotencyExpiredBanner';
 import { Table, TableHead, TableHeader, TableBody, TableRow, TableCell } from '../../components/common/Table';
 import { TableSkeleton } from '../../components/common/Skeleton';
 import { BookmarkCheck, Search } from 'lucide-react';
 import { formatOrgTimestamp, formatQuantity } from '../../utils/formatters';
 import {
-  clearSubmissionKey,
-  ensureSubmissionKey,
-  resolveMutationErrorMessage,
+  resetPayloadBoundKey,
+  resolveMutationError,
+  resolvePayloadBoundKey,
+  type ExpiredIdempotencyResource,
+  type PayloadBoundKeyEntry,
 } from '../../utils/idempotency';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -41,23 +48,30 @@ export const ReservationsPage: React.FC = () => {
   const [isMutating, setIsMutating] = useState(false);
   const [isReleaseConfirmOpen, setIsReleaseConfirmOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const mutationKeyRef = useRef<string | null>(null);
+  const [expiredResource, setExpiredResource] = useState<ExpiredIdempotencyResource | null>(null);
+  const [expiredMessage, setExpiredMessage] = useState<string | null>(null);
+  const mutationKeyRef = useRef<PayloadBoundKeyEntry | null>(null);
 
-  // Recent orders helper to prevent mandatory manual UUID copying
+  // Lookup catalogs + recent orders helper
   const [recentOrders, setRecentOrders] = useState<Order[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [warehouses, setWarehouses] = useState<WarehouseType[]>([]);
   const [selectedOrderPicker, setSelectedOrderPicker] = useState<string>('');
 
   useEffect(() => {
     let isMounted = true;
-    const fetchRecentOrders = async () => {
-      try {
-        const orderList = await listOrdersApi(undefined, 30);
-        if (isMounted) setRecentOrders(orderList);
-      } catch {
-        // Non-blocking helper fetch
-      }
+    const fetchHelperCatalogs = async () => {
+      const [ordersResult, productsResult, warehousesResult] = await Promise.allSettled([
+        listOrdersApi(undefined, 30),
+        listProductsApi(undefined, false),
+        listWarehousesApi(undefined, false),
+      ]);
+      if (!isMounted) return;
+      if (ordersResult.status === 'fulfilled') setRecentOrders(ordersResult.value);
+      if (productsResult.status === 'fulfilled') setProducts(productsResult.value);
+      if (warehousesResult.status === 'fulfilled') setWarehouses(warehousesResult.value);
     };
-    fetchRecentOrders();
+    void fetchHelperCatalogs();
     return () => { isMounted = false; };
   }, []);
 
@@ -109,19 +123,26 @@ export const ReservationsPage: React.FC = () => {
 
   const handleReleaseReservation = async () => {
     if (!reservation) return;
+    setExpiredResource(null);
+    setExpiredMessage(null);
     setIsMutating(true);
     try {
-      const updated = await releaseReservationApi(reservation.id, ensureSubmissionKey(mutationKeyRef));
-      clearSubmissionKey(mutationKeyRef);
+      const updated = await releaseReservationApi(
+        reservation.id,
+        resolvePayloadBoundKey(mutationKeyRef, 'reservation:release', { reservationId: reservation.id })
+      );
+      resetPayloadBoundKey(mutationKeyRef);
       setReservation(updated);
       setIsReleaseConfirmOpen(false);
       toast.success('Reservation released', 'Allocated units have been returned to available inventory.');
     } catch (err: unknown) {
       setIsReleaseConfirmOpen(false);
-      toast.error(
-        'Release failed',
-        resolveMutationErrorMessage(err, mutationKeyRef, 'Failed to release reservation.')
-      );
+      const resolved = resolveMutationError(err, mutationKeyRef, 'Failed to release reservation.');
+      if (resolved.expiredResource) {
+        setExpiredResource(resolved.expiredResource);
+        setExpiredMessage(resolved.message);
+      }
+      toast.error('Release failed', resolved.message);
     } finally {
       setIsMutating(false);
     }
@@ -129,20 +150,41 @@ export const ReservationsPage: React.FC = () => {
 
   const handleReReserveOrder = async () => {
     if (!reservation) return;
+    setExpiredResource(null);
+    setExpiredMessage(null);
     setIsMutating(true);
     try {
-      const updated = await reserveOrderApi(reservation.orderId, ensureSubmissionKey(mutationKeyRef));
-      clearSubmissionKey(mutationKeyRef);
+      const updated = await reserveOrderApi(
+        reservation.orderId,
+        resolvePayloadBoundKey(mutationKeyRef, 'reservation:reserve', { orderId: reservation.orderId })
+      );
+      resetPayloadBoundKey(mutationKeyRef);
       setReservation(updated);
       toast.success('Reservation re-allocated', 'Priority warehouse stock locked for this pending order.');
     } catch (err: unknown) {
-      toast.error(
-        'Re-reservation failed',
-        resolveMutationErrorMessage(err, mutationKeyRef, 'Failed to re-reserve stock for order.')
-      );
+      const resolved = resolveMutationError(err, mutationKeyRef, 'Failed to re-reserve stock for order.');
+      if (resolved.expiredResource) {
+        setExpiredResource(resolved.expiredResource);
+        setExpiredMessage(resolved.message);
+      }
+      toast.error('Re-reservation failed', resolved.message);
     } finally {
       setIsMutating(false);
     }
+  };
+
+  const resolveProductDisplay = (productId: string) => {
+    const product = products.find((p) => p.id === productId);
+    return product ? `${product.sku} — ${product.name}` : productId;
+  };
+
+  const resolveProductUom = (productId: string) => {
+    return products.find((p) => p.id === productId)?.baseUom;
+  };
+
+  const resolveWarehouseDisplay = (warehouseId: string) => {
+    const warehouse = warehouses.find((w) => w.id === warehouseId);
+    return warehouse ? `${warehouse.code} (${warehouse.name})` : warehouseId;
   };
 
   const getStatusBadge = (st: string) => {
@@ -170,6 +212,15 @@ export const ReservationsPage: React.FC = () => {
           Inspect distributed two-phase reservation allocations, expiration deadlines, and multi-warehouse locks.
         </p>
       </div>
+
+      <IdempotencyExpiredBanner
+        expired={expiredResource}
+        message={expiredMessage}
+        onDismiss={() => {
+          setExpiredResource(null);
+          setExpiredMessage(null);
+        }}
+      />
 
       {/* Lookup Controls */}
       <Card className="space-y-4">
@@ -240,7 +291,9 @@ export const ReservationsPage: React.FC = () => {
                   variant="outline"
                   isLoading={isMutating}
                   onClick={() => {
-                    clearSubmissionKey(mutationKeyRef);
+                    resetPayloadBoundKey(mutationKeyRef);
+                    setExpiredResource(null);
+                    setExpiredMessage(null);
                     setIsReleaseConfirmOpen(true);
                   }}
                 >
@@ -253,7 +306,7 @@ export const ReservationsPage: React.FC = () => {
                   variant="primary"
                   isLoading={isMutating}
                   onClick={() => {
-                    clearSubmissionKey(mutationKeyRef);
+                    resetPayloadBoundKey(mutationKeyRef);
                     void handleReReserveOrder();
                   }}
                 >
@@ -294,9 +347,9 @@ export const ReservationsPage: React.FC = () => {
             <Table>
               <TableHead>
                 <tr>
-                  <TableHeader>Order Item ID</TableHeader>
-                  <TableHeader>Product ID</TableHeader>
-                  <TableHeader>Warehouse ID</TableHeader>
+                  <TableHeader>Order Item</TableHeader>
+                  <TableHeader>Product (SKU)</TableHeader>
+                  <TableHeader>Facility</TableHeader>
                   <TableHeader>Allocated Quantity</TableHeader>
                   <TableHeader>Allocated At</TableHeader>
                 </tr>
@@ -305,10 +358,14 @@ export const ReservationsPage: React.FC = () => {
                 {reservation.allocations.map((a) => (
                   <TableRow key={a.id}>
                     <TableCell className="font-mono text-xs text-[#657369] dark:text-[#9AA99E]">{a.orderItemId}</TableCell>
-                    <TableCell className="font-mono text-xs text-[#147C68] dark:text-[#6CD8C0] font-semibold">{a.productId}</TableCell>
-                    <TableCell className="font-mono text-xs text-[#8A988E] dark:text-[#6C7D71]">{a.warehouseId}</TableCell>
+                    <TableCell className="text-xs text-[#147C68] dark:text-[#6CD8C0] font-semibold">
+                      {resolveProductDisplay(a.productId)}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-[#18231D] dark:text-[#EEF3EA]">
+                      {resolveWarehouseDisplay(a.warehouseId)}
+                    </TableCell>
                     <TableCell className="font-mono font-bold text-[#456B1F] dark:text-[#C6F36B]">
-                      {formatQuantity(a.quantity)}
+                      {formatQuantity(a.quantity, resolveProductUom(a.productId))}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-[#8A988E] dark:text-[#6C7D71]">
                       {formatOrgTimestamp(a.createdAt, currentOrg?.timezone)}

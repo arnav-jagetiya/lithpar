@@ -6,6 +6,7 @@ import * as productsApi from '../../../api/products';
 import * as warehousesApi from '../../../api/warehouses';
 import { AuthContext, type AuthContextType } from '../../../context/AuthContext';
 import { ToastProvider } from '../../../context/ToastContext';
+import { ApiError } from '../../../api/client';
 import type { Product } from '../../../types/product';
 import type { Warehouse } from '../../../types/warehouse';
 import type { InventoryBalance, InventoryTransaction } from '../../../types/inventory';
@@ -170,5 +171,71 @@ describe('InventoryPage Decimal UOM Validation & Idempotency', () => {
       expect(screen.getByText(/Fractional quantities are not permitted/i)).toBeInTheDocument();
     });
     expect(inventoryApi.receiveStockApi).not.toHaveBeenCalled();
+
+    // Enter valid integer quantity, simulate 410 IDEMPOTENCY_RECORD_EXPIRED recovery banner
+    vi.mocked(inventoryApi.receiveStockApi).mockRejectedValueOnce(
+      new ApiError(410, 'Expired idempotency record', {
+        status: 410,
+        code: 'IDEMPOTENCY_RECORD_EXPIRED',
+        message: 'Key expired after 24h',
+        resourceType: 'INVENTORY',
+        resourceId: 'tx-expired-1',
+      })
+    );
+    fireEvent.change(screen.getByLabelText(/Quantity to Receive/i), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Receipt' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      expect(screen.getByText(/ID: tx-expired-1/i)).toBeInTheDocument();
+    });
+  });
+
+  it('shows historical inactive SKU labels in balances while excluding inactive SKUs/warehouses from action selectors', async () => {
+    vi.mocked(productsApi.listProductsApi).mockResolvedValue([
+      ...mockProducts,
+      { ...mockProducts[1], id: 'prod-inactive', sku: 'SKU-RETIRED', name: 'Retired Item', active: false },
+    ]);
+    vi.mocked(warehousesApi.listWarehousesApi).mockResolvedValue([
+      ...mockWarehouses,
+      { ...mockWarehouses[0], id: 'wh-inactive', code: 'WH-OLD', name: 'Decommissioned Depot', active: false },
+    ]);
+    vi.mocked(inventoryApi.getBalancesApi).mockResolvedValue([
+      ...mockBalances,
+      {
+        id: 'bal-2',
+        organizationId: 'org-1',
+        productId: 'prod-inactive',
+        warehouseId: 'wh-inactive',
+        onHand: '5.0000',
+        reserved: '0.0000',
+        available: '5.0000',
+        updatedAt: '2026-06-15T10:00:00Z',
+      },
+    ]);
+
+    render(
+      <AuthContext.Provider value={mockAuthContext}>
+        <ToastProvider>
+          <InventoryPage />
+        </ToastProvider>
+      </AuthContext.Provider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('SKU-RETIRED — Retired Item').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText('WH-OLD (Decommissioned Depot)', { selector: 'td' })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Receive Stock'));
+    const modalProductOptions = Array.from(
+      (screen.getByLabelText('Product') as HTMLSelectElement).options
+    ).map((o) => o.value);
+    const modalWarehouseOptions = Array.from(
+      (screen.getByLabelText('Destination Facility') as HTMLSelectElement).options
+    ).map((o) => o.value);
+
+    expect(modalProductOptions).not.toContain('prod-inactive');
+    expect(modalWarehouseOptions).not.toContain('wh-inactive');
   });
 });

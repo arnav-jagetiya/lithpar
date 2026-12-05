@@ -6,7 +6,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.sql.Array;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -116,5 +120,51 @@ public class JdbcProductOperations {
                 organizationId, productId
         );
         return Boolean.TRUE.equals(exists);
+    }
+
+    /**
+     * Batch-resolves the subset of {@code productIds} that have existing history in any
+     * table governed by {@code trg_prevent_used_product_uom_or_fractional_change},
+     * executing a single roundtrip to prevent N+1 queries on product listing endpoints.
+     */
+    public Set<UUID> findProductIdsWithUsageHistory(UUID organizationId, List<UUID> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Collections.emptySet();
+        }
+        String sql = """
+                SELECT product_id FROM (
+                    SELECT DISTINCT product_id FROM inventory_ledger_entries WHERE organization_id = ? AND product_id = ANY(?)
+                    UNION
+                    SELECT DISTINCT product_id FROM order_items WHERE organization_id = ? AND product_id = ANY(?)
+                    UNION
+                    SELECT DISTINCT product_id FROM inventory_balances WHERE organization_id = ? AND product_id = ANY(?)
+                    UNION
+                    SELECT DISTINCT product_id FROM transfer_items WHERE organization_id = ? AND product_id = ANY(?)
+                    UNION
+                    SELECT DISTINCT product_id FROM reservation_allocations WHERE organization_id = ? AND product_id = ANY(?)
+                    UNION
+                    SELECT DISTINCT product_id FROM reconciliation_discrepancies WHERE organization_id = ? AND product_id = ANY(?)
+                ) used_products
+                """;
+        UUID[] idArray = productIds.toArray(UUID[]::new);
+        return jdbcTemplate.query(con -> {
+            var ps = con.prepareStatement(sql);
+            Array sqlArray = con.createArrayOf("uuid", idArray);
+            for (int i = 0; i < 6; i++) {
+                int base = i * 2 + 1;
+                ps.setObject(base, organizationId);
+                ps.setArray(base + 1, sqlArray);
+            }
+            return ps;
+        }, rs -> {
+            Set<UUID> result = new HashSet<>();
+            while (rs.next()) {
+                UUID id = rs.getObject("product_id", UUID.class);
+                if (id != null) {
+                    result.add(id);
+                }
+            }
+            return result;
+        });
     }
 }
