@@ -114,6 +114,12 @@ stockguard:
       fixed-delay-ms: ${STOCKGUARD_RESERVATION_EXPIRATION_FIXED_DELAY_MS:30000}
       initial-delay-ms: ${STOCKGUARD_RESERVATION_EXPIRATION_INITIAL_DELAY_MS:10000}
       batch-size: ${STOCKGUARD_RESERVATION_EXPIRATION_BATCH_SIZE:50}
+  scheduling:
+    enabled: ${STOCKGUARD_SCHEDULING_ENABLED:true}
+  idempotency:
+    cleanup:
+      enabled: ${STOCKGUARD_IDEMPOTENCY_CLEANUP_ENABLED:true}
+      cron: ${STOCKGUARD_IDEMPOTENCY_CLEANUP_CRON:0 30 2 * * *}
   reconciliation:
     scheduled:
       enabled: ${STOCKGUARD_RECONCILIATION_SCHEDULED_ENABLED:true}

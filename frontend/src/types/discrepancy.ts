@@ -9,10 +9,10 @@ export interface Discrepancy {
   warehouseId: string;
   discrepancyType: DiscrepancyType;
   status: DiscrepancyStatus;
-  observedBalanceOnHand: number;
-  observedLedgerOnHand: number;
-  observedBalanceReserved: number;
-  observedLedgerReserved: number;
+  observedBalanceOnHand: string;
+  observedLedgerOnHand: string;
+  observedBalanceReserved: string;
+  observedLedgerReserved: string;
   consecutiveDetectionCount: number;
   firstDetectedAt: string;
   lastDetectedAt: string;

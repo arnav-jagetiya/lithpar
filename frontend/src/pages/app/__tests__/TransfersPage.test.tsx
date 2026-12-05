@@ -46,29 +46,6 @@ const mockAuthContext: AuthContextType = {
   hasPermission: (perm: string) => perm === 'transfer:execute' || perm === 'transfer:view',
 };
 
-const mockWarehouses: Warehouse[] = [
-  {
-    id: 'wh-1',
-    organizationId: 'org-1',
-    code: 'WH-NORTH',
-    name: 'North Fulfillment Center',
-    address: '100 North Way',
-    active: true,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: 'wh-2',
-    organizationId: 'org-1',
-    code: 'WH-SOUTH',
-    name: 'South Distribution Hub',
-    address: '200 South Ave',
-    active: true,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-];
-
 const mockProducts: Product[] = [
   {
     id: 'prod-1',
@@ -76,6 +53,8 @@ const mockProducts: Product[] = [
     sku: 'SKU-WIDGET-A',
     name: 'Industrial Widget Alpha',
     description: 'High durability alpha widget',
+    baseUom: 'EA',
+    allowFractional: false,
     active: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -86,6 +65,33 @@ const mockProducts: Product[] = [
     sku: 'SKU-WIDGET-B',
     name: 'Industrial Widget Beta',
     description: 'Precision beta widget',
+    baseUom: 'KG',
+    allowFractional: true,
+    active: true,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+];
+
+const mockWarehouses: Warehouse[] = [
+  {
+    id: 'wh-1',
+    organizationId: 'org-1',
+    code: 'WH-NORTH',
+    name: 'North Fulfillment Center',
+    location: '100 North Way',
+    priority: 1,
+    active: true,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'wh-2',
+    organizationId: 'org-1',
+    code: 'WH-SOUTH',
+    name: 'South Distribution Hub',
+    location: '200 South Ave',
+    priority: 2,
     active: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -99,7 +105,7 @@ const mockTransfers: Transfer[] = [
     sourceWarehouseId: 'wh-1',
     destinationWarehouseId: 'wh-2',
     notes: 'Restock seasonal inventory',
-    items: [{ productId: 'prod-1', quantity: 15 }],
+    items: [{ id: 'ti-1', productId: 'prod-1', quantity: '15' }],
     actorUserId: 'user-1',
     completedAt: new Date().toISOString(),
     createdAt: new Date().toISOString(),
@@ -181,14 +187,14 @@ describe('TransfersPage Modal & Duplicate Item Prevention', () => {
 
     fireEvent.click(screen.getByText('Execute Transfer'));
 
-    // Set quantity for line 1
+    // Set quantity for line 1 (whole-number EA SKU)
     const qty1 = screen.getByLabelText('Quantity for line 1');
     fireEvent.change(qty1, { target: { value: '10' } });
 
-    // Add line 2
+    // Add line 2 (fractional KG SKU)
     fireEvent.click(screen.getByRole('button', { name: /Add Product/i }));
     const qty2 = screen.getByLabelText('Quantity for line 2');
-    fireEvent.change(qty2, { target: { value: '25' } });
+    fireEvent.change(qty2, { target: { value: '25.500' } });
 
     // Fill notes
     fireEvent.change(screen.getByLabelText(/Transfer Notes \/ Authorization/i), {
@@ -199,16 +205,36 @@ describe('TransfersPage Modal & Duplicate Item Prevention', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Execute Relocation' }));
 
     await waitFor(() => {
-      expect(transfersApi.executeTransferApi).toHaveBeenCalledWith({
-        sourceWarehouseId: 'wh-1',
-        destinationWarehouseId: 'wh-2',
-        notes: 'Valid multi-line transfer test',
-        items: [
-          { productId: 'prod-1', quantity: 10 },
-          { productId: 'prod-2', quantity: 25 },
-        ],
-      });
+      expect(transfersApi.executeTransferApi).toHaveBeenCalledWith(
+        {
+          sourceWarehouseId: 'wh-1',
+          destinationWarehouseId: 'wh-2',
+          notes: 'Valid multi-line transfer test',
+          items: [
+            { productId: 'prod-1', quantity: '10' },
+            { productId: 'prod-2', quantity: '25.5' },
+          ],
+        },
+        expect.any(String)
+      );
     });
+  });
+
+  it('rejects fractional quantity for non-fractional SKUs without calling API', async () => {
+    renderTransfersPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Execute Transfer')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Execute Transfer'));
+    fireEvent.change(screen.getByLabelText('Quantity for line 1'), { target: { value: '3.25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Execute Relocation' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Fractional quantities are not permitted/i)).toBeInTheDocument();
+    });
+    expect(transfersApi.executeTransferApi).not.toHaveBeenCalled();
   });
 
   it('rejects transfer if source and destination warehouses are identical', async () => {

@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, createIdempotencyKey } from './client';
 import type { CreateTransferRequest, Transfer } from '../types/transfer';
 
 export async function getTransfersApi(
@@ -15,10 +15,14 @@ export async function getTransfersApi(
 
 export const listTransfersApi = getTransfersApi;
 
-export async function createTransferApi(data: CreateTransferRequest): Promise<Transfer> {
+export async function createTransferApi(
+  data: CreateTransferRequest,
+  idempotencyKey: string = createIdempotencyKey()
+): Promise<Transfer> {
   return apiClient<Transfer>('/api/transfers', {
     method: 'POST',
     body: JSON.stringify(data),
+    idempotencyKey,
   });
 }
 

@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, createIdempotencyKey } from './client';
 import type {
   AdjustStockRequest,
   InventoryBalance,
@@ -26,31 +26,46 @@ export async function getTransactionsApi(limit: number = 50, signal?: AbortSigna
 
 export const listTransactionsApi = getTransactionsApi;
 
-export async function receiveStockApi(data: ReceiveStockRequest): Promise<InventoryTransaction> {
+export async function receiveStockApi(
+  data: ReceiveStockRequest,
+  idempotencyKey: string = createIdempotencyKey()
+): Promise<InventoryTransaction> {
   return apiClient<InventoryTransaction>('/api/inventory/receipts', {
     method: 'POST',
     body: JSON.stringify(data),
+    idempotencyKey,
   });
 }
 
-export async function adjustStockApi(data: AdjustStockRequest): Promise<InventoryTransaction> {
+export async function adjustStockApi(
+  data: AdjustStockRequest,
+  idempotencyKey: string = createIdempotencyKey()
+): Promise<InventoryTransaction> {
   return apiClient<InventoryTransaction>('/api/inventory/adjustments', {
     method: 'POST',
     body: JSON.stringify(data),
+    idempotencyKey,
   });
 }
 
-export async function initializeOpeningBalanceApi(data: OpeningBalanceRequest): Promise<InventoryTransaction> {
+export async function initializeOpeningBalanceApi(
+  data: OpeningBalanceRequest,
+  idempotencyKey: string = createIdempotencyKey()
+): Promise<InventoryTransaction> {
   return apiClient<InventoryTransaction>('/api/inventory/opening-balances', {
     method: 'POST',
     body: JSON.stringify(data),
+    idempotencyKey,
   });
 }
 
 export const recordOpeningBalanceApi = initializeOpeningBalanceApi;
 
-export async function triggerReconciliationSweepApi(): Promise<ReconciliationReport> {
+export async function triggerReconciliationSweepApi(
+  idempotencyKey: string = createIdempotencyKey()
+): Promise<ReconciliationReport> {
   return apiClient<ReconciliationReport>('/api/inventory/reconciliation/trigger', {
     method: 'POST',
+    idempotencyKey,
   });
 }

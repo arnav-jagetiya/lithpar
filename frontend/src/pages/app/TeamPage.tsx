@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { 
-  Users, 
+  Users,
+  Globe, 
   UserPlus, 
   ShieldCheck, 
   RotateCw, 
@@ -25,11 +26,14 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { isAbortError } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { formatOrgTimestamp } from '../../utils/formatters';
 import { 
   getMembershipsApi, 
   addMemberApi, 
   updateMemberRoleApi, 
-  deactivateMemberApi 
+  deactivateMemberApi,
+  getOrganizationSettingsApi,
+  updateOrganizationSettingsApi,
 } from '../../api/organizations';
 import type { OrganizationMember } from '../../types/organization';
 import type { Role } from '../../types/auth';
@@ -41,13 +45,37 @@ const ROLE_OPTIONS = [
   { value: 'ADMIN', label: 'ADMIN — Full administrative control & membership governance' },
 ];
 
+const CURRENCY_OPTIONS = [
+  { value: 'USD', label: 'USD — US Dollar ($)' },
+  { value: 'INR', label: 'INR — Indian Rupee (₹)' },
+  { value: 'EUR', label: 'EUR — Euro (€)' },
+  { value: 'GBP', label: 'GBP — British Pound (£)' },
+  { value: 'SGD', label: 'SGD — Singapore Dollar (S$)' },
+  { value: 'JPY', label: 'JPY — Japanese Yen (¥)' },
+];
+
+const TIMEZONE_OPTIONS = [
+  { value: 'UTC', label: 'UTC (Coordinated Universal Time)' },
+  { value: 'Asia/Kolkata', label: 'Asia/Kolkata (IST, UTC+05:30)' },
+  { value: 'America/New_York', label: 'America/New_York (ET)' },
+  { value: 'America/Los_Angeles', label: 'America/Los_Angeles (PT)' },
+  { value: 'Europe/London', label: 'Europe/London (GMT/BST)' },
+  { value: 'Asia/Singapore', label: 'Asia/Singapore (SGT)' },
+];
+
 export const TeamPage: React.FC = () => {
-  const { currentOrg, user, hasPermission } = useAuth();
+  const { currentOrg, user, hasPermission, updateCurrentOrgLocalization } = useAuth();
   const toast = useToast();
   const [members, setMembers] = useState<OrganizationMember[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Organization Localization Settings
+  const [orgCurrency, setOrgCurrency] = useState<string>(currentOrg?.defaultCurrency || 'USD');
+  const [orgTimezone, setOrgTimezone] = useState<string>(currentOrg?.timezone || 'UTC');
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
 
   // Add Member State
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -95,9 +123,19 @@ export const TeamPage: React.FC = () => {
 
   const fetchMembers = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await getMembershipsApi(signal);
+      const [res, settings] = await Promise.all([
+        getMembershipsApi(signal),
+        getOrganizationSettingsApi(signal)?.catch((err: unknown) => {
+          if (isAbortError(err)) throw err;
+          return null;
+        }) ?? Promise.resolve(null),
+      ]);
       if (!signal?.aborted) {
         setMembers(res);
+        if (settings) {
+          setOrgCurrency(settings.defaultCurrency);
+          setOrgTimezone(settings.timezone);
+        }
         setError(null);
       }
     } catch (err: unknown) {
@@ -111,6 +149,26 @@ export const TeamPage: React.FC = () => {
       }
     }
   }, []);
+
+  const handleSaveOrgSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSettingsError(null);
+    setSettingsSaving(true);
+    try {
+      const updated = await updateOrganizationSettingsApi({
+        defaultCurrency: orgCurrency.trim().toUpperCase(),
+        timezone: orgTimezone.trim(),
+      });
+      setOrgCurrency(updated.defaultCurrency);
+      setOrgTimezone(updated.timezone);
+      updateCurrentOrgLocalization?.(updated.defaultCurrency, updated.timezone);
+      toast.success('Organization settings saved', `${updated.defaultCurrency} · ${updated.timezone}`);
+    } catch (err: unknown) {
+      setSettingsError(err instanceof Error ? err.message : 'Failed to update organization settings');
+    } finally {
+      setSettingsSaving(false);
+    }
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -196,15 +254,7 @@ export const TeamPage: React.FC = () => {
   };
 
   const formatTimestamp = (iso: string) => {
-    try {
-      return new Date(iso).toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric'
-      });
-    } catch {
-      return iso;
-    }
+    return formatOrgTimestamp(iso, orgTimezone || currentOrg?.timezone, { dateOnly: true });
   };
 
   const getRoleBadgeVariant = (role: Role): 'default' | 'success' | 'warning' | 'danger' | 'info' => {
@@ -296,6 +346,68 @@ export const TeamPage: React.FC = () => {
           </p>
         </div>
       </div>
+
+      {/* Organization Localization Settings */}
+      <Card className="p-4 border-[#D9E1D7] dark:border-[#26362E] bg-white dark:bg-[#111A17] shadow-sm space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#D9E1D7] dark:border-[#26362E]">
+          <div className="flex items-center gap-2">
+            <Globe className="w-4 h-4 text-[#147C68] dark:text-[#6CD8C0]" />
+            <div>
+              <h2 className="text-sm font-bold text-[#18231D] dark:text-[#EEF3EA]">Organization Localization & Currency</h2>
+              <p className="text-[11px] text-[#657369] dark:text-[#9AA99E]">
+                Default ISO-4217 currency for new orders and authoritative IANA display timezone for operations & logs.
+              </p>
+            </div>
+          </div>
+          <Badge variant="info" className="font-mono text-[10px] w-fit">
+            {orgCurrency} · {orgTimezone}
+          </Badge>
+        </div>
+
+        {settingsError && (
+          <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs">
+            {settingsError}
+          </div>
+        )}
+
+        <form onSubmit={handleSaveOrgSettings} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <Select
+            label="Default Currency"
+            aria-label="Default Currency"
+            value={orgCurrency}
+            disabled={!canManageUsers || settingsSaving}
+            onChange={(e) => setOrgCurrency(e.target.value)}
+            options={
+              CURRENCY_OPTIONS.some((c) => c.value === orgCurrency)
+                ? CURRENCY_OPTIONS
+                : [{ value: orgCurrency, label: orgCurrency }, ...CURRENCY_OPTIONS]
+            }
+          />
+          <Select
+            label="Display Timezone"
+            aria-label="Display Timezone"
+            value={orgTimezone}
+            disabled={!canManageUsers || settingsSaving}
+            onChange={(e) => setOrgTimezone(e.target.value)}
+            options={
+              TIMEZONE_OPTIONS.some((t) => t.value === orgTimezone)
+                ? TIMEZONE_OPTIONS
+                : [{ value: orgTimezone, label: orgTimezone }, ...TIMEZONE_OPTIONS]
+            }
+          />
+          <div>
+            {canManageUsers ? (
+              <Button type="submit" size="sm" isLoading={settingsSaving} className="w-full sm:w-auto">
+                Save Localization Settings
+              </Button>
+            ) : (
+              <p className="text-[11px] text-[#8A988E] dark:text-[#6C7D71]">
+                Admin permissions required to modify organization settings.
+              </p>
+            )}
+          </div>
+        </form>
+      </Card>
 
       {/* Filter Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-white dark:bg-[#111A17] rounded-xl border border-[#D9E1D7] dark:border-[#26362E] shadow-sm">

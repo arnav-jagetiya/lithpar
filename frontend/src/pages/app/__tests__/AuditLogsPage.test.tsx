@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { AuditLogsPage } from '../AuditLogsPage';
 import * as auditApi from '../../../api/auditLogs';
+import { AuthContext, type AuthContextType } from '../../../context/AuthContext';
 import type { AuditLogPageResponse } from '../../../types/audit';
 
 vi.mock('../../../api/auditLogs');
@@ -98,6 +99,37 @@ describe('AuditLogsPage Security & Validation', () => {
       expect(auditApi.getAuditLogsApi).toHaveBeenCalledWith(
         expect.objectContaining({ entityId: validUuid })
       );
+    });
+  });
+
+  it('formats timestamps using current organization IANA timezone when provided', async () => {
+    const mockAuthWithKolkata: AuthContextType = {
+      user: { id: 'u1', email: 'a@b.com', fullName: 'A', createdAt: '2026-01-01T00:00:00Z' },
+      organizations: [{ id: 'org-1', name: 'Acme', role: 'ADMIN', defaultCurrency: 'INR', timezone: 'Asia/Kolkata' }],
+      currentOrg: { id: 'org-1', name: 'Acme', role: 'ADMIN', defaultCurrency: 'INR', timezone: 'Asia/Kolkata' },
+      permissions: new Set(['audit:view']),
+      role: 'ADMIN',
+      isAuthenticated: true,
+      isLoading: false,
+      isDemoVisitor: false,
+      login: vi.fn(),
+      register: vi.fn(),
+      logout: vi.fn(),
+      loginDemoVisitor: vi.fn(),
+      switchOrganization: vi.fn(),
+      hasPermission: () => true,
+    };
+
+    render(
+      <AuthContext.Provider value={mockAuthWithKolkata}>
+        <AuditLogsPage />
+      </AuthContext.Provider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Timestamp (Asia/Kolkata)')).toBeInTheDocument();
+      // 2026-01-01T12:00:00Z in Asia/Kolkata (UTC+05:30) is 17:30:00
+      expect(screen.getByText(/17:30:00/)).toBeInTheDocument();
     });
   });
 });

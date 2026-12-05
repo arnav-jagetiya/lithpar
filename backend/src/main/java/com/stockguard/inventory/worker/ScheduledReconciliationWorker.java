@@ -8,6 +8,7 @@ import com.stockguard.inventory.dto.ReconciliationSweepResult;
 import com.stockguard.inventory.service.DiscrepancyManagementService;
 import com.stockguard.inventory.service.InventoryReconciliationService;
 import com.stockguard.shared.lock.PostgresAdvisoryLockService;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -86,8 +87,14 @@ public class ScheduledReconciliationWorker implements ApplicationListener<Contex
 
     @Override
     public void onApplicationEvent(ContextClosedEvent event) {
-        log.info("Application context is closing; requesting graceful stop for ScheduledReconciliationWorker.");
-        isShuttingDown.set(true);
+        requestShutdown();
+    }
+
+    @PreDestroy
+    public void requestShutdown() {
+        if (isShuttingDown.compareAndSet(false, true)) {
+            log.info("Application context is closing; requesting graceful stop for ScheduledReconciliationWorker.");
+        }
     }
 
     /**
@@ -95,6 +102,10 @@ public class ScheduledReconciliationWorker implements ApplicationListener<Contex
      */
     @Scheduled(cron = "${stockguard.reconciliation.scheduled.cron:0 0 2 * * *}", zone = "UTC")
     public void scheduledSweep() {
+        if (isShuttingDown.get()) {
+            log.debug("Scheduled inventory reconciliation skipped due to shutdown.");
+            return;
+        }
         if (!properties.getScheduled().isEnabled()) {
             log.debug("Scheduled inventory reconciliation is disabled by configuration.");
             return;

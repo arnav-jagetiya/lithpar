@@ -15,6 +15,7 @@ export interface AuthContextType {
   logout: () => Promise<void>;
   loginDemoVisitor: (signal?: AbortSignal) => Promise<void>;
   switchOrganization: (orgId: string) => Promise<void>;
+  updateCurrentOrgLocalization?: (defaultCurrency: string, timezone: string) => void;
   hasPermission: (permission: string) => boolean;
 }
 

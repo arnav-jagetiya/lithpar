@@ -1,27 +1,50 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import {
   listProductsApi,
   createProductApi,
   updateProductApi,
+  activateProductApi,
   deactivateProductApi,
 } from '../../api/products';
 import type { Product } from '../../types/product';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
+import { Select } from '../../components/common/Select';
 import { Modal } from '../../components/common/Modal';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { Badge } from '../../components/common/Badge';
 import { Table, TableHead, TableHeader, TableBody, TableRow, TableCell } from '../../components/common/Table';
 import { TableSkeleton } from '../../components/common/Skeleton';
 import { EmptyState } from '../../components/common/EmptyState';
-import { Package, Plus, Search, Edit2, Ban, X, RotateCcw } from 'lucide-react';
+import { Package, Plus, Search, Edit2, Ban, X, RotateCcw, Power, AlertTriangle } from 'lucide-react';
 import { useDebounce } from '../../hooks/useDebounce';
-import { isAbortError } from '../../api/client';
+import { ApiError, isAbortError, type ApiErrorPayload } from '../../api/client';
+import {
+  formatOrgTimestamp,
+  formatQuantity,
+  normalizeDecimalString,
+  validateDecimalInput,
+} from '../../utils/formatters';
+
+const BASE_UOM_OPTIONS = [
+  { value: 'EA', label: 'EA — Each (Discrete unit)' },
+  { value: 'UNIT', label: 'UNIT — Unit' },
+  { value: 'PCS', label: 'PCS — Pieces' },
+  { value: 'BOX', label: 'BOX — Box' },
+  { value: 'CASE', label: 'CASE — Case' },
+  { value: 'KG', label: 'KG — Kilogram' },
+  { value: 'G', label: 'G — Gram' },
+  { value: 'L', label: 'L — Liter' },
+  { value: 'ML', label: 'ML — Milliliter' },
+  { value: 'M', label: 'M — Meter' },
+];
 
 export const ProductsPage: React.FC = () => {
-  const { hasPermission } = useAuth();
+  const { hasPermission, currentOrg } = useAuth();
+  const inRouter = useInRouterContext();
   const toast = useToast();
   const canManage = hasPermission('product:manage');
 
@@ -35,12 +58,16 @@ export const ProductsPage: React.FC = () => {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [deactivatingProduct, setDeactivatingProduct] = useState<Product | null>(null);
+  const [conflictDetails, setConflictDetails] = useState<{ product: Product; payload: ApiErrorPayload } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form states
   const [formSku, setFormSku] = useState('');
   const [formName, setFormName] = useState('');
   const [formDesc, setFormDesc] = useState('');
+  const [formBaseUom, setFormBaseUom] = useState('EA');
+  const [formAllowFractional, setFormAllowFractional] = useState(false);
+  const [formReorderThreshold, setFormReorderThreshold] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
   const debouncedSearch = useDebounce(search, 300);
@@ -80,12 +107,30 @@ export const ProductsPage: React.FC = () => {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    let normalizedThreshold: string | null = null;
+    if (formReorderThreshold.trim()) {
+      const thresholdErr = validateDecimalInput(formReorderThreshold, {
+        allowFractional: formAllowFractional,
+        allowNegative: false,
+        allowZero: true,
+        fieldName: 'Reorder threshold',
+      });
+      if (thresholdErr) {
+        setFormError(thresholdErr);
+        return;
+      }
+      normalizedThreshold = normalizeDecimalString(formReorderThreshold);
+    }
+
     setIsSubmitting(true);
     try {
       await createProductApi({
         sku: formSku.trim(),
         name: formName.trim(),
         description: formDesc.trim() || undefined,
+        baseUom: formBaseUom.trim().toUpperCase() || 'EA',
+        allowFractional: formAllowFractional,
+        reorderThreshold: normalizedThreshold,
       });
       setIsCreateOpen(false);
       resetForm();
@@ -103,11 +148,29 @@ export const ProductsPage: React.FC = () => {
     e.preventDefault();
     if (!editingProduct) return;
     setFormError(null);
+    let normalizedThreshold: string | null = null;
+    if (formReorderThreshold.trim()) {
+      const thresholdErr = validateDecimalInput(formReorderThreshold, {
+        allowFractional: formAllowFractional,
+        allowNegative: false,
+        allowZero: true,
+        fieldName: 'Reorder threshold',
+      });
+      if (thresholdErr) {
+        setFormError(thresholdErr);
+        return;
+      }
+      normalizedThreshold = normalizeDecimalString(formReorderThreshold);
+    }
+
     setIsSubmitting(true);
     try {
       await updateProductApi(editingProduct.id, {
         name: formName.trim(),
         description: formDesc.trim() || undefined,
+        baseUom: formBaseUom.trim().toUpperCase() || editingProduct.baseUom || 'EA',
+        allowFractional: formAllowFractional,
+        reorderThreshold: normalizedThreshold,
       });
       toast.success('Product updated', `Product ${editingProduct.sku} has been updated.`);
       setEditingProduct(null);
@@ -115,7 +178,27 @@ export const ProductsPage: React.FC = () => {
       setIsLoading(true);
       await fetchProducts();
     } catch (err: unknown) {
-      if (err instanceof Error) setFormError(err.message);
+      if (err instanceof ApiError && err.payload?.code === 'PRODUCT_UOM_IMMUTABLE') {
+        setFormError(
+          `UOM Lock Conflict: ${err.message} Revert Base UOM (${editingProduct.baseUom}) and fractional mode to save description/threshold changes.`
+        );
+      } else if (err instanceof Error) {
+        setFormError(err.message);
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleActivate = async (p: Product) => {
+    setIsSubmitting(true);
+    try {
+      await activateProductApi(p.id);
+      toast.success('Product activated', `SKU ${p.sku} is now active.`);
+      setIsLoading(true);
+      await fetchProducts();
+    } catch (err: unknown) {
+      if (err instanceof Error) toast.error('Activation failed', err.message);
     } finally {
       setIsSubmitting(false);
     }
@@ -128,10 +211,16 @@ export const ProductsPage: React.FC = () => {
       await deactivateProductApi(deactivatingProduct.id);
       toast.success('Product deactivated', `SKU ${deactivatingProduct.sku} is now inactive.`);
       setDeactivatingProduct(null);
+      setConflictDetails(null);
       setIsLoading(true);
       await fetchProducts();
     } catch (err: unknown) {
-      if (err instanceof Error) toast.error('Deactivation failed', err.message);
+      if (err instanceof ApiError && err.status === 409 && err.payload) {
+        setConflictDetails({ product: deactivatingProduct, payload: err.payload });
+        setDeactivatingProduct(null);
+      } else if (err instanceof Error) {
+        toast.error('Deactivation failed', err.message);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -141,6 +230,9 @@ export const ProductsPage: React.FC = () => {
     setEditingProduct(p);
     setFormName(p.name);
     setFormDesc(p.description || '');
+    setFormBaseUom(p.baseUom || 'EA');
+    setFormAllowFractional(Boolean(p.allowFractional));
+    setFormReorderThreshold(p.reorderThreshold ?? '');
     setFormError(null);
   };
 
@@ -148,6 +240,9 @@ export const ProductsPage: React.FC = () => {
     setFormSku('');
     setFormName('');
     setFormDesc('');
+    setFormBaseUom('EA');
+    setFormAllowFractional(false);
+    setFormReorderThreshold('');
     setFormError(null);
   };
 
@@ -266,6 +361,8 @@ export const ProductsPage: React.FC = () => {
             <tr>
               <TableHeader>SKU Code</TableHeader>
               <TableHeader>Product Name</TableHeader>
+              <TableHeader>Unit & Rules</TableHeader>
+              <TableHeader>Reorder Alert</TableHeader>
               <TableHeader>Status</TableHeader>
               <TableHeader>Created</TableHeader>
               {canManage && <TableHeader className="text-right">Actions</TableHeader>}
@@ -279,6 +376,17 @@ export const ProductsPage: React.FC = () => {
                   <p className="font-semibold text-[#18231D] dark:text-[#EEF3EA]">{p.name}</p>
                   {p.description && <p className="text-[11px] text-[#657369] dark:text-[#9AA99E] truncate max-w-sm">{p.description}</p>}
                 </TableCell>
+                <TableCell className="font-mono text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <Badge variant="info">{p.baseUom || 'EA'}</Badge>
+                    <span className="text-[10px] text-[#657369] dark:text-[#9AA99E]">
+                      {p.allowFractional ? 'Fractional' : 'Whole'}
+                    </span>
+                  </div>
+                </TableCell>
+                <TableCell className="font-mono text-xs text-[#657369] dark:text-[#9AA99E]">
+                  {p.reorderThreshold ? formatQuantity(p.reorderThreshold, p.baseUom || 'EA') : '—'}
+                </TableCell>
                 <TableCell>
                   {p.active ? (
                     <Badge variant="success" dot>ACTIVE</Badge>
@@ -287,7 +395,7 @@ export const ProductsPage: React.FC = () => {
                   )}
                 </TableCell>
                 <TableCell className="font-mono text-[#657369] dark:text-[#9AA99E]">
-                  {new Date(p.createdAt).toLocaleDateString()}
+                  {formatOrgTimestamp(p.createdAt, currentOrg?.timezone, { dateOnly: true })}
                 </TableCell>
                 {canManage && (
                   <TableCell className="text-right space-x-2">
@@ -298,13 +406,21 @@ export const ProductsPage: React.FC = () => {
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
-                    {p.active && (
+                    {p.active ? (
                       <button
                         onClick={() => setDeactivatingProduct(p)}
                         title="Deactivate Product"
                         className="p-1.5 rounded-lg bg-[#E9EEE6] hover:bg-rose-50 dark:bg-[#16221E] dark:hover:bg-rose-950/20 text-[#657369] dark:text-[#9AA99E] hover:text-rose-600 dark:hover:text-rose-400 border border-[#D9E1D7] dark:border-[#26362E] transition-colors cursor-pointer"
                       >
                         <Ban className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => void handleActivate(p)}
+                        title="Activate Product"
+                        className="p-1.5 rounded-lg bg-[#E9EEE6] hover:bg-[#DEE5DA] dark:bg-[#16221E] dark:hover:bg-[#1B2922] text-[#657369] dark:text-[#9AA99E] hover:text-[#147C68] dark:hover:text-[#6CD8C0] border border-[#D9E1D7] dark:border-[#26362E] transition-colors cursor-pointer"
+                      >
+                        <Power className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </TableCell>
@@ -348,6 +464,35 @@ export const ProductsPage: React.FC = () => {
             value={formDesc}
             onChange={(e) => setFormDesc(e.target.value)}
           />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Select
+              label="Base Unit of Measure (UOM)"
+              value={formBaseUom}
+              onChange={(e) => setFormBaseUom(e.target.value)}
+              options={
+                BASE_UOM_OPTIONS.some((o) => o.value === formBaseUom)
+                  ? BASE_UOM_OPTIONS
+                  : [{ value: formBaseUom, label: formBaseUom }, ...BASE_UOM_OPTIONS]
+              }
+            />
+            <Input
+              label="Reorder Threshold (Optional)"
+              type="text"
+              inputMode="decimal"
+              placeholder={formAllowFractional ? 'e.g. 25.5' : 'e.g. 25'}
+              value={formReorderThreshold}
+              onChange={(e) => setFormReorderThreshold(e.target.value)}
+            />
+          </div>
+          <label className="flex items-center gap-2 text-xs text-[#657369] dark:text-[#9AA99E] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={formAllowFractional}
+              onChange={(e) => setFormAllowFractional(e.target.checked)}
+              className="rounded border-[#D9E1D7] dark:border-[#26362E] text-[#456B1F] dark:text-[#C6F36B]"
+            />
+            Allow fractional decimal quantities (up to 4 decimal places)
+          </label>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="ghost" onClick={() => setIsCreateOpen(false)}>
               Cancel
@@ -383,6 +528,35 @@ export const ProductsPage: React.FC = () => {
             value={formDesc}
             onChange={(e) => setFormDesc(e.target.value)}
           />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Select
+              label="Base Unit of Measure (UOM)"
+              value={formBaseUom}
+              onChange={(e) => setFormBaseUom(e.target.value)}
+              options={
+                BASE_UOM_OPTIONS.some((o) => o.value === formBaseUom)
+                  ? BASE_UOM_OPTIONS
+                  : [{ value: formBaseUom, label: formBaseUom }, ...BASE_UOM_OPTIONS]
+              }
+            />
+            <Input
+              label="Reorder Threshold (Optional)"
+              type="text"
+              inputMode="decimal"
+              placeholder={formAllowFractional ? 'e.g. 25.5' : 'e.g. 25'}
+              value={formReorderThreshold}
+              onChange={(e) => setFormReorderThreshold(e.target.value)}
+            />
+          </div>
+          <label className="flex items-center gap-2 text-xs text-[#657369] dark:text-[#9AA99E] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={formAllowFractional}
+              onChange={(e) => setFormAllowFractional(e.target.checked)}
+              className="rounded border-[#D9E1D7] dark:border-[#26362E] text-[#456B1F] dark:text-[#C6F36B]"
+            />
+            Allow fractional decimal quantities (immutable once ledger/order history exists)
+          </label>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="ghost" onClick={() => setEditingProduct(null)}>
               Cancel
@@ -405,6 +579,49 @@ export const ProductsPage: React.FC = () => {
         variant="danger"
         isLoading={isSubmitting}
       />
+
+      {/* Deactivation Conflict Remediation Modal */}
+      <Modal
+        isOpen={!!conflictDetails}
+        onClose={() => setConflictDetails(null)}
+        title="Cannot Deactivate Product"
+        description={`SKU ${conflictDetails?.product.sku} is locked by active inventory or pending orders.`}
+      >
+        {conflictDetails && (
+          <div className="space-y-4 text-xs">
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-semibold">{conflictDetails.payload.message}</p>
+                {conflictDetails.payload.code === 'PRODUCT_HAS_ACTIVE_STOCK' && conflictDetails.payload.details && (
+                  <p className="font-mono text-[11px]">
+                    On-Hand: {formatQuantity(String(conflictDetails.payload.details.totalOnHand ?? '0'), conflictDetails.product.baseUom)} · Reserved:{' '}
+                    {formatQuantity(String(conflictDetails.payload.details.totalReserved ?? '0'), conflictDetails.product.baseUom)}
+                  </p>
+                )}
+                {conflictDetails.payload.code === 'PRODUCT_HAS_PENDING_ORDERS' && conflictDetails.payload.details && (
+                  <p className="font-mono text-[11px]">
+                    Blocking pending orders: {String(conflictDetails.payload.details.blockingOrderCount ?? '—')}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              {inRouter && conflictDetails.payload.code === 'PRODUCT_HAS_ACTIVE_STOCK' && (
+                <Link to="/app/inventory" onClick={() => setConflictDetails(null)}>
+                  <Button variant="primary" size="sm">Inspect Inventory Balances</Button>
+                </Link>
+              )}
+              {inRouter && conflictDetails.payload.code === 'PRODUCT_HAS_PENDING_ORDERS' && (
+                <Link to="/app/orders" onClick={() => setConflictDetails(null)}>
+                  <Button variant="primary" size="sm">Review Pending Orders</Button>
+                </Link>
+              )}
+              <Button variant="ghost" size="sm" onClick={() => setConflictDetails(null)}>Close</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

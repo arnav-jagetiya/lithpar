@@ -33,6 +33,12 @@ export async function updateWarehouseApi(warehouseId: string, data: UpdateWareho
   });
 }
 
+export async function activateWarehouseApi(warehouseId: string): Promise<Warehouse> {
+  return apiClient<Warehouse>(`/api/warehouses/${warehouseId}/activate`, {
+    method: 'POST',
+  });
+}
+
 export async function deactivateWarehouseApi(warehouseId: string): Promise<Warehouse> {
   return apiClient<Warehouse>(`/api/warehouses/${warehouseId}`, {
     method: 'DELETE',

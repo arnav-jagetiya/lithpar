@@ -184,6 +184,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await applyOrganization(org);
   }, [organizations, applyOrganization]);
 
+  const updateCurrentOrgLocalization = useCallback((defaultCurrency: string, timezone: string) => {
+    setCurrentOrg((prev) => (prev ? { ...prev, defaultCurrency, timezone } : prev));
+    setOrganizations((prev) =>
+      prev.map((o) =>
+        currentOrg && o.id === currentOrg.id ? { ...o, defaultCurrency, timezone } : o
+      )
+    );
+  }, [currentOrg]);
+
   const hasPermission = useCallback((permission: string): boolean => {
     if (!currentOrg) return false;
     if (currentOrg.role === 'ADMIN') return true;
@@ -207,6 +216,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       logout,
       loginDemoVisitor,
       switchOrganization,
+      updateCurrentOrgLocalization,
       hasPermission,
     }),
     [
@@ -221,6 +231,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       logout,
       loginDemoVisitor,
       switchOrganization,
+      updateCurrentOrgLocalization,
       hasPermission,
     ]
   );

@@ -33,6 +33,12 @@ export async function updateProductApi(productId: string, data: UpdateProductReq
   });
 }
 
+export async function activateProductApi(productId: string): Promise<Product> {
+  return apiClient<Product>(`/api/products/${productId}/activate`, {
+    method: 'POST',
+  });
+}
+
 export async function deactivateProductApi(productId: string): Promise<Product> {
   return apiClient<Product>(`/api/products/${productId}`, {
     method: 'DELETE',

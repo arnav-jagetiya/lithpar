@@ -1,5 +1,6 @@
 package com.stockguard.shared.idempotency;
 
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,13 +52,19 @@ public class IdempotencyCleanupWorker implements ApplicationListener<ContextClos
 
     @Override
     public void onApplicationEvent(ContextClosedEvent event) {
-        log.info("Application context closing; stopping IdempotencyCleanupWorker.");
-        isShuttingDown.set(true);
+        requestShutdown();
+    }
+
+    @PreDestroy
+    public void requestShutdown() {
+        if (isShuttingDown.compareAndSet(false, true)) {
+            log.info("Application context closing; stopping IdempotencyCleanupWorker.");
+        }
     }
 
     @Scheduled(cron = "${stockguard.idempotency.cleanup.cron:0 30 2 * * *}", zone = "UTC")
     public void scheduledCleanup() {
-        if (!enabled) {
+        if (isShuttingDown.get() || !enabled) {
             return;
         }
         runCleanup(DEFAULT_BATCH_SIZE);

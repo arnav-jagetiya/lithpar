@@ -12,8 +12,26 @@ export interface ApiErrorPayload {
   timestamp?: string;
   status?: number;
   error?: string;
+  code?: string;
   message: string;
   path?: string;
+  resourceId?: string;
+  resourceType?: string;
+  details?: Record<string, unknown>;
+}
+
+/**
+ * Generates a unique UUID v4 key for Idempotency-Key HTTP headers.
+ */
+export function createIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = Math.floor(Math.random() * 16);
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
 }
 
 export class ApiError extends Error {
@@ -138,10 +156,15 @@ async function parseError(response: Response): Promise<ApiErrorPayload> {
   try {
     const data = await response.json();
     return {
-      status: response.status,
+      timestamp: data.timestamp,
+      status: data.status ?? response.status,
+      code: data.code,
       message: data.message || data.error || `HTTP ${response.status} Error`,
       error: data.error,
       path: data.path,
+      resourceId: data.resourceId,
+      resourceType: data.resourceType,
+      details: data.details && typeof data.details === 'object' ? data.details : undefined,
     };
   } catch {
     return {

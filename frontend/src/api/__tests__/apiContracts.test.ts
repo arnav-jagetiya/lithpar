@@ -1,0 +1,91 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { ApiError, apiClient, createIdempotencyKey, setAuthToken, setActiveOrganizationId } from '../client';
+import { createOrderApi, fulfillOrderApi } from '../orders';
+import { releaseOrderReservationApi, releaseReservationApi } from '../reservations';
+import { activateProductApi } from '../products';
+import { activateWarehouseApi } from '../warehouses';
+import { getOrganizationSettingsApi, updateOrganizationSettingsApi } from '../organizations';
+
+describe('M6 API contracts, idempotency keys & structured error parsing', () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
+    setAuthToken('test-token');
+    setActiveOrganizationId('org-1');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setAuthToken(null);
+    setActiveOrganizationId(null);
+    vi.clearAllMocks();
+  });
+
+  it('generates UUID v4 idempotency keys and parses 409/410 structured ApiError payloads', async () => {
+    const key = createIdempotencyKey();
+    expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          timestamp: '2026-06-15T10:00:00Z',
+          status: 409,
+          error: 'Conflict',
+          code: 'PRODUCT_HAS_ACTIVE_STOCK',
+          message: 'Cannot deactivate product with active on-hand or reserved stock.',
+          path: '/api/products/prod-1',
+          resourceType: 'PRODUCT',
+          resourceId: 'prod-1',
+          details: { totalOnHand: '12.5', totalReserved: '2' },
+        }),
+        { status: 409, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    await expect(apiClient('/api/products/prod-1', { method: 'DELETE' })).rejects.toSatisfy((err: unknown) => {
+      if (!(err instanceof ApiError)) return false;
+      expect(err.status).toBe(409);
+      expect(err.payload?.code).toBe('PRODUCT_HAS_ACTIVE_STOCK');
+      expect(err.payload?.resourceType).toBe('PRODUCT');
+      expect(err.payload?.resourceId).toBe('prod-1');
+      expect(err.payload?.details?.totalOnHand).toBe('12.5');
+      return true;
+    });
+  });
+
+  it('sends Idempotency-Key on mutating order and reservation release endpoints', async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({ id: 'res-1' }), { status: 200 }))
+    );
+
+    await createOrderApi(
+      { currency: 'INR', items: [{ productId: 'prod-1', quantity: '2.5', unitPrice: 100 }] },
+      'custom-key-1'
+    );
+    await fulfillOrderApi('ord-1', 'custom-key-2');
+    await releaseReservationApi('res-1', 'custom-key-3');
+    await releaseOrderReservationApi('ord-1', 'custom-key-4');
+    await activateProductApi('prod-1');
+    await activateWarehouseApi('wh-1');
+    await getOrganizationSettingsApi();
+    await updateOrganizationSettingsApi({ defaultCurrency: 'INR', timezone: 'Asia/Kolkata' });
+
+    expect(fetchMock).toHaveBeenCalledTimes(8);
+    const headerOf = (callIdx: number, header: string) => {
+      const init = fetchMock.mock.calls[callIdx]?.[1] as RequestInit | undefined;
+      return init?.headers instanceof Headers ? init.headers.get(header) : undefined;
+    };
+
+    expect(headerOf(0, 'Idempotency-Key')).toBe('custom-key-1');
+    expect(headerOf(1, 'Idempotency-Key')).toBe('custom-key-2');
+    expect(headerOf(2, 'Idempotency-Key')).toBe('custom-key-3');
+    expect(headerOf(3, 'Idempotency-Key')).toBe('custom-key-4');
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/reservations/res-1/release');
+    expect(fetchMock.mock.calls[3][0]).toBe('/api/orders/ord-1/release');
+    expect(fetchMock.mock.calls[4][0]).toBe('/api/products/prod-1/activate');
+    expect(fetchMock.mock.calls[5][0]).toBe('/api/warehouses/wh-1/activate');
+    expect(fetchMock.mock.calls[6][0]).toBe('/api/organizations/current/settings');
+    expect(fetchMock.mock.calls[7][1]?.method).toBe('PUT');
+  });
+});

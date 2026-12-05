@@ -13,6 +13,7 @@ import com.stockguard.reservation.repository.JdbcReservationOperations.ExpiredCa
 import com.stockguard.reservation.repository.JdbcReservationOperations.LockedAllocationInfo;
 import com.stockguard.reservation.repository.JdbcReservationOperations.LockedReservationExpirationInfo;
 import com.stockguard.shared.validation.NumericQuantityValidator;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -98,8 +99,14 @@ public class ReservationExpirationService implements ApplicationListener<Context
 
     @Override
     public void onApplicationEvent(ContextClosedEvent event) {
-        log.info("Application context closing; halting ReservationExpirationService batch loops.");
-        isShuttingDown.set(true);
+        requestShutdown();
+    }
+
+    @PreDestroy
+    public void requestShutdown() {
+        if (isShuttingDown.compareAndSet(false, true)) {
+            log.info("Application context closing; halting ReservationExpirationService batch loops.");
+        }
     }
 
     public ExpirationBatchResult sweepExpiredReservations() {
@@ -107,6 +114,11 @@ public class ReservationExpirationService implements ApplicationListener<Context
     }
 
     public ExpirationBatchResult sweepExpiredReservations(UUID organizationId) {
+        if (isShuttingDown.get()) {
+            log.debug("Reservation expiration sweep skipped because service is shutting down.");
+            return new ExpirationBatchResult(0, 0, 0, 0, 0);
+        }
+
         int batchSize = reservationProperties.getExpiration().getBatchSize();
         long startTime = System.currentTimeMillis();
 
@@ -135,6 +147,12 @@ public class ReservationExpirationService implements ApplicationListener<Context
                 case SKIPPED -> skippedCount++;
                 case FAILURE -> failureCount++;
                 default -> {}
+            }
+
+            // Do not loop batchSize times when the underlying query or transaction pool failed before claiming a candidate.
+            if (result.type() == CandidateResultType.FAILURE && result.orderId() == null) {
+                log.warn("Aborting reservation expiration sweep after candidate selection failure: {}", result.reason());
+                break;
             }
         }
 

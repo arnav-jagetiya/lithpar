@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { isAbortError } from '../../api/client';
@@ -17,9 +17,19 @@ import { Table, TableHead, TableHeader, TableBody, TableRow, TableCell } from '.
 import { TableSkeleton } from '../../components/common/Skeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 import { ArrowLeftRight, Plus, Trash2, RotateCcw } from 'lucide-react';
+import {
+  formatOrgTimestamp,
+  normalizeDecimalString,
+  validateDecimalInput,
+} from '../../utils/formatters';
+import {
+  clearSubmissionKey,
+  ensureSubmissionKey,
+  resolveMutationErrorMessage,
+} from '../../utils/idempotency';
 
 export const TransfersPage: React.FC = () => {
-  const { hasPermission } = useAuth();
+  const { hasPermission, currentOrg } = useAuth();
   const toast = useToast();
   const canExecute = hasPermission('transfer:execute');
 
@@ -33,6 +43,7 @@ export const TransfersPage: React.FC = () => {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const submitKeyRef = useRef<string | null>(null);
 
   // Form
   const [sourceWh, setSourceWh] = useState('');
@@ -57,7 +68,7 @@ export const TransfersPage: React.FC = () => {
           setDestWh((prev) => (!prev ? whList[1].id : prev));
         }
         if (prodList.length > 0) {
-          setItems((prev) => (prev.length === 0 ? [{ productId: prodList[0].id, quantity: 5 }] : prev));
+          setItems((prev) => (prev.length === 0 ? [{ productId: prodList[0].id, quantity: '5' }] : prev));
         }
       }
     } catch (err: unknown) {
@@ -105,22 +116,47 @@ export const TransfersPage: React.FC = () => {
       return;
     }
 
+    const normalizedItems: TransferItemRequest[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const prod = products.find((p) => p.id === it.productId);
+      const qtyErr = validateDecimalInput(it.quantity, {
+        allowFractional: prod?.allowFractional ?? true,
+        allowNegative: false,
+        allowZero: false,
+        fieldName: `Line ${i + 1} (${prod?.sku || 'SKU'}) quantity`,
+      });
+      if (qtyErr) {
+        setFormError(qtyErr);
+        return;
+      }
+      normalizedItems.push({
+        productId: it.productId,
+        quantity: normalizeDecimalString(it.quantity),
+      });
+    }
+
     setFormError(null);
     setIsSubmitting(true);
     try {
-      await executeTransferApi({
-        sourceWarehouseId: sourceWh,
-        destinationWarehouseId: destWh,
-        notes: notes.trim() || undefined,
-        items,
-      });
+      const key = ensureSubmissionKey(submitKeyRef);
+      await executeTransferApi(
+        {
+          sourceWarehouseId: sourceWh,
+          destinationWarehouseId: destWh,
+          notes: notes.trim() || undefined,
+          items: normalizedItems,
+        },
+        key
+      );
+      clearSubmissionKey(submitKeyRef);
       setIsCreateOpen(false);
       setNotes('');
       toast.success('Inter-facility transfer executed and dual ledger entries posted.');
       setIsLoading(true);
       await loadData();
     } catch (err: unknown) {
-      if (err instanceof Error) setFormError(err.message);
+      setFormError(resolveMutationErrorMessage(err, submitKeyRef, 'Failed to execute transfer.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -133,14 +169,17 @@ export const TransfersPage: React.FC = () => {
 
   const addItem = () => {
     if (!canAddItem) return;
-    setItems((prev) => [...prev, { productId: availableProducts[0].id, quantity: 1 }]);
+    clearSubmissionKey(submitKeyRef);
+    setItems((prev) => [...prev, { productId: availableProducts[0].id, quantity: '1' }]);
   };
 
   const removeItem = (idx: number) => {
+    clearSubmissionKey(submitKeyRef);
     setItems((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const updateItem = (idx: number, field: keyof TransferItemRequest, val: unknown) => {
+  const updateItem = (idx: number, field: keyof TransferItemRequest, val: string) => {
+    clearSubmissionKey(submitKeyRef);
     setItems((prev) => {
       const copy = [...prev];
       copy[idx] = { ...copy[idx], [field]: val };
@@ -257,7 +296,7 @@ export const TransfersPage: React.FC = () => {
                   {t.notes || '—'}
                 </TableCell>
                 <TableCell className="font-mono text-xs text-[#8A988E] dark:text-[#6C7D71]">
-                  {new Date(t.createdAt).toLocaleString()}
+                  {formatOrgTimestamp(t.createdAt, currentOrg?.timezone)}
                 </TableCell>
                 <TableCell>
                   <Badge variant="success" dot>COMPLETED</Badge>
@@ -334,6 +373,7 @@ export const TransfersPage: React.FC = () => {
                 const selectableProducts = products.filter(
                   (p) => p.id === it.productId || !items.some((other, oIdx) => oIdx !== idx && other.productId === p.id)
                 );
+                const selectedProd = products.find((p) => p.id === it.productId);
                 return (
                   <div key={idx} className="flex items-center gap-2 p-2.5 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E]">
                     <div className="flex-1">
@@ -341,19 +381,28 @@ export const TransfersPage: React.FC = () => {
                         aria-label={`Product for line ${idx + 1}`}
                         value={it.productId}
                         onChange={(e) => updateItem(idx, 'productId', e.target.value)}
-                        options={selectableProducts.map((p) => ({ value: p.id, label: `${p.sku} — ${p.name}` }))}
+                        options={selectableProducts.map((p) => ({
+                          value: p.id,
+                          label: `${p.sku} — ${p.name} (${p.baseUom || 'EA'})`,
+                        }))}
                       />
                     </div>
-                    <div className="w-28">
+                    <div className="w-32">
                       <Input
                         aria-label={`Quantity for line ${idx + 1}`}
-                        type="number"
-                        min="1"
+                        type="text"
+                        inputMode="decimal"
+                        placeholder={selectedProd?.allowFractional === false ? 'Whole number' : '0.0000'}
                         value={it.quantity}
-                        onChange={(e) => updateItem(idx, 'quantity', parseInt(e.target.value, 10) || 1)}
+                        onChange={(e) => updateItem(idx, 'quantity', e.target.value)}
                         required
                       />
                     </div>
+                    {selectedProd && (
+                      <span className="text-[10px] font-mono text-[#657369] dark:text-[#9AA99E] whitespace-nowrap">
+                        {selectedProd.baseUom || 'EA'}
+                      </span>
+                    )}
                     {items.length > 1 && (
                       <button
                         type="button"

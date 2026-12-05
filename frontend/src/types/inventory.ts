@@ -3,20 +3,20 @@ export interface InventoryBalance {
   organizationId: string;
   productId: string;
   warehouseId: string;
-  onHand: number;
-  reserved: number;
-  available: number;
+  onHand: string;
+  reserved: string;
+  available: string;
   updatedAt: string;
 }
 
 export interface LedgerEntryDto {
   id: string;
-  transactionId: string;
+  transactionId?: string;
   entryNumber: number;
   productId: string;
   warehouseId: string;
-  onHandDelta: number;
-  reservedDelta: number;
+  onHandDelta: string;
+  reservedDelta: string;
   transferItemId?: string | null;
   transferDirection?: string | null;
   createdAt: string;
@@ -37,7 +37,7 @@ export interface InventoryTransaction {
 export interface ReceiveStockRequest {
   productId: string;
   warehouseId: string;
-  quantity: number;
+  quantity: string;
   referenceId?: string;
   notes?: string;
 }
@@ -45,7 +45,7 @@ export interface ReceiveStockRequest {
 export interface AdjustStockRequest {
   productId: string;
   warehouseId: string;
-  delta: number;
+  delta: string;
   reason: string;
   referenceId?: string;
 }
@@ -53,6 +53,6 @@ export interface AdjustStockRequest {
 export interface OpeningBalanceRequest {
   productId: string;
   warehouseId: string;
-  quantity: number;
+  quantity: string;
   notes?: string;
 }

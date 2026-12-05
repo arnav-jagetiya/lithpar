@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, createIdempotencyKey } from './client';
 import type {
   Discrepancy,
   DiscrepancyPageResponse,
@@ -53,9 +53,12 @@ export async function updateDiscrepancyApi(id: string, data: UpdateDiscrepancyRe
   });
 }
 
-export async function triggerReconciliationSweepApi(): Promise<ReconciliationReport> {
+export async function triggerReconciliationSweepApi(
+  idempotencyKey: string = createIdempotencyKey()
+): Promise<ReconciliationReport> {
   return apiClient<ReconciliationReport>('/api/inventory/reconciliation/trigger', {
     method: 'POST',
+    idempotencyKey,
   });
 }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useRef, useContext } from 'react';
 import { 
   FileText, 
   Search, 
@@ -27,10 +27,14 @@ import type { AuditLogFilterParams } from '../../api/auditLogs';
 import type { AuditLog, AuditLogPageResponse } from '../../types/audit';
 import { useDebounce } from '../../hooks/useDebounce';
 import { isAbortError } from '../../api/client';
+import { AuthContext } from '../../context/AuthContext';
+import { formatOrgTimestamp } from '../../utils/formatters';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const AuditLogsPage: React.FC = () => {
+  const auth = useContext(AuthContext);
+  const orgTimezone = auth?.currentOrg?.timezone || 'UTC';
   const [data, setData] = useState<AuditLogPageResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -158,20 +162,7 @@ export const AuditLogsPage: React.FC = () => {
   };
 
   const formatTimestamp = (iso: string) => {
-    try {
-      const d = new Date(iso);
-      return d.toLocaleString(undefined, {
-        month: 'short',
-        day: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false
-      });
-    } catch {
-      return iso;
-    }
+    return formatOrgTimestamp(iso, orgTimezone);
   };
 
   const getActionBadgeVariant = (action: string): 'default' | 'success' | 'warning' | 'danger' | 'info' => {
@@ -412,7 +403,7 @@ export const AuditLogsPage: React.FC = () => {
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="border-b border-[#D9E1D7] dark:border-[#26362E] bg-[#E9EEE6]/60 dark:bg-[#1B2922]/60 text-[#657369] dark:text-[#9AA99E] uppercase font-mono tracking-wider">
-                  <th className="py-3 px-4">Timestamp (UTC)</th>
+                  <th className="py-3 px-4">Timestamp ({orgTimezone})</th>
                   <th className="py-3 px-4">Action</th>
                   <th className="py-3 px-4">Entity Type</th>
                   <th className="py-3 px-4">Entity ID</th>

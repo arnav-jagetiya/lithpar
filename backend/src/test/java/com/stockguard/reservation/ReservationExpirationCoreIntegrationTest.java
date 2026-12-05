@@ -77,6 +77,9 @@ class ReservationExpirationCoreIntegrationTest {
     }
 
     @Autowired
+    private org.springframework.context.ApplicationContext applicationContext;
+
+    @Autowired
     private OrderService orderService;
 
     @Autowired
@@ -524,5 +527,15 @@ class ReservationExpirationCoreIntegrationTest {
 
         ReconciliationReport report = reconciliationService.reconcile(orgId);
         assertThat(report.discrepantBalances()).isEqualTo(0);
+    }
+
+    @Test
+    @DisplayName("M6: Background scheduler and worker threads are disabled by default in integration tests")
+    void backgroundSchedulerIsDisabledByDefaultInIntegrationTests() {
+        assertThat(applicationContext.getBeansOfType(org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler.class)).isEmpty();
+        boolean hasSchedulerThread = Thread.getAllStackTraces().keySet().stream()
+                .map(Thread::getName)
+                .anyMatch(name -> name.startsWith("stockguard-scheduler-") || name.startsWith("scheduling-"));
+        assertThat(hasSchedulerThread).isFalse();
     }
 }

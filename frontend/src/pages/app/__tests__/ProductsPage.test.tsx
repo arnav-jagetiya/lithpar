@@ -4,6 +4,7 @@ import { ProductsPage } from '../ProductsPage';
 import * as productsApi from '../../../api/products';
 import { AuthContext, type AuthContextType } from '../../../context/AuthContext';
 import { ToastProvider } from '../../../context/ToastContext';
+import { ApiError } from '../../../api/client';
 import type { Product } from '../../../types/product';
 
 vi.mock('../../../api/products');
@@ -47,6 +48,9 @@ const mockProducts: Product[] = [
     sku: 'SKU-WIDGET-A',
     name: 'Industrial Widget Alpha',
     description: 'High durability alpha widget',
+    baseUom: 'EA',
+    allowFractional: false,
+    reorderThreshold: '10',
     active: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -57,7 +61,9 @@ const mockProducts: Product[] = [
     sku: 'SKU-WIDGET-B',
     name: 'Industrial Widget Beta',
     description: 'Precision beta widget',
-    active: true,
+    baseUom: 'KG',
+    allowFractional: true,
+    active: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   },
@@ -194,5 +200,37 @@ describe('ProductsPage Lifecycle & Search Concurrency', () => {
     unmount();
 
     expect(capturedSignal?.aborted).toBe(true);
+  });
+
+  it('displays UOM metadata, activates inactive products, and renders structured 409 conflict details on deactivation', async () => {
+    vi.mocked(productsApi.activateProductApi).mockResolvedValue({ ...mockProducts[1], active: true });
+    vi.mocked(productsApi.deactivateProductApi).mockRejectedValueOnce(
+      new ApiError(409, 'Cannot deactivate product with active on-hand or reserved stock.', {
+        status: 409,
+        code: 'PRODUCT_HAS_ACTIVE_STOCK',
+        message: 'Cannot deactivate product with active on-hand or reserved stock.',
+        details: { productId: 'prod-1', totalOnHand: '25', totalReserved: '5' },
+      })
+    );
+
+    renderProductsPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('EA')).toBeInTheDocument();
+      expect(screen.getByText('KG')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTitle('Activate Product'));
+    await waitFor(() => {
+      expect(productsApi.activateProductApi).toHaveBeenCalledWith('prod-2');
+    });
+
+    fireEvent.click(screen.getByTitle('Deactivate Product'));
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Cannot Deactivate Product')).toBeInTheDocument();
+      expect(screen.getByText(/On-Hand: 25 EA/i)).toBeInTheDocument();
+    });
   });
 });

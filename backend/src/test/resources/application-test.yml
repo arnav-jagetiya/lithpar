@@ -46,8 +46,13 @@ stockguard:
     bootstrap:
       enabled: false
       allow-password-reset: false
+  scheduling:
+    enabled: false
   reservation:
     expiration:
+      enabled: false
+  idempotency:
+    cleanup:
       enabled: false
   reconciliation:
     scheduled:

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { isAbortError } from '../../api/client';
@@ -10,10 +10,27 @@ import {
   fulfillOrderApi,
   cancelOrderApi,
 } from '../../api/orders';
-import { reserveOrderApi } from '../../api/reservations';
+import {
+  getReservationByOrderIdApi,
+  releaseOrderReservationApi,
+  reserveOrderApi,
+} from '../../api/reservations';
 import { listProductsApi } from '../../api/products';
 import type { Order, OrderDetail, OrderItemRequest, OrderStatus } from '../../types/order';
 import type { Product } from '../../types/product';
+import type { Reservation } from '../../types/reservation';
+import {
+  formatCurrency,
+  formatOrgTimestamp,
+  formatQuantity,
+  normalizeDecimalString,
+  validateDecimalInput,
+} from '../../utils/formatters';
+import {
+  clearSubmissionKey,
+  ensureSubmissionKey,
+  resolveMutationErrorMessage,
+} from '../../utils/idempotency';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
@@ -35,10 +52,11 @@ import {
 } from 'lucide-react';
 
 export const OrdersPage: React.FC = () => {
-  const { hasPermission } = useAuth();
+  const { hasPermission, currentOrg } = useAuth();
   const toast = useToast();
   const canCreate = hasPermission('order:create');
   const canReserve = hasPermission('reservation:create');
+  const canRelease = hasPermission('reservation:release');
   const canConfirm = hasPermission('order:confirm');
   const canFulfill = hasPermission('order:fulfill');
   const canCancel = hasPermission('order:cancel');
@@ -52,8 +70,12 @@ export const OrdersPage: React.FC = () => {
   // Modals
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [inspectOrder, setInspectOrder] = useState<OrderDetail | null>(null);
+  const [inspectReservation, setInspectReservation] = useState<Reservation | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const createKeyRef = useRef<string | null>(null);
+  const transitionKeyRef = useRef<string | null>(null);
+  const transitionTargetRef = useRef<string | null>(null);
 
   // Cancel Confirmation
   const [orderToCancel, setOrderToCancel] = useState<string | null>(null);
@@ -61,8 +83,21 @@ export const OrdersPage: React.FC = () => {
 
   // Create form state
   const [customerRef, setCustomerRef] = useState('');
-  const [currency, setCurrency] = useState('USD');
+  const [currency, setCurrency] = useState(currentOrg?.defaultCurrency || 'USD');
   const [items, setItems] = useState<OrderItemRequest[]>([]);
+
+  const resolveTransitionKey = (scope: string): string => {
+    if (transitionTargetRef.current !== scope) {
+      transitionTargetRef.current = scope;
+      transitionKeyRef.current = null;
+    }
+    return ensureSubmissionKey(transitionKeyRef);
+  };
+
+  const resetTransitionKey = () => {
+    transitionTargetRef.current = null;
+    clearSubmissionKey(transitionKeyRef);
+  };
 
   const fetchOrders = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -73,7 +108,7 @@ export const OrdersPage: React.FC = () => {
       if (!signal?.aborted) {
         setOrders(orderList);
         setProducts(prodList);
-        setItems((prev) => (prev.length === 0 && prodList.length > 0 ? [{ productId: prodList[0].id, quantity: 1, unitPrice: 10.0 }] : prev));
+        setItems((prev) => (prev.length === 0 && prodList.length > 0 ? [{ productId: prodList[0].id, quantity: '1', unitPrice: 10.0 }] : prev));
       }
     } catch (err: unknown) {
       if (isAbortError(err)) return;
@@ -108,21 +143,52 @@ export const OrdersPage: React.FC = () => {
       setActionError('At least one line item is required.');
       return;
     }
+
+    const normalizedItems: OrderItemRequest[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const prod = products.find((p) => p.id === it.productId);
+      const qtyErr = validateDecimalInput(String(it.quantity), {
+        allowFractional: prod?.allowFractional ?? true,
+        allowNegative: false,
+        allowZero: false,
+        fieldName: `Line ${i + 1} (${prod?.sku || 'SKU'}) quantity`,
+      });
+      if (qtyErr) {
+        setActionError(qtyErr);
+        return;
+      }
+      const parsedPrice = Number(it.unitPrice);
+      if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+        setActionError(`Line ${i + 1} unit price must be zero or positive.`);
+        return;
+      }
+      normalizedItems.push({
+        productId: it.productId,
+        quantity: normalizeDecimalString(String(it.quantity)),
+        unitPrice: parsedPrice,
+      });
+    }
+
     setActionError(null);
     setIsSubmitting(true);
     try {
-      await createOrderApi({
-        customerReference: customerRef.trim() || undefined,
-        currency: currency.toUpperCase(),
-        items,
-      });
+      await createOrderApi(
+        {
+          customerReference: customerRef.trim() || undefined,
+          currency: (currency.trim() || currentOrg?.defaultCurrency || 'USD').toUpperCase(),
+          items: normalizedItems,
+        },
+        ensureSubmissionKey(createKeyRef)
+      );
+      clearSubmissionKey(createKeyRef);
       setIsCreateOpen(false);
       setCustomerRef('');
       toast.success('Order created successfully.');
       setIsLoading(true);
       await fetchOrders();
     } catch (err: unknown) {
-      if (err instanceof Error) setActionError(err.message);
+      setActionError(resolveMutationErrorMessage(err, createKeyRef, 'Failed to create order.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -130,8 +196,12 @@ export const OrdersPage: React.FC = () => {
 
   const handleInspect = async (id: string) => {
     try {
-      const detail = await getOrderApi(id);
+      const [detail, res] = await Promise.all([
+        getOrderApi(id),
+        getReservationByOrderIdApi(id).catch(() => null),
+      ]);
       setInspectOrder(detail);
+      setInspectReservation(res);
     } catch (err: unknown) {
       if (err instanceof Error) toast.error(err.message);
     }
@@ -140,37 +210,53 @@ export const OrdersPage: React.FC = () => {
   const handleReserve = async (orderId: string) => {
     setActionError(null);
     try {
-      await reserveOrderApi(orderId);
+      await reserveOrderApi(orderId, resolveTransitionKey(`reserve:${orderId}`));
+      resetTransitionKey();
       toast.success('Stock reserved for order.');
       setIsLoading(true);
       await fetchOrders();
-      if (inspectOrder?.id === orderId) handleInspect(orderId);
+      if (inspectOrder?.id === orderId) void handleInspect(orderId);
     } catch (err: unknown) {
-      if (err instanceof Error) toast.error(`Reservation failed: ${err.message}`);
+      toast.error(`Reservation failed: ${resolveMutationErrorMessage(err, transitionKeyRef, 'Reservation error')}`);
+    }
+  };
+
+  const handleReleaseReservation = async (orderId: string) => {
+    try {
+      await releaseOrderReservationApi(orderId, resolveTransitionKey(`release:${orderId}`));
+      resetTransitionKey();
+      toast.success('Reservation released back to available stock.');
+      setIsLoading(true);
+      await fetchOrders();
+      if (inspectOrder?.id === orderId) void handleInspect(orderId);
+    } catch (err: unknown) {
+      toast.error(`Release failed: ${resolveMutationErrorMessage(err, transitionKeyRef, 'Release error')}`);
     }
   };
 
   const handleConfirm = async (orderId: string) => {
     try {
-      await confirmOrderApi(orderId);
+      await confirmOrderApi(orderId, resolveTransitionKey(`confirm:${orderId}`));
+      resetTransitionKey();
       toast.success('Order confirmed.');
       setIsLoading(true);
       await fetchOrders();
-      if (inspectOrder?.id === orderId) handleInspect(orderId);
+      if (inspectOrder?.id === orderId) void handleInspect(orderId);
     } catch (err: unknown) {
-      if (err instanceof Error) toast.error(`Confirmation failed: ${err.message}`);
+      toast.error(`Confirmation failed: ${resolveMutationErrorMessage(err, transitionKeyRef, 'Confirmation error')}`);
     }
   };
 
   const handleFulfill = async (orderId: string) => {
     try {
-      await fulfillOrderApi(orderId);
+      await fulfillOrderApi(orderId, resolveTransitionKey(`fulfill:${orderId}`));
+      resetTransitionKey();
       toast.success('Order fulfilled and inventory ledger deducted.');
       setIsLoading(true);
       await fetchOrders();
-      if (inspectOrder?.id === orderId) handleInspect(orderId);
+      if (inspectOrder?.id === orderId) void handleInspect(orderId);
     } catch (err: unknown) {
-      if (err instanceof Error) toast.error(`Fulfillment failed: ${err.message}`);
+      toast.error(`Fulfillment failed: ${resolveMutationErrorMessage(err, transitionKeyRef, 'Fulfillment error')}`);
     }
   };
 
@@ -178,14 +264,15 @@ export const OrdersPage: React.FC = () => {
     if (!orderToCancel) return;
     setIsCancelling(true);
     try {
-      await cancelOrderApi(orderToCancel);
+      await cancelOrderApi(orderToCancel, resolveTransitionKey(`cancel:${orderToCancel}`));
+      resetTransitionKey();
       toast.success('Order cancelled and reserved stock released.');
       setIsLoading(true);
       await fetchOrders();
-      if (inspectOrder?.id === orderToCancel) handleInspect(orderToCancel);
+      if (inspectOrder?.id === orderToCancel) void handleInspect(orderToCancel);
       setOrderToCancel(null);
     } catch (err: unknown) {
-      if (err instanceof Error) toast.error(`Cancel failed: ${err.message}`);
+      toast.error(`Cancel failed: ${resolveMutationErrorMessage(err, transitionKeyRef, 'Cancellation error')}`);
     } finally {
       setIsCancelling(false);
     }
@@ -193,17 +280,20 @@ export const OrdersPage: React.FC = () => {
 
   const addItemRow = () => {
     if (products.length === 0) return;
+    clearSubmissionKey(createKeyRef);
     setItems((prev) => [
       ...prev,
-      { productId: products[0].id, quantity: 1, unitPrice: 10.0 },
+      { productId: products[0].id, quantity: '1', unitPrice: 10.0 },
     ]);
   };
 
   const removeItemRow = (index: number) => {
+    clearSubmissionKey(createKeyRef);
     setItems((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const updateItem = (index: number, field: keyof OrderItemRequest, val: unknown) => {
+  const updateItem = (index: number, field: keyof OrderItemRequest, val: string | number) => {
+    clearSubmissionKey(createKeyRef);
     setItems((prev) => {
       const copy = [...prev];
       copy[index] = { ...copy[index], [field]: val };
@@ -217,8 +307,6 @@ export const OrdersPage: React.FC = () => {
         return <Badge variant="warning">PENDING</Badge>;
       case 'CONFIRMED':
         return <Badge variant="info">CONFIRMED</Badge>;
-      case 'FULFILLING':
-        return <Badge variant="accent">FULFILLING</Badge>;
       case 'FULFILLED':
         return <Badge variant="success">FULFILLED</Badge>;
       case 'CANCELLED':
@@ -254,6 +342,8 @@ export const OrdersPage: React.FC = () => {
           <Button
             onClick={() => {
               setActionError(null);
+              clearSubmissionKey(createKeyRef);
+              setCurrency(currentOrg?.defaultCurrency || 'USD');
               setIsCreateOpen(true);
             }}
             icon={<Plus className="w-4 h-4" />}
@@ -303,7 +393,6 @@ export const OrdersPage: React.FC = () => {
               { value: '', label: 'All Lifecycle States' },
               { value: 'PENDING', label: 'Pending' },
               { value: 'CONFIRMED', label: 'Confirmed' },
-              { value: 'FULFILLING', label: 'Fulfilling' },
               { value: 'FULFILLED', label: 'Fulfilled' },
               { value: 'CANCELLED', label: 'Cancelled' },
               { value: 'EXPIRED', label: 'Expired' },
@@ -365,11 +454,11 @@ export const OrdersPage: React.FC = () => {
                   {o.customerReference || '—'}
                 </TableCell>
                 <TableCell className="font-mono font-bold text-[#18231D] dark:text-[#EEF3EA]">
-                  {o.currency} {Number(o.totalAmount).toFixed(2)}
+                  {formatCurrency(o.totalAmount, o.currency)}
                 </TableCell>
                 <TableCell>{getStatusBadge(o.status)}</TableCell>
                 <TableCell className="font-mono text-[#8A988E] dark:text-[#6C7D71] text-[11px]">
-                  {new Date(o.createdAt).toLocaleString()}
+                  {formatOrgTimestamp(o.createdAt, currentOrg?.timezone)}
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex items-center justify-end gap-1.5">
@@ -415,7 +504,7 @@ export const OrdersPage: React.FC = () => {
                       </button>
                     )}
 
-                    {o.status !== 'FULFILLED' && o.status !== 'CANCELLED' && canCancel && (
+                    {o.status !== 'FULFILLED' && o.status !== 'CANCELLED' && o.status !== 'EXPIRED' && canCancel && (
                       <button
                         onClick={() => setOrderToCancel(o.id)}
                         className="p-1.5 text-[#8A988E] hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
@@ -475,44 +564,58 @@ export const OrdersPage: React.FC = () => {
             </div>
 
             <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
-              {items.map((it, idx) => (
-                <div key={idx} className="flex items-center gap-2 p-2.5 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E]">
-                  <div className="flex-1">
-                    <Select
-                      value={it.productId}
-                      onChange={(e) => updateItem(idx, 'productId', e.target.value)}
-                      options={products.map((p) => ({ value: p.id, label: `${p.sku} — ${p.name}` }))}
-                    />
+              {items.map((it, idx) => {
+                const selectedProd = products.find((p) => p.id === it.productId);
+                return (
+                  <div key={idx} className="flex items-center gap-2 p-2.5 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E]">
+                    <div className="flex-1">
+                      <Select
+                        aria-label={`Order product line ${idx + 1}`}
+                        value={it.productId}
+                        onChange={(e) => updateItem(idx, 'productId', e.target.value)}
+                        options={products.map((p) => ({
+                          value: p.id,
+                          label: `${p.sku} — ${p.name} (${p.baseUom || 'EA'})`,
+                        }))}
+                      />
+                    </div>
+                    <div className="w-28">
+                      <Input
+                        aria-label={`Order quantity line ${idx + 1}`}
+                        type="text"
+                        inputMode="decimal"
+                        placeholder={selectedProd?.allowFractional === false ? 'Whole number' : '0.0000'}
+                        value={it.quantity}
+                        onChange={(e) => updateItem(idx, 'quantity', e.target.value)}
+                        required
+                      />
+                    </div>
+                    <span className="text-[10px] font-mono text-[#657369] dark:text-[#9AA99E]">
+                      {selectedProd?.baseUom || 'EA'}
+                    </span>
+                    <div className="w-28">
+                      <Input
+                        aria-label={`Unit price line ${idx + 1}`}
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={it.unitPrice}
+                        onChange={(e) => updateItem(idx, 'unitPrice', parseFloat(e.target.value) || 0)}
+                        required
+                      />
+                    </div>
+                    {items.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeItemRow(idx)}
+                        className="p-2 text-[#8A988E] hover:text-rose-500 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
-                  <div className="w-24">
-                    <Input
-                      type="number"
-                      min="1"
-                      value={it.quantity}
-                      onChange={(e) => updateItem(idx, 'quantity', parseInt(e.target.value, 10) || 1)}
-                      required
-                    />
-                  </div>
-                  <div className="w-28">
-                    <Input
-                      type="number"
-                      step="0.01"
-                      value={it.unitPrice}
-                      onChange={(e) => updateItem(idx, 'unitPrice', parseFloat(e.target.value) || 0)}
-                      required
-                    />
-                  </div>
-                  {items.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => removeItemRow(idx)}
-                      className="p-2 text-[#8A988E] hover:text-rose-500 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -530,21 +633,32 @@ export const OrdersPage: React.FC = () => {
       {/* Inspect Order Details Modal */}
       <Modal
         isOpen={!!inspectOrder}
-        onClose={() => setInspectOrder(null)}
+        onClose={() => {
+          setInspectOrder(null);
+          setInspectReservation(null);
+        }}
         title={`Order Details · ${inspectOrder?.orderNumber}`}
         description={`Customer Ref: ${inspectOrder?.customerReference || 'N/A'}`}
         maxWidth="lg"
       >
         {inspectOrder && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E] text-xs font-mono">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E] text-xs font-mono">
               <div>
                 <span className="text-[#657369] dark:text-[#9AA99E] block">Status:</span>
                 <span className="font-bold text-[#18231D] dark:text-[#EEF3EA]">{inspectOrder.status}</span>
               </div>
               <div>
                 <span className="text-[#657369] dark:text-[#9AA99E] block">Total Amount:</span>
-                <span className="font-bold text-[#456B1F] dark:text-[#C6F36B]">{inspectOrder.currency} {Number(inspectOrder.totalAmount).toFixed(2)}</span>
+                <span className="font-bold text-[#456B1F] dark:text-[#C6F36B]">
+                  {formatCurrency(inspectOrder.totalAmount, inspectOrder.currency)}
+                </span>
+              </div>
+              <div>
+                <span className="text-[#657369] dark:text-[#9AA99E] block">Reservation Lock:</span>
+                <span className="font-bold text-[#147C68] dark:text-[#6CD8C0]">
+                  {inspectReservation ? inspectReservation.status : 'NONE'}
+                </span>
               </div>
             </div>
 
@@ -556,8 +670,8 @@ export const OrdersPage: React.FC = () => {
                     <tr>
                       <TableHeader>SKU</TableHeader>
                       <TableHeader>Product Name</TableHeader>
-                      <TableHeader>Qty</TableHeader>
-                      <TableHeader>Price</TableHeader>
+                      <TableHeader>Qty (UOM)</TableHeader>
+                      <TableHeader>Unit Price</TableHeader>
                     </tr>
                   </TableHead>
                   <TableBody>
@@ -565,8 +679,12 @@ export const OrdersPage: React.FC = () => {
                       <TableRow key={it.id}>
                         <TableCell className="font-mono text-[#147C68] dark:text-[#6CD8C0] font-semibold">{it.skuSnapshot}</TableCell>
                         <TableCell className="text-[#18231D] dark:text-[#EEF3EA]">{it.nameSnapshot}</TableCell>
-                        <TableCell className="font-mono font-bold text-[#18231D] dark:text-[#EEF3EA]">{it.quantity}</TableCell>
-                        <TableCell className="font-mono text-[#657369] dark:text-[#9AA99E]">{inspectOrder.currency} {Number(it.unitPrice).toFixed(2)}</TableCell>
+                        <TableCell className="font-mono font-bold text-[#18231D] dark:text-[#EEF3EA]">
+                          {formatQuantity(it.quantity, it.uomSnapshot)}
+                        </TableCell>
+                        <TableCell className="font-mono text-[#657369] dark:text-[#9AA99E]">
+                          {formatCurrency(it.unitPrice, inspectOrder.currency)}
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -574,8 +692,34 @@ export const OrdersPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex justify-end pt-2">
-              <Button variant="secondary" onClick={() => setInspectOrder(null)}>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <div className="flex items-center gap-2">
+                {inspectReservation?.status === 'ACTIVE' && canRelease && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void handleReleaseReservation(inspectOrder.id)}
+                  >
+                    Release Reservation
+                  </Button>
+                )}
+                {inspectOrder.status === 'PENDING' && inspectReservation?.status === 'RELEASED' && canReserve && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => void handleReserve(inspectOrder.id)}
+                  >
+                    Re-Reserve Stock
+                  </Button>
+                )}
+              </div>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setInspectOrder(null);
+                  setInspectReservation(null);
+                }}
+              >
                 Close
               </Button>
             </div>

@@ -1,7 +1,8 @@
 export interface TransferItemResponse {
   id: string;
   productId: string;
-  quantity: number;
+  quantity: string;
+  createdAt?: string;
 }
 
 export interface Transfer {
@@ -19,7 +20,7 @@ export interface Transfer {
 
 export interface TransferItemRequest {
   productId: string;
-  quantity: number;
+  quantity: string;
 }
 
 export interface CreateTransferRequest {

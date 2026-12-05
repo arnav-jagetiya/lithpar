@@ -52,9 +52,9 @@ describe('DashboardPage Experience & Onboarding', () => {
       organizationId: 'org-1',
       generatedAt: new Date().toISOString(),
       inventory: {
-        totalOnHand: 0,
-        totalAvailable: 0,
-        totalReserved: 0,
+        totalOnHand: '0',
+        totalAvailable: '0',
+        totalReserved: '0',
         outOfStockActiveProductsCount: 0,
       },
       catalog: {
@@ -66,9 +66,11 @@ describe('DashboardPage Experience & Onboarding', () => {
         confirmedCount: 0,
         fulfilledCount: 0,
         cancelledCount: 0,
+        expiredCount: 0,
       },
       reservations: {
         activeReservationsCount: 0,
+        totalReservedUnits: '0',
         expiredReservationsCount: 0,
       },
       integrity: {
@@ -115,9 +117,9 @@ describe('DashboardPage Experience & Onboarding', () => {
       organizationId: 'org-1',
       generatedAt: new Date().toISOString(),
       inventory: {
-        totalOnHand: 1500,
-        totalAvailable: 1200,
-        totalReserved: 300,
+        totalOnHand: '1500.5',
+        totalAvailable: '1200.5',
+        totalReserved: '300',
         outOfStockActiveProductsCount: 0,
       },
       catalog: {
@@ -129,10 +131,12 @@ describe('DashboardPage Experience & Onboarding', () => {
         confirmedCount: 5,
         fulfilledCount: 42,
         cancelledCount: 1,
+        expiredCount: 3,
       },
       reservations: {
         activeReservationsCount: 3,
-        expiredReservationsCount: 0,
+        totalReservedUnits: '300',
+        expiredReservationsCount: 3,
       },
       integrity: {
         openDiscrepanciesCount: 0,
@@ -153,10 +157,11 @@ describe('DashboardPage Experience & Onboarding', () => {
     vi.mocked(warehouseApi.listWarehousesApi).mockResolvedValue([
       {
         id: 'wh-1',
+        organizationId: 'org-1',
         code: 'WH-MAIN',
         name: 'Main Distribution Hub',
-        address: '100 Logistics Way',
-        isActive: true,
+        location: '100 Logistics Way',
+        active: true,
         priority: 1,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -181,14 +186,15 @@ describe('DashboardPage Experience & Onboarding', () => {
       screen.getByText(/Physical On-Hand = Available \+ Active Reservations/i)
     ).toBeInTheDocument();
 
-    // Quantities displayed accurately
-    expect(screen.getByText('1,500')).toBeInTheDocument();
-    expect(screen.getByText('1,200')).toBeInTheDocument();
+    // Quantities displayed accurately (with decimals)
+    expect(screen.getByText('1,500.5')).toBeInTheDocument();
+    expect(screen.getByText('1,200.5')).toBeInTheDocument();
     expect(screen.getByText('300')).toBeInTheDocument();
 
-    // Order progression stages
+    // Order progression stages including EXPIRED
     expect(screen.getByText('STAGE 1 · PENDING')).toBeInTheDocument();
     expect(screen.getByText('STAGE 2 · CONFIRMED')).toBeInTheDocument();
     expect(screen.getByText('STAGE 3 · FULFILLED')).toBeInTheDocument();
+    expect(screen.getByText('TERMINAL · EXPIRED')).toBeInTheDocument();
   });
 });

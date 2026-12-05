@@ -1,6 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { getReservationApi, getReservationByOrderIdApi } from '../../api/reservations';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  getReservationApi,
+  getReservationByOrderIdApi,
+  releaseReservationApi,
+  reserveOrderApi,
+} from '../../api/reservations';
 import { listOrdersApi } from '../../api/orders';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import type { Reservation } from '../../types/reservation';
 import type { Order } from '../../types/order';
 import { Button } from '../../components/common/Button';
@@ -8,18 +15,33 @@ import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { Card } from '../../components/common/Card';
 import { Badge } from '../../components/common/Badge';
+import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { Table, TableHead, TableHeader, TableBody, TableRow, TableCell } from '../../components/common/Table';
 import { TableSkeleton } from '../../components/common/Skeleton';
 import { BookmarkCheck, Search } from 'lucide-react';
+import { formatOrgTimestamp, formatQuantity } from '../../utils/formatters';
+import {
+  clearSubmissionKey,
+  ensureSubmissionKey,
+  resolveMutationErrorMessage,
+} from '../../utils/idempotency';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const ReservationsPage: React.FC = () => {
+  const { hasPermission, currentOrg } = useAuth();
+  const toast = useToast();
+  const canRelease = hasPermission('reservation:release');
+  const canReserve = hasPermission('reservation:create');
+
   const [searchId, setSearchId] = useState('');
   const [searchType, setSearchType] = useState<'order' | 'reservation'>('order');
   const [reservation, setReservation] = useState<Reservation | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isMutating, setIsMutating] = useState(false);
+  const [isReleaseConfirmOpen, setIsReleaseConfirmOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mutationKeyRef = useRef<string | null>(null);
 
   // Recent orders helper to prevent mandatory manual UUID copying
   const [recentOrders, setRecentOrders] = useState<Order[]>([]);
@@ -82,6 +104,44 @@ export const ReservationsPage: React.FC = () => {
       setSearchType('order');
       setSearchId(orderId);
       executeLookup(orderId, 'order');
+    }
+  };
+
+  const handleReleaseReservation = async () => {
+    if (!reservation) return;
+    setIsMutating(true);
+    try {
+      const updated = await releaseReservationApi(reservation.id, ensureSubmissionKey(mutationKeyRef));
+      clearSubmissionKey(mutationKeyRef);
+      setReservation(updated);
+      setIsReleaseConfirmOpen(false);
+      toast.success('Reservation released', 'Allocated units have been returned to available inventory.');
+    } catch (err: unknown) {
+      setIsReleaseConfirmOpen(false);
+      toast.error(
+        'Release failed',
+        resolveMutationErrorMessage(err, mutationKeyRef, 'Failed to release reservation.')
+      );
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleReReserveOrder = async () => {
+    if (!reservation) return;
+    setIsMutating(true);
+    try {
+      const updated = await reserveOrderApi(reservation.orderId, ensureSubmissionKey(mutationKeyRef));
+      clearSubmissionKey(mutationKeyRef);
+      setReservation(updated);
+      toast.success('Reservation re-allocated', 'Priority warehouse stock locked for this pending order.');
+    } catch (err: unknown) {
+      toast.error(
+        'Re-reservation failed',
+        resolveMutationErrorMessage(err, mutationKeyRef, 'Failed to re-reserve stock for order.')
+      );
+    } finally {
+      setIsMutating(false);
     }
   };
 
@@ -169,6 +229,40 @@ export const ReservationsPage: React.FC = () => {
       ) : reservation ? (
         <div className="space-y-6 animate-in fade-in duration-150">
           {/* Reservation Summary */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span className="text-xs font-mono text-[#657369] dark:text-[#9AA99E]">
+              Reservation ID: {reservation.id} · Order ID: {reservation.orderId}
+            </span>
+            <div className="flex items-center gap-2">
+              {reservation.status === 'ACTIVE' && canRelease && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  isLoading={isMutating}
+                  onClick={() => {
+                    clearSubmissionKey(mutationKeyRef);
+                    setIsReleaseConfirmOpen(true);
+                  }}
+                >
+                  Release Reservation
+                </Button>
+              )}
+              {reservation.status === 'RELEASED' && canReserve && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  isLoading={isMutating}
+                  onClick={() => {
+                    clearSubmissionKey(mutationKeyRef);
+                    void handleReReserveOrder();
+                  }}
+                >
+                  Re-Reserve Stock
+                </Button>
+              )}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Card className="space-y-1">
               <span className="text-xs text-[#657369] dark:text-[#9AA99E] uppercase font-mono">Status</span>
@@ -178,7 +272,11 @@ export const ReservationsPage: React.FC = () => {
             <Card className="space-y-1">
               <span className="text-xs text-[#657369] dark:text-[#9AA99E] uppercase font-mono">Expires At</span>
               <p className="text-sm font-bold text-[#18231D] dark:text-[#EEF3EA] font-mono pt-1">
-                {new Date(reservation.expiresAt).toLocaleString()}
+                {reservation.expiresAt
+                  ? formatOrgTimestamp(reservation.expiresAt, currentOrg?.timezone)
+                  : reservation.status === 'CONSUMED'
+                    ? 'Cleared (Confirmed)'
+                    : 'Not Scheduled'}
               </p>
             </Card>
 
@@ -209,9 +307,11 @@ export const ReservationsPage: React.FC = () => {
                     <TableCell className="font-mono text-xs text-[#657369] dark:text-[#9AA99E]">{a.orderItemId}</TableCell>
                     <TableCell className="font-mono text-xs text-[#147C68] dark:text-[#6CD8C0] font-semibold">{a.productId}</TableCell>
                     <TableCell className="font-mono text-xs text-[#8A988E] dark:text-[#6C7D71]">{a.warehouseId}</TableCell>
-                    <TableCell className="font-mono font-bold text-[#456B1F] dark:text-[#C6F36B]">{a.quantity}</TableCell>
+                    <TableCell className="font-mono font-bold text-[#456B1F] dark:text-[#C6F36B]">
+                      {formatQuantity(a.quantity)}
+                    </TableCell>
                     <TableCell className="font-mono text-xs text-[#8A988E] dark:text-[#6C7D71]">
-                      {new Date(a.createdAt).toLocaleString()}
+                      {formatOrgTimestamp(a.createdAt, currentOrg?.timezone)}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -228,6 +328,17 @@ export const ReservationsPage: React.FC = () => {
           </p>
         </Card>
       )}
+
+      <ConfirmDialog
+        isOpen={isReleaseConfirmOpen}
+        onClose={() => setIsReleaseConfirmOpen(false)}
+        onConfirm={() => void handleReleaseReservation()}
+        title="Release Active Stock Reservation"
+        message="Releasing this reservation immediately unlocks the allocated units back to Available to Promise (ATP) inventory while keeping the order PENDING so it can be re-reserved later."
+        confirmLabel="Release Reservation"
+        variant="danger"
+        isLoading={isMutating}
+      />
     </div>
   );
 };

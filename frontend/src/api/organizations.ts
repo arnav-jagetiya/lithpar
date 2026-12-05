@@ -1,5 +1,24 @@
 import { apiClient } from './client';
-import type { AddMemberRequest, OrganizationMember, UpdateMemberRoleRequest } from '../types/organization';
+import type {
+  AddMemberRequest,
+  OrganizationMember,
+  OrganizationSettingsResponse,
+  UpdateMemberRoleRequest,
+  UpdateOrganizationSettingsRequest,
+} from '../types/organization';
+
+export async function getOrganizationSettingsApi(signal?: AbortSignal): Promise<OrganizationSettingsResponse> {
+  return apiClient<OrganizationSettingsResponse>('/api/organizations/current/settings', { signal });
+}
+
+export async function updateOrganizationSettingsApi(
+  data: UpdateOrganizationSettingsRequest
+): Promise<OrganizationSettingsResponse> {
+  return apiClient<OrganizationSettingsResponse>('/api/organizations/current/settings', {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
 
 export async function getMembershipsApi(signal?: AbortSignal): Promise<OrganizationMember[]> {
   return apiClient<OrganizationMember[]>('/api/organizations/current/memberships', { signal });

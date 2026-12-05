@@ -18,3 +18,16 @@ export interface AddMemberRequest {
 export interface UpdateMemberRoleRequest {
   role: Role;
 }
+
+export interface OrganizationSettingsResponse {
+  id: string;
+  name: string;
+  defaultCurrency: string;
+  timezone: string;
+  updatedAt: string;
+}
+
+export interface UpdateOrganizationSettingsRequest {
+  defaultCurrency: string;
+  timezone: string;
+}

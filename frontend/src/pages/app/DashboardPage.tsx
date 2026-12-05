@@ -4,6 +4,7 @@ import { isAbortError } from '../../api/client';
 import { getDashboardSummaryApi, getWarehouseDashboardApi } from '../../api/dashboard';
 import { listWarehousesApi } from '../../api/warehouses';
 import { useAuth } from '../../context/AuthContext';
+import { compareDecimals, formatQuantity, formatOrgTimestamp, tryParseScaledDecimal } from '../../utils/formatters';
 import type { DashboardSummaryResponse, WarehouseDashboardResponse } from '../../types/dashboard';
 import type { Warehouse as WarehouseType } from '../../types/warehouse';
 import { Badge } from '../../components/common/Badge';
@@ -25,7 +26,7 @@ import {
 } from 'lucide-react';
 
 export const DashboardPage: React.FC = () => {
-  const { hasPermission } = useAuth();
+  const { hasPermission, currentOrg } = useAuth();
   const [summary, setSummary] = useState<DashboardSummaryResponse | null>(null);
   const [warehouses, setWarehouses] = useState<WarehouseType[]>([]);
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>('');
@@ -147,12 +148,12 @@ export const DashboardPage: React.FC = () => {
   const isEmptyOrg =
     summary.catalog.activeProductsCount === 0 &&
     summary.catalog.activeWarehousesCount === 0 &&
-    summary.inventory.totalOnHand === 0;
+    compareDecimals(summary.inventory.totalOnHand, '0') === 0;
 
   if (isEmptyOrg) {
     const hasWarehouse = summary.catalog.activeWarehousesCount > 0;
     const hasProduct = summary.catalog.activeProductsCount > 0;
-    const hasStock = summary.inventory.totalOnHand > 0;
+    const hasStock = compareDecimals(summary.inventory.totalOnHand, '0') > 0;
 
     return (
       <div className="space-y-8 max-w-6xl mx-auto">
@@ -330,12 +331,15 @@ export const DashboardPage: React.FC = () => {
     );
   }
 
-  // Calculate mathematical balance percentages
+  // Calculate mathematical balance percentages using exact BigInt scaled quantities
   const onHand = summary.inventory.totalOnHand;
   const reserved = summary.inventory.totalReserved;
   const available = summary.inventory.totalAvailable;
-  const availablePct = onHand > 0 ? Math.round((available / onHand) * 100) : 100;
-  const reservedPct = onHand > 0 ? Math.round((reserved / onHand) * 100) : 0;
+  const onHandScaled = tryParseScaledDecimal(onHand) ?? 0n;
+  const availableScaled = tryParseScaledDecimal(available) ?? 0n;
+  const reservedScaled = tryParseScaledDecimal(reserved) ?? 0n;
+  const availablePct = onHandScaled > 0n ? Number((availableScaled * 100n + onHandScaled / 2n) / onHandScaled) : 100;
+  const reservedPct = onHandScaled > 0n ? Number((reservedScaled * 100n + onHandScaled / 2n) / onHandScaled) : 0;
 
   return (
     <div className="space-y-8">
@@ -356,7 +360,7 @@ export const DashboardPage: React.FC = () => {
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#E9EEE6] dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] text-xs font-mono text-[#657369] dark:text-[#9AA99E]">
             <Clock className="w-3.5 h-3.5 text-[#456B1F] dark:text-[#C6F36B]" />
-            <span>Synced: {new Date(summary.generatedAt).toLocaleTimeString()}</span>
+            <span>Synced: {formatOrgTimestamp(summary.generatedAt, currentOrg?.timezone, { timeOnly: true })}</span>
           </div>
 
           <Button size="sm" variant="outline" onClick={() => void fetchDashboardData()} icon={<RotateCw className="w-3.5 h-3.5" />}>
@@ -391,7 +395,7 @@ export const DashboardPage: React.FC = () => {
               </span>
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-extrabold text-[#18231D] dark:text-[#EEF3EA] font-mono">
-                  {onHand.toLocaleString()}
+                  {formatQuantity(onHand)}
                 </span>
                 <span className="text-xs text-[#8A988E] dark:text-[#6C7D71] font-mono">units</span>
               </div>
@@ -404,7 +408,7 @@ export const DashboardPage: React.FC = () => {
               </span>
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-extrabold text-[#456B1F] dark:text-[#C6F36B] font-mono">
-                  {available.toLocaleString()}
+                  {formatQuantity(available)}
                 </span>
                 <span className="text-xs text-[#456B1F]/70 dark:text-[#C6F36B]/70 font-mono">({availablePct}%)</span>
               </div>
@@ -417,7 +421,7 @@ export const DashboardPage: React.FC = () => {
               </span>
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-extrabold text-amber-700 dark:text-amber-400 font-mono">
-                  {reserved.toLocaleString()}
+                  {formatQuantity(reserved)}
                 </span>
                 <span className="text-xs text-amber-700/70 dark:text-amber-400/70 font-mono">({reservedPct}%)</span>
               </div>
@@ -430,21 +434,21 @@ export const DashboardPage: React.FC = () => {
             <div className="flex items-center justify-between text-xs font-mono text-[#657369] dark:text-[#9AA99E]">
               <span>Stock Distribution Ratio</span>
               <span>
-                <strong className="text-[#456B1F] dark:text-[#C6F36B]">{available.toLocaleString()} ATP</strong> +{' '}
-                <strong className="text-amber-600 dark:text-amber-400">{reserved.toLocaleString()} Locked</strong> ={' '}
-                <strong className="text-[#18231D] dark:text-[#EEF3EA]">{onHand.toLocaleString()} Total</strong>
+                <strong className="text-[#456B1F] dark:text-[#C6F36B]">{formatQuantity(available)} ATP</strong> +{' '}
+                <strong className="text-amber-600 dark:text-amber-400">{formatQuantity(reserved)} Locked</strong> ={' '}
+                <strong className="text-[#18231D] dark:text-[#EEF3EA]">{formatQuantity(onHand)} Total</strong>
               </span>
             </div>
             <div className="h-3 w-full rounded-full bg-[#E9EEE6] dark:bg-[#16221E] overflow-hidden flex p-0.5 border border-[#D9E1D7] dark:border-[#26362E]">
               <div
                 style={{ width: `${availablePct}%` }}
                 className="h-full rounded-l-full bg-[#456B1F] dark:bg-[#C6F36B] transition-all duration-500"
-                title={`Available: ${available.toLocaleString()} units (${availablePct}%)`}
+                title={`Available: ${formatQuantity(available)} units (${availablePct}%)`}
               />
               <div
                 style={{ width: `${reservedPct}%` }}
                 className="h-full rounded-r-full bg-amber-500 dark:bg-amber-400 transition-all duration-500"
-                title={`Reserved: ${reserved.toLocaleString()} units (${reservedPct}%)`}
+                title={`Reserved: ${formatQuantity(reserved)} units (${reservedPct}%)`}
               />
             </div>
           </div>
@@ -501,7 +505,7 @@ export const DashboardPage: React.FC = () => {
                   <div className="flex items-center justify-between font-mono text-[11px]">
                     <span className="font-bold text-[#456B1F] dark:text-[#C6F36B]">{m.transactionType}</span>
                     <span className="text-[#8A988E] dark:text-[#6C7D71]">
-                      {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      {formatOrgTimestamp(m.createdAt, currentOrg?.timezone, { timeOnly: true })}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-[#657369] dark:text-[#9AA99E]">
@@ -543,7 +547,7 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         {/* Connected Pipeline Flow */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 pt-2">
+        <div className="grid grid-cols-1 sm:grid-cols-5 gap-4 pt-2">
           {/* Step 1: PENDING */}
           <div className="p-4 rounded-xl bg-[#F0F4EE] dark:bg-[#16221E] border border-[#D9E1D7] dark:border-[#26362E] space-y-1 relative">
             <div className="flex items-center justify-between">
@@ -572,6 +576,18 @@ export const DashboardPage: React.FC = () => {
             </div>
             <p className="text-2xl font-extrabold text-[#456B1F] dark:text-[#C6F36B] font-mono">{summary.orders.fulfilledCount}</p>
             <p className="text-[11px] text-[#657369] dark:text-[#9AA99E]">Dispatched & debited</p>
+          </div>
+
+          {/* Terminal: EXPIRED */}
+          <div className="p-4 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-300/70 dark:border-amber-500/30 space-y-1 relative">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] uppercase font-mono font-bold text-amber-800 dark:text-amber-400">TERMINAL · EXPIRED</span>
+              <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            </div>
+            <p className="text-2xl font-extrabold text-amber-700 dark:text-amber-400 font-mono">
+              {summary.orders.expiredCount ?? summary.reservations.expiredReservationsCount ?? 0}
+            </p>
+            <p className="text-[11px] text-[#657369] dark:text-[#9AA99E]">Reservation TTL elapsed</p>
           </div>
 
           {/* Terminal: CANCELLED */}
@@ -628,7 +644,9 @@ export const DashboardPage: React.FC = () => {
                 <div className="p-4 rounded-xl bg-[#F0F4EE] dark:bg-[#16221E] border border-[#D9E1D7] dark:border-[#26362E] space-y-1">
                   <span className="text-[10px] font-mono font-bold text-[#657369] dark:text-[#9AA99E] uppercase block">Site On-Hand</span>
                   <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-bold font-mono text-[#18231D] dark:text-[#EEF3EA]">{warehouseDrilldown.inventory.totalOnHand.toLocaleString()}</span>
+                    <span className="text-2xl font-bold font-mono text-[#18231D] dark:text-[#EEF3EA]">
+                      {formatQuantity(warehouseDrilldown.inventory.totalOnHand)}
+                    </span>
                     <span className="text-xs text-[#8A988E] dark:text-[#6C7D71]">units</span>
                   </div>
                 </div>
@@ -636,7 +654,9 @@ export const DashboardPage: React.FC = () => {
                 <div className="p-4 rounded-xl bg-[#E9EEE6] dark:bg-[#C6F36B]/10 border border-[#D9E1D7] dark:border-[#C6F36B]/30 space-y-1">
                   <span className="text-[10px] font-mono font-bold text-[#456B1F] dark:text-[#C6F36B] uppercase block">Site Available</span>
                   <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-bold font-mono text-[#456B1F] dark:text-[#C6F36B]">{warehouseDrilldown.inventory.totalAvailable.toLocaleString()}</span>
+                    <span className="text-2xl font-bold font-mono text-[#456B1F] dark:text-[#C6F36B]">
+                      {formatQuantity(warehouseDrilldown.inventory.totalAvailable)}
+                    </span>
                     <span className="text-xs text-[#456B1F]/70 dark:text-[#C6F36B]/70">units</span>
                   </div>
                 </div>
@@ -644,7 +664,9 @@ export const DashboardPage: React.FC = () => {
                 <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-500/30 space-y-1">
                   <span className="text-[10px] font-mono font-bold text-amber-800 dark:text-amber-400 uppercase block">Site Allocated</span>
                   <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-bold font-mono text-amber-700 dark:text-amber-400">{warehouseDrilldown.reservations.totalAllocatedUnits.toLocaleString()}</span>
+                    <span className="text-2xl font-bold font-mono text-amber-700 dark:text-amber-400">
+                      {formatQuantity(warehouseDrilldown.reservations.totalAllocatedUnits)}
+                    </span>
                     <span className="text-xs text-amber-700/70 dark:text-amber-400/70">units</span>
                   </div>
                 </div>

@@ -74,6 +74,20 @@ describe('TeamPage Access Governance & Filtering', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(orgsApi.getMembershipsApi).mockResolvedValue(mockMembers);
+    vi.mocked(orgsApi.getOrganizationSettingsApi).mockResolvedValue({
+      id: 'org-1',
+      name: 'Acme Logistics',
+      defaultCurrency: 'USD',
+      timezone: 'UTC',
+      updatedAt: '2026-01-01T00:00:00Z',
+    });
+    vi.mocked(orgsApi.updateOrganizationSettingsApi).mockResolvedValue({
+      id: 'org-1',
+      name: 'Acme Logistics',
+      defaultCurrency: 'INR',
+      timezone: 'Asia/Kolkata',
+      updatedAt: '2026-01-01T00:00:00Z',
+    });
   });
 
   it('renders members list and shows total count', async () => {
@@ -135,5 +149,32 @@ describe('TeamPage Access Governance & Filtering', () => {
     expect(screen.getByText('user-op-1')).toBeInTheDocument();
     expect(screen.queryByText('user-admin')).not.toBeInTheDocument();
     expect(screen.queryByText('user-viewer-1')).not.toBeInTheDocument();
+  });
+
+  it('allows administrators to update organization currency and timezone settings', async () => {
+    const updateLoc = vi.fn();
+    render(
+      <AuthContext.Provider value={{ ...mockAuthContext, updateCurrentOrgLocalization: updateLoc }}>
+        <ToastProvider>
+          <TeamPage />
+        </ToastProvider>
+      </AuthContext.Provider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Default Currency')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText('Default Currency'), { target: { value: 'INR' } });
+    fireEvent.change(screen.getByLabelText('Display Timezone'), { target: { value: 'Asia/Kolkata' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Localization Settings' }));
+
+    await waitFor(() => {
+      expect(orgsApi.updateOrganizationSettingsApi).toHaveBeenCalledWith({
+        defaultCurrency: 'INR',
+        timezone: 'Asia/Kolkata',
+      });
+      expect(updateLoc).toHaveBeenCalledWith('INR', 'Asia/Kolkata');
+    });
   });
 });

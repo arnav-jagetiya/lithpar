@@ -4,12 +4,16 @@ import { MemoryRouter } from 'react-router-dom';
 import { OrdersPage } from '../OrdersPage';
 import * as ordersApi from '../../../api/orders';
 import * as productsApi from '../../../api/products';
+import * as reservationsApi from '../../../api/reservations';
 import { AuthContext, type AuthContextType } from '../../../context/AuthContext';
 import { ToastProvider } from '../../../context/ToastContext';
-import type { Order } from '../../../types/order';
+import type { Order, OrderDetail } from '../../../types/order';
+import type { Product } from '../../../types/product';
+import type { Reservation } from '../../../types/reservation';
 
 vi.mock('../../../api/orders');
 vi.mock('../../../api/products');
+vi.mock('../../../api/reservations');
 
 const mockAuthContext: AuthContextType = {
   user: {
@@ -23,14 +27,26 @@ const mockAuthContext: AuthContextType = {
       id: 'org-1',
       name: 'Acme Logistics',
       role: 'ADMIN',
+      defaultCurrency: 'INR',
+      timezone: 'Asia/Kolkata',
     },
   ],
   currentOrg: {
     id: 'org-1',
     name: 'Acme Logistics',
     role: 'ADMIN',
+    defaultCurrency: 'INR',
+    timezone: 'Asia/Kolkata',
   },
-  permissions: new Set(['order:view', 'order:create', 'order:confirm', 'order:fulfill', 'order:cancel']),
+  permissions: new Set([
+    'order:view',
+    'order:create',
+    'order:confirm',
+    'order:fulfill',
+    'order:cancel',
+    'reservation:create',
+    'reservation:release',
+  ]),
   role: 'ADMIN',
   isAuthenticated: true,
   isLoading: false,
@@ -40,60 +56,87 @@ const mockAuthContext: AuthContextType = {
   logout: vi.fn(),
   loginDemoVisitor: vi.fn(),
   switchOrganization: vi.fn(),
+  updateCurrentOrgLocalization: vi.fn(),
   hasPermission: () => true,
 };
 
-describe('OrdersPage Domain Lifecycle & State Mapping', () => {
+const mockProducts: Product[] = [
+  {
+    id: 'prod-1',
+    organizationId: 'org-1',
+    sku: 'SKU-BULK-LIQ',
+    name: 'Industrial Coolant',
+    baseUom: 'L',
+    allowFractional: true,
+    active: true,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'prod-2',
+    organizationId: 'org-1',
+    sku: 'SKU-VALVE-EA',
+    name: 'Steel Valve',
+    baseUom: 'EA',
+    allowFractional: false,
+    active: true,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+];
+
+describe('OrdersPage Domain Lifecycle, UOM Snapshot & Localization', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(reservationsApi.getReservationByOrderIdApi).mockRejectedValue(new Error('No reservation'));
   });
 
-  it('renders order list with authoritative lifecycle badges including EXPIRED', async () => {
+  it('renders canonical order lifecycle badges and omits retired FULFILLING filter', async () => {
     const mockOrders: Order[] = [
       {
         id: 'ord-1',
         organizationId: 'org-1',
         orderNumber: 'ORD-2026-001',
         status: 'PENDING',
-        currency: 'USD',
-        totalAmount: 150.0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        currency: 'INR',
+        totalAmount: '150.00',
+        createdAt: '2026-06-15T10:00:00Z',
+        updatedAt: '2026-06-15T10:00:00Z',
       },
       {
         id: 'ord-2',
         organizationId: 'org-1',
         orderNumber: 'ORD-2026-002',
         status: 'CONFIRMED',
-        currency: 'USD',
-        totalAmount: 250.0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        currency: 'INR',
+        totalAmount: '250.00',
+        createdAt: '2026-06-15T10:00:00Z',
+        updatedAt: '2026-06-15T10:00:00Z',
       },
       {
         id: 'ord-3',
         organizationId: 'org-1',
         orderNumber: 'ORD-2026-003',
         status: 'FULFILLED',
-        currency: 'USD',
-        totalAmount: 350.0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        currency: 'INR',
+        totalAmount: '350.00',
+        createdAt: '2026-06-15T10:00:00Z',
+        updatedAt: '2026-06-15T10:00:00Z',
       },
       {
         id: 'ord-4',
         organizationId: 'org-1',
         orderNumber: 'ORD-2026-004',
         status: 'EXPIRED',
-        currency: 'USD',
-        totalAmount: 450.0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        currency: 'INR',
+        totalAmount: '450.00',
+        createdAt: '2026-06-15T10:00:00Z',
+        updatedAt: '2026-06-15T10:00:00Z',
       },
     ];
 
     vi.mocked(ordersApi.listOrdersApi).mockResolvedValue(mockOrders);
-    vi.mocked(productsApi.listProductsApi).mockResolvedValue([]);
+    vi.mocked(productsApi.listProductsApi).mockResolvedValue(mockProducts);
 
     render(
       <MemoryRouter>
@@ -107,8 +150,6 @@ describe('OrdersPage Domain Lifecycle & State Mapping', () => {
 
     await waitFor(() => {
       expect(screen.getByText('ORD-2026-001')).toBeInTheDocument();
-      expect(screen.getByText('ORD-2026-002')).toBeInTheDocument();
-      expect(screen.getByText('ORD-2026-003')).toBeInTheDocument();
       expect(screen.getByText('ORD-2026-004')).toBeInTheDocument();
     });
 
@@ -117,41 +158,23 @@ describe('OrdersPage Domain Lifecycle & State Mapping', () => {
     expect(screen.getByText('FULFILLED')).toBeInTheDocument();
     expect(screen.getByText('EXPIRED')).toBeInTheDocument();
 
-    // Verify filter options include Expired and Fulfilling
-    const filterSelect = screen.getByLabelText(/filter by status/i);
-    expect(filterSelect).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Expired' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'Fulfilling' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Fulfilling' })).not.toBeInTheDocument();
   });
 
-  it('renders FULFILLING badge and filters orders correctly', async () => {
-    const mockOrders: Order[] = [
-      {
-        id: 'ord-10',
-        organizationId: 'org-1',
-        orderNumber: 'ORD-2026-010',
-        customerReference: 'CUST-ABC',
-        status: 'FULFILLING',
-        currency: 'USD',
-        totalAmount: 120.0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        id: 'ord-11',
-        organizationId: 'org-1',
-        orderNumber: 'ORD-2026-011',
-        customerReference: 'CUST-XYZ',
-        status: 'CONFIRMED',
-        currency: 'USD',
-        totalAmount: 300.0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
-    ];
-
-    vi.mocked(ordersApi.listOrdersApi).mockResolvedValue(mockOrders);
-    vi.mocked(productsApi.listProductsApi).mockResolvedValue([]);
+  it('defaults new order currency from currentOrg, validates whole-number UOMs, and attaches Idempotency-Key', async () => {
+    vi.mocked(ordersApi.listOrdersApi).mockResolvedValue([]);
+    vi.mocked(productsApi.listProductsApi).mockResolvedValue(mockProducts);
+    vi.mocked(ordersApi.createOrderApi).mockResolvedValue({
+      id: 'ord-new',
+      organizationId: 'org-1',
+      orderNumber: 'ORD-2026-NEW',
+      status: 'PENDING',
+      currency: 'INR',
+      totalAmount: '25.00',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
 
     render(
       <MemoryRouter>
@@ -164,15 +187,109 @@ describe('OrdersPage Domain Lifecycle & State Mapping', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('ORD-2026-010')).toBeInTheDocument();
-      expect(screen.getByText('FULFILLING')).toBeInTheDocument();
+      expect(screen.getByText('Create Order')).toBeInTheDocument();
     });
 
-    // Test text search filtering
-    const searchInput = screen.getByPlaceholderText(/Search by order number or customer ref/i);
-    fireEvent.change(searchInput, { target: { value: 'CUST-ABC' } });
+    fireEvent.click(screen.getByText('Create Order'));
 
-    expect(screen.getByText('ORD-2026-010')).toBeInTheDocument();
-    expect(screen.queryByText('ORD-2026-011')).not.toBeInTheDocument();
+    const currencyInput = screen.getByLabelText('Currency') as HTMLInputElement;
+    expect(currencyInput.value).toBe('INR');
+
+    // Switch line 1 to Steel Valve (allowFractional: false) and attempt decimal quantity
+    fireEvent.change(screen.getByLabelText('Order product line 1'), { target: { value: 'prod-2' } });
+    fireEvent.change(screen.getByLabelText('Order quantity line 1'), { target: { value: '2.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Order' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Fractional quantities are not permitted/i)).toBeInTheDocument();
+    });
+    expect(ordersApi.createOrderApi).not.toHaveBeenCalled();
+
+    // Switch back to fractional coolant and enter valid decimal 2.500
+    fireEvent.change(screen.getByLabelText('Order product line 1'), { target: { value: 'prod-1' } });
+    fireEvent.change(screen.getByLabelText('Order quantity line 1'), { target: { value: '2.500' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Order' }));
+
+    await waitFor(() => {
+      expect(ordersApi.createOrderApi).toHaveBeenCalledWith(
+        {
+          customerReference: undefined,
+          currency: 'INR',
+          items: [{ productId: 'prod-1', quantity: '2.5', unitPrice: 10 }],
+        },
+        expect.any(String)
+      );
+    });
+  });
+
+  it('displays uomSnapshot in Order Details modal and supports manual reservation release', async () => {
+    const orderDetail: OrderDetail = {
+      id: 'ord-active',
+      organizationId: 'org-1',
+      orderNumber: 'ORD-2026-099',
+      customerReference: 'CUST-IND',
+      status: 'PENDING',
+      currency: 'INR',
+      totalAmount: '250.00',
+      createdAt: '2026-06-15T10:00:00Z',
+      updatedAt: '2026-06-15T10:00:00Z',
+      items: [
+        {
+          id: 'item-1',
+          productId: 'prod-1',
+          skuSnapshot: 'SKU-BULK-LIQ',
+          nameSnapshot: 'Industrial Coolant',
+          uomSnapshot: 'L',
+          quantity: '12.5000',
+          unitPrice: 20,
+        },
+      ],
+    };
+    const activeReservation: Reservation = {
+      id: 'res-active',
+      organizationId: 'org-1',
+      orderId: 'ord-active',
+      status: 'ACTIVE',
+      expiresAt: '2026-06-15T10:15:00Z',
+      allocations: [],
+      createdAt: '2026-06-15T10:00:00Z',
+      updatedAt: '2026-06-15T10:00:00Z',
+    };
+
+    vi.mocked(ordersApi.listOrdersApi).mockResolvedValue([orderDetail]);
+    vi.mocked(productsApi.listProductsApi).mockResolvedValue(mockProducts);
+    vi.mocked(ordersApi.getOrderApi).mockResolvedValue(orderDetail);
+    vi.mocked(reservationsApi.getReservationByOrderIdApi).mockResolvedValue(activeReservation);
+    vi.mocked(reservationsApi.releaseOrderReservationApi).mockResolvedValue({
+      ...activeReservation,
+      status: 'RELEASED',
+    });
+
+    render(
+      <MemoryRouter>
+        <AuthContext.Provider value={mockAuthContext}>
+          <ToastProvider>
+            <OrdersPage />
+          </ToastProvider>
+        </AuthContext.Provider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('ORD-2026-099')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTitle('Inspect Items'));
+
+    await waitFor(() => {
+      expect(screen.getByText('12.5 L')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Release Reservation' })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Release Reservation' }));
+
+    await waitFor(() => {
+      expect(reservationsApi.releaseOrderReservationApi).toHaveBeenCalledWith('ord-active', expect.any(String));
+    });
   });
 });

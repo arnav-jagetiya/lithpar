@@ -2,11 +2,11 @@ export type ReservationStatus = 'ACTIVE' | 'EXPIRED' | 'CONSUMED' | 'RELEASED';
 
 export interface ReservationAllocation {
   id: string;
-  reservationId: string;
+  reservationId?: string;
   orderItemId: string;
   productId: string;
   warehouseId: string;
-  quantity: number;
+  quantity: string;
   createdAt: string;
 }
 
@@ -15,7 +15,7 @@ export interface Reservation {
   organizationId: string;
   orderId: string;
   status: ReservationStatus;
-  expiresAt: string;
+  expiresAt: string | null;
   allocations: ReservationAllocation[];
   createdAt: string;
   updatedAt: string;

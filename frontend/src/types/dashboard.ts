@@ -4,15 +4,16 @@ export interface CatalogSummary {
 }
 
 export interface InventorySummary {
-  totalOnHand: number;
-  totalReserved: number;
-  totalAvailable: number;
+  totalOnHand: string;
+  totalReserved: string;
+  totalAvailable: string;
   outOfStockActiveProductsCount: number;
 }
 
 export interface ReservationsSummary {
   activeReservationsCount: number;
-  totalReservedUnits: number;
+  totalReservedUnits: string;
+  expiredReservationsCount?: number;
 }
 
 export interface OrderPipelineSummary {
@@ -20,6 +21,7 @@ export interface OrderPipelineSummary {
   confirmedCount: number;
   fulfilledCount: number;
   cancelledCount: number;
+  expiredCount?: number;
 }
 
 export interface IntegritySummary {
@@ -47,15 +49,15 @@ export interface DashboardSummaryResponse {
 }
 
 export interface WarehouseInventorySummary {
-  totalOnHand: number;
-  totalReserved: number;
-  totalAvailable: number;
+  totalOnHand: string;
+  totalReserved: string;
+  totalAvailable: string;
   outOfStockProductsCount: number;
 }
 
 export interface WarehouseReservationsSummary {
   activeAllocationsCount: number;
-  totalAllocatedUnits: number;
+  totalAllocatedUnits: string;
 }
 
 export interface WarehouseDashboardResponse {

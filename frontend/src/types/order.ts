@@ -1,13 +1,16 @@
-export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'FULFILLING' | 'FULFILLED' | 'CANCELLED' | 'EXPIRED';
+export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'FULFILLED' | 'CANCELLED' | 'EXPIRED';
 
 export interface OrderItem {
   id: string;
-  orderId: string;
+  orderId?: string;
+  lineNumber?: number;
   productId: string;
   skuSnapshot: string;
   nameSnapshot: string;
-  quantity: number;
-  unitPrice: number;
+  uomSnapshot?: string;
+  quantity: string;
+  unitPrice: number | string;
+  createdAt?: string;
 }
 
 export interface Order {
@@ -18,7 +21,8 @@ export interface Order {
   externalOrderReference?: string | null;
   status: OrderStatus;
   currency: string;
-  totalAmount: number;
+  totalAmount: number | string;
+  itemCount?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -30,13 +34,13 @@ export interface OrderDetail extends Order {
 
 export interface OrderItemRequest {
   productId: string;
-  quantity: number;
-  unitPrice: number;
+  quantity: string;
+  unitPrice: number | string;
 }
 
 export interface CreateOrderRequest {
   customerReference?: string;
   externalOrderReference?: string;
-  currency: string;
+  currency?: string;
   items: OrderItemRequest[];
 }

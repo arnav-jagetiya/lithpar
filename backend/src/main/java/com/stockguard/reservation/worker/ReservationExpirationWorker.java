@@ -4,6 +4,7 @@ import com.stockguard.infrastructure.metrics.StockGuardMetrics;
 import com.stockguard.reservation.config.ReservationProperties;
 import com.stockguard.reservation.dto.ExpirationBatchResult;
 import com.stockguard.reservation.service.ReservationExpirationService;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,8 +57,14 @@ public class ReservationExpirationWorker implements ApplicationListener<ContextC
 
     @Override
     public void onApplicationEvent(ContextClosedEvent event) {
-        log.info("Application context closing; stopping ReservationExpirationWorker.");
-        isShuttingDown.set(true);
+        requestShutdown();
+    }
+
+    @PreDestroy
+    public void requestShutdown() {
+        if (isShuttingDown.compareAndSet(false, true)) {
+            log.info("Application context closing; stopping ReservationExpirationWorker.");
+        }
     }
 
     @Scheduled(

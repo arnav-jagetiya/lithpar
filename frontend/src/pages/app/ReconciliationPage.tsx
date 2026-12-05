@@ -1,7 +1,18 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { isAbortError } from '../../api/client';
+import {
+  formatOrgTimestamp,
+  formatQuantity,
+  compareDecimals,
+  subtractDecimals,
+} from '../../utils/formatters';
+import {
+  clearSubmissionKey,
+  ensureSubmissionKey,
+  resolveMutationErrorMessage,
+} from '../../utils/idempotency';
 import {
   triggerReconciliationApi,
   listDiscrepanciesApi,
@@ -39,9 +50,10 @@ import {
 } from 'lucide-react';
 
 export const ReconciliationPage: React.FC = () => {
-  const { hasPermission } = useAuth();
+  const { hasPermission, currentOrg } = useAuth();
   const toast = useToast();
   const canReconcile = hasPermission('inventory:reconcile');
+  const sweepKeyRef = useRef<string | null>(null);
 
   const [discrepancies, setDiscrepancies] = useState<Discrepancy[]>([]);
   const [totalElements, setTotalElements] = useState(0);
@@ -122,13 +134,14 @@ export const ReconciliationPage: React.FC = () => {
     setIsSweepConfirmOpen(false);
     setIsTriggering(true);
     try {
-      const report = await triggerReconciliationApi();
+      const report = await triggerReconciliationApi(ensureSubmissionKey(sweepKeyRef));
+      clearSubmissionKey(sweepKeyRef);
       setTriggerReport(report);
       toast.success('Reconciliation sweep executed successfully.');
       setIsLoading(true);
       await loadData();
     } catch (err: unknown) {
-      if (err instanceof Error) toast.error(`Sweep failed: ${err.message}`);
+      toast.error(`Sweep failed: ${resolveMutationErrorMessage(err, sweepKeyRef, 'Reconciliation error.')}`);
     } finally {
       setIsTriggering(false);
     }
@@ -332,7 +345,8 @@ export const ReconciliationPage: React.FC = () => {
           </TableHead>
           <TableBody>
             {discrepancies.map((d) => {
-              const delta = d.observedBalanceOnHand - d.observedLedgerOnHand;
+              const delta = subtractDecimals(d.observedBalanceOnHand, d.observedLedgerOnHand);
+              const deltaSign = compareDecimals(delta, '0');
               return (
                 <TableRow key={d.id}>
                   <TableCell className="font-semibold text-[#18231D] dark:text-[#EEF3EA]">
@@ -345,11 +359,15 @@ export const ReconciliationPage: React.FC = () => {
                     <Badge variant="warning">{d.discrepancyType}</Badge>
                   </TableCell>
                   <TableCell className="font-mono text-xs">
-                    <span className="text-[#657369] dark:text-[#9AA99E]">Bal: {d.observedBalanceOnHand}</span>{' '}
+                    <span className="text-[#657369] dark:text-[#9AA99E]">
+                      Bal: {formatQuantity(d.observedBalanceOnHand)}
+                    </span>{' '}
                     <span className="text-[#8A988E] dark:text-[#6C7D71]">|</span>{' '}
-                    <span className="text-[#657369] dark:text-[#9AA99E]">Led: {d.observedLedgerOnHand}</span>{' '}
-                    <span className={`font-bold ml-1 ${delta === 0 ? 'text-[#8A988E]' : delta > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                      ({delta > 0 ? `+${delta}` : delta})
+                    <span className="text-[#657369] dark:text-[#9AA99E]">
+                      Led: {formatQuantity(d.observedLedgerOnHand)}
+                    </span>{' '}
+                    <span className={`font-bold ml-1 ${deltaSign === 0 ? 'text-[#8A988E]' : deltaSign > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                      ({deltaSign > 0 ? `+${delta}` : delta})
                     </span>
                   </TableCell>
                   <TableCell className="font-mono text-xs text-[#8A988E] dark:text-[#6C7D71] font-bold">
@@ -357,7 +375,7 @@ export const ReconciliationPage: React.FC = () => {
                   </TableCell>
                   <TableCell>{getStatusBadge(d.status)}</TableCell>
                   <TableCell className="font-mono text-xs text-[#8A988E] dark:text-[#6C7D71]">
-                    {new Date(d.lastDetectedAt).toLocaleDateString()}
+                    {formatOrgTimestamp(d.lastDetectedAt, currentOrg?.timezone, { dateOnly: true })}
                   </TableCell>
                   <TableCell className="text-right">
                     <Button
@@ -533,7 +551,7 @@ export const ReconciliationPage: React.FC = () => {
                     <div className="flex items-center justify-between font-mono">
                       <span className="text-[#657369] dark:text-[#9AA99E]">Resolved At:</span>
                       <span className="text-[#18231D] dark:text-[#EEF3EA]">
-                        {new Date(activeDiscrepancy.resolvedAt).toLocaleString()}
+                        {formatOrgTimestamp(activeDiscrepancy.resolvedAt, currentOrg?.timezone)}
                       </span>
                     </div>
                   )}
