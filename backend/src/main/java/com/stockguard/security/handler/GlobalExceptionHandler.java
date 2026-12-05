@@ -10,6 +10,8 @@ import com.stockguard.shared.exception.InsufficientStockException;
 import com.stockguard.shared.exception.InvalidOperationException;
 import com.stockguard.shared.exception.ResourceNotFoundException;
 import com.stockguard.shared.idempotency.IdempotencyConflictException;
+import com.stockguard.shared.idempotency.IdempotencyExpiredException;
+import com.stockguard.shared.idempotency.MissingIdempotencyKeyException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -203,6 +205,22 @@ public class GlobalExceptionHandler {
         );
     }
 
+    @ExceptionHandler(MissingIdempotencyKeyException.class)
+    public ResponseEntity<Map<String, Object>> handleMissingIdempotencyKey(
+            MissingIdempotencyKeyException ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Missing or invalid Idempotency-Key for URI {}: {}", request.getRequestURI(), ex.getMessage());
+        return buildErrorResponse(
+                HttpStatus.BAD_REQUEST,
+                "Bad Request",
+                "IDEMPOTENCY_KEY_REQUIRED",
+                ex.getMessage(),
+                request.getRequestURI(),
+                null
+        );
+    }
+
     @ExceptionHandler(IdempotencyConflictException.class)
     public ResponseEntity<Map<String, Object>> handleIdempotencyConflict(
             IdempotencyConflictException ex,
@@ -212,8 +230,34 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(
                 HttpStatus.CONFLICT,
                 "Conflict",
+                "IDEMPOTENCY_KEY_CONFLICT",
                 ex.getMessage(),
-                request.getRequestURI()
+                request.getRequestURI(),
+                null
+        );
+    }
+
+    @ExceptionHandler(IdempotencyExpiredException.class)
+    public ResponseEntity<Map<String, Object>> handleIdempotencyExpired(
+            IdempotencyExpiredException ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Expired idempotency record hit for URI {}: scope={}, resourceId={}",
+                request.getRequestURI(), ex.getResourceType(), ex.getResourceId());
+        Map<String, Object> extra = new LinkedHashMap<>();
+        if (ex.getResourceType() != null) {
+            extra.put("resourceType", ex.getResourceType());
+        }
+        if (ex.getResourceId() != null) {
+            extra.put("resourceId", ex.getResourceId());
+        }
+        return buildErrorResponse(
+                HttpStatus.GONE,
+                "Gone",
+                "IDEMPOTENCY_RECORD_EXPIRED",
+                ex.getMessage(),
+                request.getRequestURI(),
+                extra
         );
     }
 
@@ -283,12 +327,29 @@ public class GlobalExceptionHandler {
             String message,
             String path
     ) {
+        return buildErrorResponse(status, error, null, message, path, null);
+    }
+
+    private ResponseEntity<Map<String, Object>> buildErrorResponse(
+            HttpStatus status,
+            String error,
+            String code,
+            String message,
+            String path,
+            Map<String, Object> extraFields
+    ) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("timestamp", Instant.now().toString());
         body.put("status", status.value());
         body.put("error", error);
+        if (code != null && !code.isBlank()) {
+            body.put("code", code);
+        }
         body.put("message", message);
         body.put("path", path);
+        if (extraFields != null && !extraFields.isEmpty()) {
+            body.putAll(extraFields);
+        }
         return ResponseEntity.status(status).body(body);
     }
 }

@@ -15,6 +15,8 @@ vi.mock('../../api/auth', () => ({
   }),
   loginApi: vi.fn(),
   registerApi: vi.fn(),
+  refreshApi: vi.fn().mockRejectedValue(new Error('No active session')),
+  switchOrgApi: vi.fn(),
   logoutApi: vi.fn().mockResolvedValue(undefined),
   setOnUnauthorized: vi.fn(),
 }));
@@ -92,5 +94,78 @@ describe('AuthProvider Method Stability', () => {
     });
 
     expect(authApi.demoLoginApi).toHaveBeenCalledWith(controller.signal);
+  });
+
+  it('omits phantom organization:manage and excludes audit:view from VIEWER fallback permissions', async () => {
+    vi.mocked(authApi.switchOrgApi).mockRejectedValueOnce(new Error('transient'));
+    let capturedHasPermission: ((p: string) => boolean) | null = null;
+    let capturedPermissions: Set<string> | null = null;
+    let triggerDemoLogin: (() => Promise<void>) | null = null;
+
+    const Consumer: React.FC = () => {
+      const { loginDemoVisitor, hasPermission, permissions } = useAuth();
+      triggerDemoLogin = loginDemoVisitor;
+      capturedHasPermission = hasPermission;
+      capturedPermissions = permissions;
+      return <div data-testid="ready">Ready</div>;
+    };
+
+    await act(async () => {
+      render(
+        <AuthProvider>
+          <Consumer />
+        </AuthProvider>
+      );
+    });
+
+    await act(async () => {
+      await triggerDemoLogin?.();
+    });
+
+    expect(capturedPermissions?.has('organization:manage')).toBe(false);
+    expect(capturedPermissions?.has('audit:view')).toBe(false);
+    expect(capturedHasPermission?.('organization:manage')).toBe(false);
+    expect(capturedHasPermission?.('audit:view')).toBe(false);
+    expect(capturedHasPermission?.('dashboard:view')).toBe(true);
+  });
+
+  it('synchronizes server-returned permissions and org localization from switchOrgApi', async () => {
+    vi.mocked(authApi.switchOrgApi).mockResolvedValueOnce({
+      organizationId: 'org-acme',
+      organizationName: 'Acme Logistics',
+      role: 'MANAGER',
+      defaultCurrency: 'USD',
+      timezone: 'America/New_York',
+      permissions: ['dashboard:view', 'audit:view'],
+    });
+
+    let capturedCurrentOrg: { defaultCurrency?: string; timezone?: string } | null = null;
+    let capturedHasPermission: ((p: string) => boolean) | null = null;
+    let triggerDemoLogin: (() => Promise<void>) | null = null;
+
+    const Consumer: React.FC = () => {
+      const { loginDemoVisitor, hasPermission, currentOrg } = useAuth();
+      triggerDemoLogin = loginDemoVisitor;
+      capturedHasPermission = hasPermission;
+      capturedCurrentOrg = currentOrg;
+      return <div data-testid="ready">Ready</div>;
+    };
+
+    await act(async () => {
+      render(
+        <AuthProvider>
+          <Consumer />
+        </AuthProvider>
+      );
+    });
+
+    await act(async () => {
+      await triggerDemoLogin?.();
+    });
+
+    expect(capturedHasPermission?.('audit:view')).toBe(true);
+    expect(capturedHasPermission?.('organization:manage')).toBe(false);
+    expect(capturedCurrentOrg?.defaultCurrency).toBe('USD');
+    expect(capturedCurrentOrg?.timezone).toBe('America/New_York');
   });
 });

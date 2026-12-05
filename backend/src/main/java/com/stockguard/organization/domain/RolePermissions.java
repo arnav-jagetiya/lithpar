@@ -78,8 +78,7 @@ public final class RolePermissions {
                     Permission.TRANSFER_VIEW,
                     Permission.ORDER_VIEW,
                     Permission.RESERVATION_VIEW,
-                    Permission.MEMBERSHIP_VIEW,
-                    Permission.AUDIT_VIEW
+                    Permission.MEMBERSHIP_VIEW
             )
     );
 

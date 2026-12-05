@@ -243,13 +243,9 @@ public class AuthenticationService {
             membershipRepository.saveAndFlush(membership);
         }
 
-        // 4. Audit organization and initial member creation
+        // 4. Audit organization and initial member creation atomically within registration TX
         if (auditLogService != null) {
-            try {
-                auditLogService.logMemberAdded(organization.getId(), user.getId(), user.getId(), "ADMIN");
-            } catch (Exception e) {
-                log.warn("Failed to audit initial organization member registration: {}", e.getMessage());
-            }
+            auditLogService.logMemberAdded(organization.getId(), user.getId(), user.getId(), "ADMIN");
         }
 
         // 5. Establish initial session and issue tokens

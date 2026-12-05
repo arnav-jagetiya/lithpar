@@ -47,64 +47,64 @@
 ## Milestone M2 — Shared Core, Idempotency, Org Settings & RBAC
 
 ### `R1A-M2-01` — `NumericQuantityValidator` & Canonical Decimal JSON Configuration
-- **1. Task ID / Milestone:** `R1A-M2-01` (`M2`)
+- **1. Task ID / Milestone:** `R1A-M2-01` (`M2`) — **[IMPLEMENTED]**
 - **3. Objective:** Create pre-DB quantity validator rejecting >4 fractional digits/excess integers and configure Jackson to serialize canonical plain decimal strings without float drift.
-- **4. Current Repo State:** `MonetaryValidator.java` validates `NUMERIC(19,4)` money; `JacksonConfig.java` lacks `WRITE_BIGDECIMAL_AS_PLAIN` / canonical key ordering; quantities use `Long`.
-- **5. Affected Files:** `shared/validation/NumericQuantityValidator.java` (new, reusing scale bounds from `order/domain/MonetaryValidator.java`), `shared/JacksonConfig.java`, `shared/jackson/QuantityPlainStringSerializer.java` (or DTO annotations).
-- **6. Required Work:** Validate non-null, `integerDigits <= 15`, `stripTrailingZeros().scale() <= 4` (zero silent rounding), and `scale <= 0` when `!allowFractional`; serialize API output quantities via `.stripTrailingZeros().toPlainString()` while accepting string/number inputs cleanly into `BigDecimal`.
+- **4. Current Repo State:** Reused `MonetaryValidator` bounds (`MAX_NUMERIC_19_4`, `MAX_SCALE = 4`, `MAX_INTEGER_DIGITS = 15`); enabled `WRITE_BIGDECIMAL_AS_PLAIN` in `JacksonConfig.java` and `IdempotencyService.createDefaultObjectMapper()`; added `NumericQuantityValidator` + `QuantityPlainStringSerializer` (preserving numeric serialization for existing monetary fields until DTO cutover in `M3`–`M4`).
+- **5. Affected Files:** `shared/validation/NumericQuantityValidator.java` (new), `shared/jackson/QuantityPlainStringSerializer.java` (new), `shared/JacksonConfig.java`, `shared/validation/NumericQuantityValidatorTest.java` (new).
+- **6. Required Work:** Validate non-null, `integerDigits <= 15`, `stripTrailingZeros().scale() <= 4` (zero silent rounding), and `scale <= 0` when `!allowFractional`; serialize API quantity fields via `.stripTrailingZeros().toPlainString()` (`-0.0 → "0"`) using `QuantityPlainStringSerializer` cleanly in `M3`/`M4` DTOs.
 - **7. Dependencies:** `R1A-M1-01`.
 - **8. DB Implications:** Prevents PostgreSQL silent rounding on 5th+ fractional digits.
-- **9. API/Frontend Implications:** Fixes JS IEEE-754 precision contract across all quantity endpoints.
-- **10. Security/Integrity:** Rejects malformed scientific notation or NaN/Infinity payloads (`400`).
-- **11. Required Tests:** Unit tests covering `"12.5000" → "12.5"`, `"0.5"` rejected when discrete, `"10.12345"` rejected `400`, `"999999999999999.9999"` accepted, `"1000000000000000"` rejected.
+- **9. API/Frontend Implications:** Fixes JS IEEE-754 precision contract across quantity DTOs as `M3`–`M4` migrate remaining `long`/`Long` boundaries.
+- **10. Security/Integrity:** Rejects excess decimals/scale bounds pre-DB (`400 InvalidOperationException`).
+- **11. Required Tests:** Unit tests (`NumericQuantityValidatorTest`) covering `"12.5000" → "12.5"`, `"0.5"` rejected when discrete, `"10.12345"` rejected `400`, `"999999999999999.9999"` accepted, `"1000000000000000"` rejected.
 - **12. Acceptance Criteria:** Validator & Jackson roundtrip pass all boundary tests cleanly.
-- **13. Verification:** `./mvnw test -Dtest=*NumericQuantityValidator*`.
-- **14. Risks/Rollback:** Note existing integration tests checking numeric quantity JSON fields must align in `M3`–`M5`.
+- **13. Verification:** `./mvnw test -Dtest=NumericQuantityValidatorTest`.
+- **14. Risks/Rollback:** Remaining `long`/`Long` quantities in `InventoryService`, `OrderService`, `ReservationService`, `TransferService`, `DashboardService`, and `Discrepancy` mappers are cataloged for `M3`–`M4` cutover (`M2` preserves full backward compatibility).
 
 ### `R1A-M2-02` — `OperationOutcome<T>`, Mandatory Idempotency & Purge Worker
-- **1. Task ID / Milestone:** `R1A-M2-02` (`M2`)
-- **3. Objective:** Implement `OperationOutcome<T>` transaction execution without savepoints, enforce mandatory `Idempotency-Key` (`400`), typed canonical SHA-256 hashing, `410` compact tombstones, and scheduled purge.
-- **4. Current Repo State:** `IdempotencyService.java:92-95` skips missing keys, `L248` uses unnormalized JSON, throws runtime exceptions that roll back `idempotency_records`, no cleanup worker exists (`idx_idempotency_cleanup` unused).
-- **5. Affected Files:** `shared/idempotency/OperationOutcome.java`, `shared/idempotency/IdempotencyService.java`, `shared/idempotency/IdempotencyCleanupWorker.java`, `shared/idempotency/IdempotencyExpiredException.java`, `security/handler/GlobalExceptionHandler.java`.
-- **6. Required Work:** Enforce non-blank `16..128` key (`400 IDEMPOTENCY_KEY_REQUIRED`); build canonical tree hash (`orgId`, `principalId`, `scope`, `pathParams`, sorted object keys, `null` stripped, array order preserved, `-0.0 → "0"`, plain decimals); support `executeOutcome(...)` committing `(COMPLETED, 2xx/4xx, body, resourceId)` with `rollbackOnly == false`; return `410 IDEMPOTENCY_RECORD_EXPIRED` on `EXPIRED_TOMBSTONE`; add `@Profile("!test")` `ContextClosedEvent`-safe purge worker (`7d` replay → `EXPIRED_TOMBSTONE` body prune → `365d` delete in batches `LIMIT 1000`).
+- **1. Task ID / Milestone:** `R1A-M2-02` (`M2`) — **[IMPLEMENTED]**
+- **3. Objective:** Implement `OperationOutcome<T>` + shared `RetryableTransactionExecutor` without savepoints, enforce mandatory `Idempotency-Key` (`400`), typed canonical SHA-256 hashing, `410` compact tombstones, and scheduled purge.
+- **4. Current Repo State:** Added `OperationOutcome<T>`, `RetryableTransactionExecutor` (`REQUIRES_NEW`, 3-attempt deadlock/serialization retry), `IdempotencyCanonicalHasher`, `MissingIdempotencyKeyException`, `IdempotencyExpiredException`, `IdempotencyService.executeOutcome(...)`, `IdempotencyCleanupWorker`, and `GlobalExceptionHandler` `400`/`410` handlers; legacy `executeWithStatus` updated for `state`/`tombstone_expires_at`/`EXPIRED_TOMBSTONE` while retaining optional-key bridge behavior until `M3`/`M4` service & test cutover (`R1A-RISK-02`).
+- **5. Affected Files:** `shared/transaction/RetryableTransactionExecutor.java` (new), `shared/idempotency/{OperationOutcome,IdempotencyCanonicalHasher,IdempotencyService,IdempotencyCleanupWorker,MissingIdempotencyKeyException,IdempotencyExpiredException}.java`, `security/handler/GlobalExceptionHandler.java`, `OperationOutcomeIdempotencyIntegrationTest.java` (new), `GlobalExceptionHandlerTest.java`.
+- **6. Required Work:** Enforce non-blank `16..128` key (`400 IDEMPOTENCY_KEY_REQUIRED`); compute canonical tree hash (`orgId`, `principalId`, `scope`, `pathParams`, sorted object keys, `null` stripped, array order preserved, `-0.0 → "0"`, plain decimals); support `executeOutcome(...)` committing `(COMPLETED, 2xx/4xx, body, resourceId)` with `rollbackOnly == false`; return `410 IDEMPOTENCY_RECORD_EXPIRED` on `EXPIRED_TOMBSTONE`; `@Profile("!test")` `ContextClosedEvent`-safe purge worker (`7d` replay → `EXPIRED_TOMBSTONE` body prune → `365d` delete in `LIMIT 1000 SKIP LOCKED` batches).
 - **7. Dependencies:** `R1A-M1-01`, `R1A-M2-01`.
 - **8. DB Implications:** Uses `idempotency_records.{state, resource_id, tombstone_expires_at}`.
 - **9. API/Frontend Implications:** Returns deterministic `4xx` payloads identically on retry; `410` includes `{ resourceType, resourceId }`.
 - **10. Security/Integrity:** Never leaves stale `IN_PROGRESS` claims after crash/rollback; no savepoint `UnexpectedRollbackException`.
-- **11. Required Tests:** Unit canonical-hash tests + Testcontainers `OperationOutcome` `409` commit/replay + `410` tombstone + batch purge + shutdown safety tests.
+- **11. Required Tests:** `OperationOutcomeIdempotencyIntegrationTest` + `GlobalExceptionHandlerTest` + `IdempotencyIntegrationTest`.
 - **12. Acceptance Criteria:** Deterministic rejections commit cleanly with zero domain mutations and replay identically; infra `DataAccessException` rolls back completely.
-- **13. Verification:** `./mvnw test -Dtest=*Idempotency*`.
-- **14. Risks/Rollback:** Helper `TestIdempotency` needed for existing MockMvc suites omitting keys (`R1A-RISK-02`).
+- **13. Verification:** `./mvnw test -Dtest=*Idempotency*,GlobalExceptionHandlerTest`.
+- **14. Risks/Rollback:** Helper `TestIdempotency` and mandatory cutover on existing services complete in `M3`–`M4` (`R1A-RISK-02`).
 
 ### `R1A-M2-03` — Organization `defaultCurrency` / `timezone` Settings & Auth Metadata
-- **1. Task ID / Milestone:** `R1A-M2-03` (`M2`)
-- **3. Objective:** Persist and expose organization `default_currency` & `timezone` via `Organization`, `PATCH /api/organizations/current/settings`, and `/api/auth/me` / `/switch-org`.
-- **4. Current Repo State:** `Organization.java` has only `id, name, createdAt, updatedAt`; `OrganizationSummaryDto` & `SwitchOrgResponse` omit currency/timezone; no settings endpoint exists.
-- **5. Affected Files:** `organization/domain/Organization.java`, `organization/service/OrganizationSettingsService.java`, `organization/controller/OrganizationSettingsController.java`, `organization/dto/UpdateOrganizationSettingsRequest.java`, `OrganizationResponse.java`, `security/dto/{OrganizationSummaryDto,OrganizationMembershipSummaryDto,SwitchOrgResponse}.java`, `security/service/UserContextQueryService.java`.
-- **6. Required Work:** Add ISO-4217 3-char currency check + `ZoneId.getAvailableZoneIds()` check on `PATCH /api/organizations/current/settings` (`membership:manage`); write `ORGANIZATION_SETTINGS_UPDATED` audit log; return `defaultCurrency` & `timezone` in auth context DTOs.
+- **1. Task ID / Milestone:** `R1A-M2-03` (`M2`) — **[IMPLEMENTED]**
+- **3. Objective:** Persist and expose organization `default_currency` & `timezone` via `Organization`, `GET/PATCH /api/organizations/current/settings`, and `/api/auth/me`, `/login`, `/refresh`, `/switch-org`.
+- **4. Current Repo State:** Extended `Organization.java`, added `OrganizationSettingsService`, `OrganizationSettingsController`, DTOs, extended `OrganizationSummaryDto`, `OrganizationMembershipSummaryDto`, `SwitchOrgResponse`, and `UserContextQueryService` (plus TypeScript `frontend/src/types/auth.ts` fields).
+- **5. Affected Files:** `organization/domain/Organization.java`, `organization/service/OrganizationSettingsService.java` (new), `organization/controller/OrganizationSettingsController.java` (new), `organization/dto/{UpdateOrganizationSettingsRequest,OrganizationSettingsResponse}.java` (new), `security/dto/{OrganizationSummaryDto,OrganizationMembershipSummaryDto,SwitchOrgResponse}.java`, `security/service/UserContextQueryService.java`, `OrganizationSettingsIntegrationTest.java` (new).
+- **6. Required Work:** Add ISO-4217 3-char currency check (`Currency.getInstance`) + `ZoneId.getAvailableZoneIds()` check on `PATCH /api/organizations/current/settings` (`membership:manage`); write `ORGANIZATION_SETTINGS_UPDATED` audit log; return `defaultCurrency` & `timezone` in auth context DTOs.
 - **7. Dependencies:** `R1A-M1-01`.
-- **8. DB Implications:** Reads/updates `organizations.{default_currency, timezone}`.
-- **9. API/Frontend Implications:** Feeds frontend `Intl.NumberFormat` / `Intl.DateTimeFormat` and new-order currency default.
-- **10. Security/Integrity:** Restricted to active org `ADMIN` (`membership:manage`).
-- **11. Required Tests:** Valid/invalid currency & IANA timezone tests + audit row test + cross-org `403` isolation.
+- **8. DB Implications:** Reads/updates `organizations.{default_currency, timezone}` under `OrganizationRepository.lockOrganization`.
+- **9. API/Frontend Implications:** Feeds frontend `Intl.NumberFormat` / `Intl.DateTimeFormat` and new-order currency default (`M4`/`M6`/`M7`).
+- **10. Security/Integrity:** Restricted to active org `ADMIN` (`membership:manage`) for `PATCH`, `membership:view` for `GET`.
+- **11. Required Tests:** `OrganizationSettingsIntegrationTest` (valid/invalid currency & IANA timezone, audit row, auth context reflection, role & cross-org `403` isolation).
 - **12. Acceptance Criteria:** Settings update persists, audits, and reflects immediately in `/auth/me` and `/switch-org`.
-- **13. Verification:** `./mvnw test -Dtest=*Organization*Test`.
-- **14. Risks/Rollback:** Preserve `'USD'` backfill for existing test fixtures so existing `Order` USD assertions don't unexpectedly shift.
+- **13. Verification:** `./mvnw test -Dtest=*Organization*Test,OrganizationSettingsIntegrationTest`.
+- **14. Risks/Rollback:** Preserve `'USD'` backfill for pre-existing test fixtures (`V5`).
 
-### `R1A-M2-04` — RBAC `audit:view` Remediation, `AuditAction` Expansion & Transactional Register Audit
-- **1. Task ID / Milestone:** `R1A-M2-04` (`M2`)
-- **3. Objective:** Align `RolePermissions.java:82` (`VIEWER` excluded from `audit:view`), add product/warehouse/org audit constants, and fix registration audit swallowing.
-- **4. Current Repo State:** `RolePermissions.java:82` + `RolePermissionsTest.java:34` + `AuditLogApiIntegrationTest.java:214` allow `VIEWER` `audit:view`; `AuditAction.java` lacks catalog/org constants; `AuthenticationService.java:247-253` swallows audit exceptions.
-- **5. Affected Files:** `organization/domain/RolePermissions.java`, `audit/domain/{AuditAction,AuditEntityType}.java`, `audit/service/AuditLogService.java`, `security/service/AuthenticationService.java`, `RolePermissionsTest.java`, `AuditLogApiIntegrationTest.java`.
-- **6. Required Work:** Remove `AUDIT_VIEW` from `VIEWER_PERMISSIONS`; update `RolePermissionsTest:34` & `AuditLogApiIntegrationTest:214` to expect `VIEWER → 403`; add `PRODUCT_*`, `WAREHOUSE_*`, `ORGANIZATION_SETTINGS_UPDATED` methods on `AuditLogService` (`Propagation.REQUIRED`); remove `try/catch` swallowing audit in `AuthenticationService.register`.
+### `R1A-M2-04` — RBAC `audit:view` Remediation, `AuthProvider` Sync, `AuditAction` Expansion & Transactional Register Audit
+- **1. Task ID / Milestone:** `R1A-M2-04` (`M2`) — **[IMPLEMENTED]**
+- **3. Objective:** Align `RolePermissions.java` (`VIEWER` excluded from `audit:view`), synchronize `frontend/src/context/AuthProvider.tsx` (removing phantom `'organization:manage'` and `VIEWER` `'audit:view'`), add product/warehouse/org audit constants & methods, and fix registration audit swallowing.
+- **4. Current Repo State:** Fixed `RolePermissions.java`, `AuthProvider.tsx`, `AuditAction.java`, `AuditEntityType.java`, `AuditLogService.java`, `AuthenticationService.java`; updated `RolePermissionsTest`, `AuditLogApiIntegrationTest`, and `AuthProvider.test.tsx`.
+- **5. Affected Files:** `organization/domain/RolePermissions.java`, `audit/domain/{AuditAction,AuditEntityType}.java`, `audit/service/AuditLogService.java`, `security/service/AuthenticationService.java`, `RolePermissionsTest.java`, `AuditLogApiIntegrationTest.java`, `frontend/src/context/AuthProvider.tsx`, `frontend/src/context/__tests__/AuthProvider.test.tsx`.
+- **6. Required Work:** Remove `AUDIT_VIEW` from `VIEWER_PERMISSIONS`; update `RolePermissionsTest` & `AuditLogApiIntegrationTest` to expect `VIEWER → 403`; add catalog/org audit methods (`Propagation.REQUIRED`); remove `try/catch` swallowing audit in `AuthenticationService.register`; sync frontend `AuthProvider.tsx`.
 - **7. Dependencies:** None (`M2` parallel).
-- **8. DB Implications:** Appends new standardized `action`/`entity_type` strings to `audit_logs`.
-- **9. API/Frontend Implications:** `/api/audit-logs` strictly rejects `VIEWER` (`403`).
+- **8. DB Implications:** Supports standardized catalog/warehouse/org `action`/`entity_type` strings on `audit_logs`.
+- **9. API/Frontend Implications:** `/api/audit-logs` strictly rejects `VIEWER` (`403`); frontend fallback matches backend `24` permissions identically.
 - **10. Security/Integrity:** Eliminates audit-trail PII/IP exposure to `VIEWER` and ensures atomic admin-creation auditing.
-- **11. Required Tests:** Updated `RolePermissionsTest`, `AuditLogApiIntegrationTest`, `AuthenticationIntegrationTest`.
-- **12. Acceptance Criteria:** `ADMIN` & `MANAGER` access `/api/audit-logs`; `OPERATOR` & `VIEWER` receive `403 Forbidden`.
-- **13. Verification:** `./mvnw test -Dtest=RolePermissionsTest,AuditLogApiIntegrationTest`.
-- **14. Risks/Rollback:** Verify no other test fixture relies on `VIEWER` querying `/api/audit-logs`.
+- **11. Required Tests:** Updated `RolePermissionsTest`, `AuditLogApiIntegrationTest`, `AuthenticationIntegrationTest`, and `AuthProvider.test.tsx`.
+- **12. Acceptance Criteria:** `ADMIN` & `MANAGER` access `/api/audit-logs`; `OPERATOR` & `VIEWER` receive `403 Forbidden`; frontend never emits `'organization:manage'`.
+- **13. Verification:** `./mvnw test -Dtest=RolePermissionsTest,AuditLogApiIntegrationTest,AuthenticationIntegrationTest` and frontend Vitest.
+- **14. Risks/Rollback:** Verified no remaining backend/frontend fixtures rely on `VIEWER` accessing `/api/audit-logs`.
 
 ---
 

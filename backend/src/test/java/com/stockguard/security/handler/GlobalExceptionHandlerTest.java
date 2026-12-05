@@ -2,6 +2,8 @@ package com.stockguard.security.handler;
 
 import com.stockguard.organization.exception.CannotDemoteLastAdminException;
 import com.stockguard.security.exception.AuthenticationFailedException;
+import com.stockguard.shared.idempotency.IdempotencyExpiredException;
+import com.stockguard.shared.idempotency.MissingIdempotencyKeyException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
@@ -124,5 +126,38 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getBody().get("error")).isEqualTo("Internal Server Error");
         assertThat(response.getBody().get("message")).isEqualTo("An unexpected internal error occurred. Please contact system support.");
         assertThat(response.getBody().get("path")).isEqualTo("/api/internal/test");
+    }
+
+    @Test
+    @DisplayName("MissingIdempotencyKeyException maps to 400 Bad Request with IDEMPOTENCY_KEY_REQUIRED code")
+    void handleMissingIdempotencyKey() {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/orders");
+        MissingIdempotencyKeyException ex = new MissingIdempotencyKeyException("Header 'Idempotency-Key' is required.");
+
+        ResponseEntity<Map<String, Object>> response = handler.handleMissingIdempotencyKey(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().get("status")).isEqualTo(400);
+        assertThat(response.getBody().get("code")).isEqualTo("IDEMPOTENCY_KEY_REQUIRED");
+        assertThat(response.getBody().get("path")).isEqualTo("/api/orders");
+    }
+
+    @Test
+    @DisplayName("IdempotencyExpiredException maps to 410 Gone with IDEMPOTENCY_RECORD_EXPIRED code and resourceId")
+    void handleIdempotencyExpired() {
+        java.util.UUID resourceId = java.util.UUID.randomUUID();
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/orders");
+        IdempotencyExpiredException ex = new IdempotencyExpiredException("ORDER_CREATE", resourceId);
+
+        ResponseEntity<Map<String, Object>> response = handler.handleIdempotencyExpired(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.GONE);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().get("status")).isEqualTo(410);
+        assertThat(response.getBody().get("error")).isEqualTo("Gone");
+        assertThat(response.getBody().get("code")).isEqualTo("IDEMPOTENCY_RECORD_EXPIRED");
+        assertThat(response.getBody().get("resourceType")).isEqualTo("ORDER_CREATE");
+        assertThat(response.getBody().get("resourceId")).isEqualTo(resourceId);
     }
 }

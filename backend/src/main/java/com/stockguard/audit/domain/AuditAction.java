@@ -23,7 +23,20 @@ public final class AuditAction {
     public static final String RESERVATION_EXPIRED = "RESERVATION_EXPIRED";
     public static final String RESERVATION_CONSUMED = "RESERVATION_CONSUMED";
 
+    // Catalog Domain
+    public static final String PRODUCT_CREATED = "PRODUCT_CREATED";
+    public static final String PRODUCT_UPDATED = "PRODUCT_UPDATED";
+    public static final String PRODUCT_ACTIVATED = "PRODUCT_ACTIVATED";
+    public static final String PRODUCT_DEACTIVATED = "PRODUCT_DEACTIVATED";
+
+    // Warehouse Domain
+    public static final String WAREHOUSE_CREATED = "WAREHOUSE_CREATED";
+    public static final String WAREHOUSE_UPDATED = "WAREHOUSE_UPDATED";
+    public static final String WAREHOUSE_ACTIVATED = "WAREHOUSE_ACTIVATED";
+    public static final String WAREHOUSE_DEACTIVATED = "WAREHOUSE_DEACTIVATED";
+
     // Organization & Membership Domain
+    public static final String ORGANIZATION_SETTINGS_UPDATED = "ORGANIZATION_SETTINGS_UPDATED";
     public static final String MEMBERSHIP_CREATED = "MEMBERSHIP_CREATED";
     public static final String MEMBERSHIP_ROLE_UPDATED = "MEMBERSHIP_ROLE_UPDATED";
     public static final String MEMBERSHIP_DEACTIVATED = "MEMBERSHIP_DEACTIVATED";
@@ -35,6 +48,7 @@ public final class AuditAction {
     public static final String ACCESS_DENIED = "ACCESS_DENIED";
 
     // Operational Reconciliation Domain
+    public static final String RECONCILIATION_TRIGGERED = "RECONCILIATION_TRIGGERED";
     public static final String RECONCILIATION_DISCREPANCY_DETECTED = "RECONCILIATION_DISCREPANCY_DETECTED";
     public static final String RECONCILIATION_COMPLETED = "RECONCILIATION_COMPLETED";
     public static final String DISCREPANCY_ACKNOWLEDGED = "DISCREPANCY_ACKNOWLEDGED";

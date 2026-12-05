@@ -781,6 +781,98 @@ public class AuditLogService {
         );
     }
 
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void logOrganizationSettingsUpdated(
+            UUID organizationId,
+            UUID actorUserId,
+            String oldCurrency,
+            String oldTimezone,
+            String newCurrency,
+            String newTimezone
+    ) {
+        Objects.requireNonNull(organizationId, "organizationId must not be null");
+        Objects.requireNonNull(actorUserId, "actorUserId must not be null");
+
+        Map<String, Object> beforeState = new LinkedHashMap<>();
+        beforeState.put("defaultCurrency", oldCurrency);
+        beforeState.put("timezone", oldTimezone);
+
+        Map<String, Object> afterState = new LinkedHashMap<>();
+        afterState.put("defaultCurrency", newCurrency);
+        afterState.put("timezone", newTimezone);
+
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("organizationId", organizationId.toString());
+
+        jdbcAuditLogOperations.insertAuditLog(
+                UUID.randomUUID(),
+                organizationId,
+                actorUserId,
+                AuditAction.ORGANIZATION_SETTINGS_UPDATED,
+                AuditEntityType.ORGANIZATION,
+                organizationId,
+                beforeState,
+                afterState,
+                metadata
+        );
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void logProductLifecycleEvent(
+            UUID organizationId,
+            UUID actorUserId,
+            UUID productId,
+            String action,
+            Map<String, Object> beforeState,
+            Map<String, Object> afterState,
+            Map<String, Object> metadata
+    ) {
+        Objects.requireNonNull(organizationId, "organizationId must not be null");
+        Objects.requireNonNull(actorUserId, "actorUserId must not be null");
+        Objects.requireNonNull(productId, "productId must not be null");
+        Objects.requireNonNull(action, "action must not be null");
+
+        jdbcAuditLogOperations.insertAuditLog(
+                UUID.randomUUID(),
+                organizationId,
+                actorUserId,
+                action,
+                AuditEntityType.PRODUCT,
+                productId,
+                beforeState,
+                afterState,
+                metadata
+        );
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void logWarehouseLifecycleEvent(
+            UUID organizationId,
+            UUID actorUserId,
+            UUID warehouseId,
+            String action,
+            Map<String, Object> beforeState,
+            Map<String, Object> afterState,
+            Map<String, Object> metadata
+    ) {
+        Objects.requireNonNull(organizationId, "organizationId must not be null");
+        Objects.requireNonNull(actorUserId, "actorUserId must not be null");
+        Objects.requireNonNull(warehouseId, "warehouseId must not be null");
+        Objects.requireNonNull(action, "action must not be null");
+
+        jdbcAuditLogOperations.insertAuditLog(
+                UUID.randomUUID(),
+                organizationId,
+                actorUserId,
+                action,
+                AuditEntityType.WAREHOUSE,
+                warehouseId,
+                beforeState,
+                afterState,
+                metadata
+        );
+    }
+
     // =========================================================================
     // 4. RECONCILIATION AUDIT METHODS (Propagation.REQUIRED - Atomic with Tx2)
     // =========================================================================

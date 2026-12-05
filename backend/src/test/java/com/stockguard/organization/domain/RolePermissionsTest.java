@@ -10,8 +10,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RolePermissionsTest {
 
     @Test
-    @DisplayName("VIEWER role has read permissions for all 10 operational modules")
-    void viewerRoleHasTenModuleReadPermissions() {
+    @DisplayName("VIEWER role has read permissions for 9 operational modules and excludes audit:view")
+    void viewerRoleHasNineModuleReadPermissionsExcludingAuditView() {
         Set<String> authorities = RolePermissions.getPermissionAuthoritiesForRole(Role.VIEWER);
 
         // 1. Dashboard
@@ -30,10 +30,10 @@ class RolePermissionsTest {
         assertThat(authorities).contains("transfer:view");
         // 8. Reconciliation
         assertThat(authorities).contains("inventory:discrepancy:view");
-        // 9. Audit Trail
-        assertThat(authorities).contains("audit:view");
-        // 10. Access & Team
+        // 9. Access & Team
         assertThat(authorities).contains("membership:view");
+        // Audit Trail strictly excluded from VIEWER per RBAC policy
+        assertThat(authorities).doesNotContain("audit:view");
     }
 
     @Test

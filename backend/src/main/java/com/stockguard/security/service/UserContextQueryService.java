@@ -75,10 +75,13 @@ public class UserContextQueryService {
         for (OrganizationMembership m : memberships) {
             Optional<Organization> orgOpt = organizationRepository.findById(m.getOrganizationId());
             if (orgOpt.isPresent()) {
+                Organization org = orgOpt.get();
                 result.add(new OrganizationSummaryDto(
-                        orgOpt.get().getId(),
-                        orgOpt.get().getName(),
-                        m.getRole()
+                        org.getId(),
+                        org.getName(),
+                        m.getRole(),
+                        org.getDefaultCurrency(),
+                        org.getTimezone()
                 ));
             }
         }
@@ -106,10 +109,13 @@ public class UserContextQueryService {
         for (OrganizationMembership m : memberships) {
             Optional<Organization> orgOpt = organizationRepository.findById(m.getOrganizationId());
             if (orgOpt.isPresent()) {
+                Organization org = orgOpt.get();
                 membershipSummaries.add(new OrganizationMembershipSummaryDto(
-                        orgOpt.get().getId(),
-                        orgOpt.get().getName(),
-                        m.getRole()
+                        org.getId(),
+                        org.getName(),
+                        m.getRole(),
+                        org.getDefaultCurrency(),
+                        org.getTimezone()
                 ));
             }
         }
@@ -172,6 +178,8 @@ public class UserContextQueryService {
                 organization.getId(),
                 organization.getName(),
                 role,
+                organization.getDefaultCurrency(),
+                organization.getTimezone(),
                 permissions
         );
     }

@@ -11,12 +11,16 @@ export interface OrganizationSummary {
   id: string;
   name: string;
   role: Role;
+  defaultCurrency?: string;
+  timezone?: string;
 }
 
 export interface OrganizationMembershipSummary {
   organizationId: string;
   organizationName: string;
   role: Role;
+  defaultCurrency?: string;
+  timezone?: string;
 }
 
 export interface UserMeResponse {
@@ -41,6 +45,8 @@ export interface SwitchOrgResponse {
   organizationId: string;
   organizationName: string;
   role: Role;
+  defaultCurrency?: string;
+  timezone?: string;
   permissions: string[];
 }
 

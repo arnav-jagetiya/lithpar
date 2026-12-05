@@ -33,6 +33,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const switchRes = await switchOrgApi(org.id);
       setPermissions(new Set(switchRes.permissions));
+      if (switchRes.defaultCurrency || switchRes.timezone) {
+        setCurrentOrg((prev) =>
+          prev && prev.id === org.id
+            ? {
+                ...prev,
+                defaultCurrency: switchRes.defaultCurrency ?? prev.defaultCurrency,
+                timezone: switchRes.timezone ?? prev.timezone,
+              }
+            : prev
+        );
+      }
     } catch {
       // Fallback permissions based on role if switch-org call encounters transient issue
       setPermissions(getDefaultPermissionsForRole(org.role));
@@ -247,12 +258,11 @@ function getDefaultPermissionsForRole(role: Role): Set<string> {
     'membership:view',
     'membership:manage',
     'audit:view',
-    'organization:manage',
   ];
 
   if (role === 'ADMIN') return new Set(all);
   if (role === 'MANAGER') {
-    return new Set(all.filter((p) => p !== 'organization:manage' && p !== 'membership:manage'));
+    return new Set(all.filter((p) => p !== 'membership:manage'));
   }
   if (role === 'OPERATOR') {
     return new Set([
@@ -287,6 +297,5 @@ function getDefaultPermissionsForRole(role: Role): Set<string> {
     'order:view',
     'reservation:view',
     'membership:view',
-    'audit:view',
   ]);
 }
