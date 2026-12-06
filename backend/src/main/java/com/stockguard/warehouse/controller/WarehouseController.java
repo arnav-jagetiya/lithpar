@@ -6,6 +6,9 @@ import com.stockguard.warehouse.dto.CreateWarehouseRequest;
 import com.stockguard.warehouse.dto.UpdateWarehouseRequest;
 import com.stockguard.warehouse.dto.WarehouseResponse;
 import com.stockguard.warehouse.service.WarehouseService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -19,6 +22,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/warehouses")
 @Profile("!test")
+@Tag(name = "Warehouses", description = "Facility registry, priority ordering, and lifecycle activation")
 public class WarehouseController {
 
     private final WarehouseService warehouseService;
@@ -29,6 +33,9 @@ public class WarehouseController {
 
     @PostMapping
     @PreAuthorize("hasAuthority('warehouse:manage')")
+    @Operation(summary = "Create warehouse facility", responses = {
+            @ApiResponse(responseCode = "201", description = "Warehouse facility created")
+    })
     public ResponseEntity<WarehouseResponse> createWarehouse(@Valid @RequestBody CreateWarehouseRequest request) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
         WarehouseResponse response = warehouseService.createWarehouse(context.organizationId(), context.userId(), request);

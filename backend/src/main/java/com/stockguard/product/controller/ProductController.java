@@ -6,6 +6,9 @@ import com.stockguard.product.dto.UpdateProductRequest;
 import com.stockguard.product.service.ProductService;
 import com.stockguard.security.context.OrganizationContext;
 import com.stockguard.security.context.OrganizationContextHolder;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -19,6 +22,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/products")
 @Profile("!test")
+@Tag(name = "Products", description = "Tenant SKU catalog management, UOM rules, and lifecycle toggles")
 public class ProductController {
 
     private final ProductService productService;
@@ -29,6 +33,9 @@ public class ProductController {
 
     @PostMapping
     @PreAuthorize("hasAuthority('product:manage')")
+    @Operation(summary = "Create product SKU", responses = {
+            @ApiResponse(responseCode = "201", description = "Product created")
+    })
     public ResponseEntity<ProductResponse> createProduct(@Valid @RequestBody CreateProductRequest request) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
         ProductResponse response = productService.createProduct(context.organizationId(), context.userId(), request);

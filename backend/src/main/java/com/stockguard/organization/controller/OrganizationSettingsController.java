@@ -5,6 +5,7 @@ import com.stockguard.organization.dto.UpdateOrganizationSettingsRequest;
 import com.stockguard.organization.service.OrganizationSettingsService;
 import com.stockguard.security.context.OrganizationContext;
 import com.stockguard.security.context.OrganizationContextHolder;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/organizations/current/settings")
 @Profile("!test")
+@Tag(name = "Organization Settings", description = "Tenant default currency and IANA timezone localization settings")
 public class OrganizationSettingsController {
 
     private final OrganizationSettingsService organizationSettingsService;

@@ -1,301 +1,4407 @@
 openapi: 3.1.0
 info:
+  description: "Multi-tenant double-entry inventory integrity, order reservation,\
+    \ reconciliation, and audit REST API."
   title: STOCKGUARD Platform API
-  description: >
-    Multi-tenant, double-entry inventory protection and audit retrieval engine.
-    Enforces strict tenant isolation, immutable append-only audit logging,
-    and fine-grained role-based access control.
   version: 1.0.0
-
 servers:
-  - url: /api
-    description: Production & Local Application API
-
-components:
-  securitySchemes:
-    BearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: >
-        Stateless RS256/EdDSA JWT access token issued at /api/auth/login or /api/auth/refresh.
-        Must be supplied in the standard HTTP 'Authorization: Bearer <token>' header on all
-        organization-scoped endpoints.
-    RefreshCookieAuth:
-      type: apiKey
-      in: cookie
-      name: stockguard_refresh
-      description: >
-        Opaque, single-use refresh token transmitted exclusively via HttpOnly Secure
-        SameSite=Strict cookie for session lifecycle operations (/api/auth/refresh, /api/auth/logout).
-
-  parameters:
-    OrganizationHeader:
-      name: X-Organization-Id
-      in: header
-      required: true
-      description: >
-        Mandatory authoritative tenant organization UUID context. Every request to an
-        organization-scoped endpoint must supply this header. Cross-tenant access is rejected with 403.
-      schema:
-        type: string
-        format: uuid
-      example: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
-
-    IdempotencyKeyHeader:
-      name: Idempotency-Key
-      in: header
-      required: true
-      description: >
-        Mandatory UUID idempotency key required on all mutating POST, PUT, DELETE operations.
-        Keys are scoped by (organization_id, principal_id, operation_scope, idempotency_key)
-        with a 7-day retention period.
-      schema:
-        type: string
-        format: uuid
-      example: "a8098c1a-f86e-11da-bd1a-00112444be1e"
-
-    CsrfTokenHeader:
-      name: X-StockGuard-CSRF
-      in: header
-      required: false
-      description: >
-        Anti-CSRF custom header assertion required on cookie-authenticated state-changing
-        endpoints (/api/auth/refresh, /api/auth/logout). Must have value '1' or 'true'.
-      schema:
-        type: string
-        enum: ["1", "true"]
-      example: "1"
-
-  schemas:
-    AuditLogResponse:
-      type: object
-      required:
-        - id
-        - organizationId
-        - action
-        - entityType
-        - createdAt
-      properties:
-        id:
+- description: StockGuard API Root
+  url: /
+tags:
+- description: "Multi-warehouse stock balances, double-entry ledger movements, and\
+    \ live reconciliation reads"
+  name: Inventory & Ledger
+- description: "Tenant role memberships, role assignment, and member deactivation"
+  name: Organization Memberships
+- description: Atomic inter-warehouse stock relocations with dual ledger postings
+  name: Transfers
+- description: Operational KPI summaries and warehouse drilldown aggregates
+  name: Dashboard
+- description: "Tenant SKU catalog management, UOM rules, and lifecycle toggles"
+  name: Products
+- description: Customer order pipeline and lifecycle state transitions
+  name: Orders
+- description: Tenant default currency and IANA timezone localization settings
+  name: Organization Settings
+- description: "Facility registry, priority ordering, and lifecycle activation"
+  name: Warehouses
+- description: Immutable append-only audit trail query and filtering
+  name: Audit Logs
+- description: On-demand ledger-vs-balance reconciliation sweeps and optimistic-locked
+    discrepancy triage
+  name: Reconciliation & Discrepancies
+- description: "Priority-ordered warehouse inventory holds, manual release, and re-reservation"
+  name: Reservations
+- description: "Session lifecycle, registration, public demo login, and organization\
+    \ context switching"
+  name: Authentication
+paths:
+  /api/audit-logs:
+    get:
+      description: "Required RBAC: `hasAuthority('audit:view')`"
+      operationId: getAuditLogs
+      parameters:
+      - in: query
+        name: action
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: entityType
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: entityId
+        required: false
+        schema:
           type: string
           format: uuid
-          description: Unique audit log entry identifier
-        organizationId:
+      - in: query
+        name: actorUserId
+        required: false
+        schema:
           type: string
           format: uuid
-          description: Tenant organization UUID to which this audit entry belongs
-        actorUserId:
-          type: string
-          format: uuid
-          nullable: true
-          description: User ID of the authenticated actor (null for automated background system tasks)
-        action:
-          type: string
-          description: Canonical audit action name
-          example: "STOCK_ADJUSTED"
-        entityType:
-          type: string
-          description: Canonical entity type
-          example: "INVENTORY_BALANCE"
-        entityId:
-          type: string
-          format: uuid
-          nullable: true
-          description: Primary key UUID of the impacted domain entity
-        beforeState:
-          type: object
-          description: Sanitized snapshot of the domain entity state before mutation
-          additionalProperties: true
-        afterState:
-          type: object
-          description: Sanitized snapshot of the domain entity state after mutation
-          additionalProperties: true
-        metadata:
-          type: object
-          description: Purpose-specific operational metadata and event details
-          additionalProperties: true
-        createdAt:
+      - in: query
+        name: startDate
+        required: false
+        schema:
           type: string
           format: date-time
-          description: ISO-8601 timestamp of record creation in PostgreSQL
-
+      - in: query
+        name: fromDate
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: endDate
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: toDate
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLogPageResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+      security:
+      - BearerAuth: []
+      tags:
+      - Audit Logs
+  /api/auth/demo-login:
+    post:
+      operationId: demoLogin
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokenResponse"
+          description: Read-only demo session issued
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Authentication endpoint rate limit exceeded
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Demo visitor account or provisioning is currently unavailable
+      security: []
+      summary: Authenticate read-only public demo visitor
+      tags:
+      - Authentication
+  /api/auth/login:
+    post:
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokenResponse"
+          description: Authenticated session and access JWT returned
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Authentication endpoint rate limit exceeded
+      security: []
+      summary: Authenticate user credentials
+      tags:
+      - Authentication
+  /api/auth/logout:
+    post:
+      operationId: logout
+      parameters:
+      - description: Optional active tenant organization UUID used to record session
+          revocation audit logs on logout.
+        in: header
+        name: X-Organization-Id
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/CsrfTokenHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+          description: Session revoked and refresh cookie cleared
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+      security:
+      - BearerAuth: []
+      summary: Revoke active session and clear refresh cookie
+      tags:
+      - Authentication
+  /api/auth/me:
+    get:
+      operationId: getCurrentUser
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserMeResponse"
+          description: Current authenticated user profile
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+      security:
+      - BearerAuth: []
+      summary: Get current authenticated user and organization memberships
+      tags:
+      - Authentication
+  /api/auth/refresh:
+    post:
+      operationId: refresh
+      parameters:
+      - $ref: "#/components/parameters/CsrfTokenHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokenResponse"
+          description: Rotated refresh cookie and new access JWT issued
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Authentication endpoint rate limit exceeded
+      security:
+      - RefreshCookieAuth: []
+      summary: Rotate single-use refresh cookie and issue new access JWT
+      tags:
+      - Authentication
+  /api/auth/register:
+    post:
+      operationId: register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokenResponse"
+          description: "Organization, initial admin user, and session created"
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Authentication endpoint rate limit exceeded
+      security: []
+      summary: Self-service organization and admin registration
+      tags:
+      - Authentication
+  /api/auth/switch-org:
+    post:
+      operationId: switchOrganization
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SwitchOrgRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SwitchOrgResponse"
+          description: "Active organization role, settings, and permissions returned"
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+      security:
+      - BearerAuth: []
+      summary: Switch active tenant organization context
+      tags:
+      - Authentication
+  /api/dashboard/summary:
+    get:
+      description: "Required RBAC: `hasAuthority('dashboard:view')`"
+      operationId: getDashboardSummary
+      parameters:
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummaryResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+      security:
+      - BearerAuth: []
+      tags:
+      - Dashboard
+  /api/dashboard/warehouses/{id}:
+    get:
+      description: "Required RBAC: `hasAuthority('dashboard:view')`"
+      operationId: getWarehouseDashboard
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseDashboardResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+      security:
+      - BearerAuth: []
+      tags:
+      - Dashboard
+  /api/inventory/adjustments:
+    post:
+      description: "Required RBAC: `hasAuthority('inventory:adjust')`"
+      operationId: adjustStock
+      parameters:
+      - $ref: "#/components/parameters/OrganizationHeader"
+      - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdjustStockRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryTransactionResponse"
+          description: Adjustment ledger transaction recorded
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+        "410":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Idempotency replay record expired after 7-day window; inspect
+            resourceId before retrying
+      security:
+      - BearerAuth: []
+      summary: Apply audited cycle-count stock adjustment delta
+      tags:
+      - Inventory & Ledger
+  /api/inventory/balances:
+    get:
+      description: "Required RBAC: `hasAuthority('inventory:view')`"
+      operationId: getBalances
+      parameters:
+      - in: query
+        name: productId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: warehouseId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InventoryBalanceResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+      security:
+      - BearerAuth: []
+      tags:
+      - Inventory & Ledger
+  /api/inventory/balances/{productId}/{warehouseId}:
+    get:
+      description: "Required RBAC: `hasAuthority('inventory:view')`"
+      operationId: getBalance
+      parameters:
+      - in: path
+        name: productId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: warehouseId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryBalanceResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+      security:
+      - BearerAuth: []
+      tags:
+      - Inventory & Ledger
+  /api/inventory/opening-balances:
+    post:
+      description: "Required RBAC: `hasAuthority('inventory:receive')`"
+      operationId: recordOpeningBalance
+      parameters:
+      - $ref: "#/components/parameters/OrganizationHeader"
+      - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpeningBalanceRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryTransactionResponse"
+          description: Opening balance ledger transaction recorded
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+        "410":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Idempotency replay record expired after 7-day window; inspect
+            resourceId before retrying
+      security:
+      - BearerAuth: []
+      summary: Record initial opening stock balance
+      tags:
+      - Inventory & Ledger
+  /api/inventory/receipts:
+    post:
+      description: "Required RBAC: `hasAuthority('inventory:receive')`"
+      operationId: receiveStock
+      parameters:
+      - $ref: "#/components/parameters/OrganizationHeader"
+      - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReceiveStockRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryTransactionResponse"
+          description: Receipt ledger transaction recorded
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+        "410":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Idempotency replay record expired after 7-day window; inspect
+            resourceId before retrying
+      security:
+      - BearerAuth: []
+      summary: Receive incoming stock into a warehouse
+      tags:
+      - Inventory & Ledger
+  /api/inventory/reconciliation:
+    get:
+      description: "Required RBAC: `hasAuthority('inventory:reconcile')`"
+      operationId: reconcile
+      parameters:
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReconciliationReport"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+      security:
+      - BearerAuth: []
+      tags:
+      - Inventory & Ledger
+  /api/inventory/reconciliation/discrepancies:
+    get:
+      description: "Required RBAC: `hasAuthority('inventory:discrepancy:view')`"
+      operationId: listDiscrepancies
+      parameters:
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+          enum:
+          - OPEN
+          - ACKNOWLEDGED
+          - INVESTIGATING
+          - RESOLVED
+          - REJECTED
+      - in: query
+        name: productId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: warehouseId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: assignedToUserId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      - in: query
+        name: offset
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscrepancyPageResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+      security:
+      - BearerAuth: []
+      tags:
+      - Reconciliation & Discrepancies
+  /api/inventory/reconciliation/discrepancies/{id}:
+    get:
+      description: "Required RBAC: `hasAuthority('inventory:discrepancy:view')`"
+      operationId: getDiscrepancy
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscrepancyResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+      security:
+      - BearerAuth: []
+      tags:
+      - Reconciliation & Discrepancies
+    patch:
+      description: "Required RBAC: `hasAuthority('inventory:reconcile')`"
+      operationId: updateDiscrepancy
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDiscrepancyRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscrepancyResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+      security:
+      - BearerAuth: []
+      tags:
+      - Reconciliation & Discrepancies
+  /api/inventory/reconciliation/trigger:
+    post:
+      description: "Required RBAC: `hasAuthority('inventory:reconcile')`"
+      operationId: triggerReconciliation
+      parameters:
+      - $ref: "#/components/parameters/OrganizationHeader"
+      - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReconciliationReportResponse"
+          description: Reconciliation sweep summary and discrepant pairs
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+        "410":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Idempotency replay record expired after 7-day window; inspect
+            resourceId before retrying
+      security:
+      - BearerAuth: []
+      summary: Trigger an on-demand tenant reconciliation sweep
+      tags:
+      - Reconciliation & Discrepancies
+  /api/inventory/transactions:
+    get:
+      description: "Required RBAC: `hasAuthority('inventory:view')`"
+      operationId: listTransactions
+      parameters:
+      - in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InventoryTransactionResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+      security:
+      - BearerAuth: []
+      tags:
+      - Inventory & Ledger
+  /api/inventory/transactions/{transactionId}:
+    get:
+      description: "Required RBAC: `hasAuthority('inventory:view')`"
+      operationId: getTransaction
+      parameters:
+      - in: path
+        name: transactionId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryTransactionResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+      security:
+      - BearerAuth: []
+      tags:
+      - Inventory & Ledger
+  /api/orders:
+    get:
+      description: "Required RBAC: `hasAuthority('order:view')`"
+      operationId: listOrders
+      parameters:
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+          enum:
+          - PENDING
+          - CONFIRMED
+          - FULFILLING
+          - FULFILLED
+          - CANCELLED
+          - EXPIRED
+      - in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OrderResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+      security:
+      - BearerAuth: []
+      tags:
+      - Orders
+    post:
+      description: "Required RBAC: `hasAuthority('order:create')`"
+      operationId: createOrder
+      parameters:
+      - $ref: "#/components/parameters/OrganizationHeader"
+      - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrderRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetailResponse"
+          description: Order created in PENDING state
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+        "410":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Idempotency replay record expired after 7-day window; inspect
+            resourceId before retrying
+      security:
+      - BearerAuth: []
+      summary: Create customer order with immutable UOM snapshots
+      tags:
+      - Orders
+  /api/orders/{id}:
+    get:
+      description: "Required RBAC: `hasAuthority('order:view')`"
+      operationId: getOrder
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetailResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+      security:
+      - BearerAuth: []
+      tags:
+      - Orders
+  /api/orders/{orderId}/cancel:
+    post:
+      description: "Required RBAC: `hasAuthority('order:cancel')`"
+      operationId: cancelOrder
+      parameters:
+      - in: path
+        name: orderId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetailResponse"
+          description: Order cancelled
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+        "410":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Idempotency replay record expired after 7-day window; inspect
+            resourceId before retrying
+      security:
+      - BearerAuth: []
+      summary: Cancel order and release active reservation
+      tags:
+      - Orders
+  /api/orders/{orderId}/confirm:
+    post:
+      description: "Required RBAC: `hasAuthority('order:confirm')`"
+      operationId: confirmOrder
+      parameters:
+      - in: path
+        name: orderId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetailResponse"
+          description: Order confirmed
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+        "410":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Idempotency replay record expired after 7-day window; inspect
+            resourceId before retrying
+      security:
+      - BearerAuth: []
+      summary: Confirm order and lock reservation for fulfillment
+      tags:
+      - Orders
+  /api/orders/{orderId}/fulfill:
+    post:
+      description: "Required RBAC: `hasAuthority('order:fulfill')`"
+      operationId: fulfillOrder
+      parameters:
+      - in: path
+        name: orderId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetailResponse"
+          description: Order fulfilled and stock deducted
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+        "410":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Idempotency replay record expired after 7-day window; inspect
+            resourceId before retrying
+      security:
+      - BearerAuth: []
+      summary: Fulfill confirmed order and deduct reserved stock
+      tags:
+      - Orders
+  /api/orders/{orderId}/release:
+    post:
+      description: "Required RBAC: `hasAuthority('reservation:release')`"
+      operationId: releaseReservationForOrder
+      parameters:
+      - in: path
+        name: orderId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationResponse"
+          description: Order reservation released and units returned to ATP
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+        "410":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Idempotency replay record expired after 7-day window; inspect
+            resourceId before retrying
+      security:
+      - BearerAuth: []
+      summary: Release active reservation by order ID
+      tags:
+      - Reservations
+  /api/orders/{orderId}/reservation:
+    get:
+      description: "Required RBAC: `hasAuthority('reservation:view')`"
+      operationId: getReservationByOrderId
+      parameters:
+      - in: path
+        name: orderId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+      security:
+      - BearerAuth: []
+      tags:
+      - Reservations
+  /api/orders/{orderId}/reserve:
+    post:
+      description: "Required RBAC: `hasAuthority('reservation:create')`"
+      operationId: reserveOrder
+      parameters:
+      - in: path
+        name: orderId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationResponse"
+          description: Active stock reservation created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+        "410":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Idempotency replay record expired after 7-day window; inspect
+            resourceId before retrying
+      security:
+      - BearerAuth: []
+      summary: Allocate active stock reservation for orderId
+      tags:
+      - Reservations
+  /api/organizations/current/members:
+    post:
+      description: "Required RBAC: `hasAuthority('membership:manage')`"
+      operationId: addMember
+      parameters:
+      - $ref: "#/components/parameters/OrganizationHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddMemberRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationMemberResponse"
+          description: Organization membership created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+      security:
+      - BearerAuth: []
+      summary: Add member to current organization
+      tags:
+      - Organization Memberships
+  /api/organizations/current/members/{targetUserId}:
+    delete:
+      description: "Required RBAC: `hasAuthority('membership:manage')`"
+      operationId: deactivateMember
+      parameters:
+      - in: path
+        name: targetUserId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+          description: Member deactivated
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+      security:
+      - BearerAuth: []
+      summary: Deactivate member in current organization
+      tags:
+      - Organization Memberships
+  /api/organizations/current/members/{targetUserId}/role:
+    put:
+      description: "Required RBAC: `hasAuthority('membership:manage')`"
+      operationId: updateMemberRole
+      parameters:
+      - in: path
+        name: targetUserId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMemberRoleRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationMemberResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+      security:
+      - BearerAuth: []
+      tags:
+      - Organization Memberships
+  /api/organizations/current/memberships:
+    get:
+      description: "Required RBAC: `hasAuthority('membership:view')`"
+      operationId: getMemberships
+      parameters:
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OrganizationMemberResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+      security:
+      - BearerAuth: []
+      tags:
+      - Organization Memberships
+  /api/organizations/current/settings:
+    get:
+      description: "Required RBAC: `hasAuthority('membership:view')`"
+      operationId: getCurrentSettings
+      parameters:
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationSettingsResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+      security:
+      - BearerAuth: []
+      tags:
+      - Organization Settings
+    patch:
+      description: "Required RBAC: `hasAuthority('membership:manage')`"
+      operationId: updateCurrentSettings
+      parameters:
+      - $ref: "#/components/parameters/OrganizationHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOrganizationSettingsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationSettingsResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+      security:
+      - BearerAuth: []
+      tags:
+      - Organization Settings
+  /api/products:
+    get:
+      description: "Required RBAC: `hasAuthority('product:view')`"
+      operationId: listProducts
+      parameters:
+      - in: query
+        name: search
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: activeOnly
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProductResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+      security:
+      - BearerAuth: []
+      tags:
+      - Products
+    post:
+      description: "Required RBAC: `hasAuthority('product:manage')`"
+      operationId: createProduct
+      parameters:
+      - $ref: "#/components/parameters/OrganizationHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProductRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductResponse"
+          description: Product created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+      security:
+      - BearerAuth: []
+      summary: Create product SKU
+      tags:
+      - Products
+  /api/products/{productId}:
+    delete:
+      description: "Required RBAC: `hasAuthority('product:manage')`"
+      operationId: deactivateProduct
+      parameters:
+      - in: path
+        name: productId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+      security:
+      - BearerAuth: []
+      tags:
+      - Products
+    get:
+      description: "Required RBAC: `hasAuthority('product:view')`"
+      operationId: getProduct
+      parameters:
+      - in: path
+        name: productId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+      security:
+      - BearerAuth: []
+      tags:
+      - Products
+    put:
+      description: "Required RBAC: `hasAuthority('product:manage')`"
+      operationId: updateProduct
+      parameters:
+      - in: path
+        name: productId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProductRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+      security:
+      - BearerAuth: []
+      tags:
+      - Products
+  /api/products/{productId}/activate:
+    post:
+      description: "Required RBAC: `hasAuthority('product:manage')`"
+      operationId: activateProduct
+      parameters:
+      - in: path
+        name: productId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+      security:
+      - BearerAuth: []
+      tags:
+      - Products
+  /api/reservations:
+    post:
+      description: "Required RBAC: `hasAuthority('reservation:create')`"
+      operationId: createReservation
+      parameters:
+      - $ref: "#/components/parameters/OrganizationHeader"
+      - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReservationRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationResponse"
+          description: Active stock reservation created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+        "410":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Idempotency replay record expired after 7-day window; inspect
+            resourceId before retrying
+      security:
+      - BearerAuth: []
+      summary: Create reservation for an order
+      tags:
+      - Reservations
+  /api/reservations/{id}:
+    get:
+      description: "Required RBAC: `hasAuthority('reservation:view')`"
+      operationId: getReservation
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+      security:
+      - BearerAuth: []
+      tags:
+      - Reservations
+  /api/reservations/{id}/release:
+    post:
+      description: "Required RBAC: `hasAuthority('reservation:release')`"
+      operationId: releaseReservation
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationResponse"
+          description: Reservation released and units returned to ATP
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+        "410":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Idempotency replay record expired after 7-day window; inspect
+            resourceId before retrying
+      security:
+      - BearerAuth: []
+      summary: Release active reservation by reservation ID
+      tags:
+      - Reservations
+  /api/transfers:
+    get:
+      description: "Required RBAC: `hasAuthority('transfer:view')`"
+      operationId: listTransfers
+      parameters:
+      - in: query
+        name: warehouseId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TransferResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+      security:
+      - BearerAuth: []
+      tags:
+      - Transfers
+    post:
+      description: "Required RBAC: `hasAuthority('transfer:execute')`"
+      operationId: executeTransfer
+      parameters:
+      - $ref: "#/components/parameters/OrganizationHeader"
+      - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTransferRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferResponse"
+          description: Inter-warehouse transfer completed
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+        "410":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Idempotency replay record expired after 7-day window; inspect
+            resourceId before retrying
+      security:
+      - BearerAuth: []
+      summary: Execute atomic multi-line inter-warehouse stock transfer
+      tags:
+      - Transfers
+  /api/transfers/{transferId}:
+    get:
+      description: "Required RBAC: `hasAuthority('transfer:view')`"
+      operationId: getTransfer
+      parameters:
+      - in: path
+        name: transferId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+      security:
+      - BearerAuth: []
+      tags:
+      - Transfers
+  /api/warehouses:
+    get:
+      description: "Required RBAC: `hasAuthority('warehouse:view')`"
+      operationId: listWarehouses
+      parameters:
+      - in: query
+        name: search
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: activeOnly
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WarehouseResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+      security:
+      - BearerAuth: []
+      tags:
+      - Warehouses
+    post:
+      description: "Required RBAC: `hasAuthority('warehouse:manage')`"
+      operationId: createWarehouse
+      parameters:
+      - $ref: "#/components/parameters/OrganizationHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWarehouseRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseResponse"
+          description: Warehouse facility created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+      security:
+      - BearerAuth: []
+      summary: Create warehouse facility
+      tags:
+      - Warehouses
+  /api/warehouses/{warehouseId}:
+    delete:
+      description: "Required RBAC: `hasAuthority('warehouse:manage')`"
+      operationId: deactivateWarehouse
+      parameters:
+      - in: path
+        name: warehouseId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Domain state conflict, deactivation guard, duplicate key,\
+            \ optimistic locking mismatch, or idempotency payload conflict"
+      security:
+      - BearerAuth: []
+      tags:
+      - Warehouses
+    get:
+      description: "Required RBAC: `hasAuthority('warehouse:view')`"
+      operationId: getWarehouse
+      parameters:
+      - in: path
+        name: warehouseId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+      security:
+      - BearerAuth: []
+      tags:
+      - Warehouses
+    put:
+      description: "Required RBAC: `hasAuthority('warehouse:manage')`"
+      operationId: updateWarehouse
+      parameters:
+      - in: path
+        name: warehouseId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateWarehouseRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+      security:
+      - BearerAuth: []
+      tags:
+      - Warehouses
+  /api/warehouses/{warehouseId}/activate:
+    post:
+      description: "Required RBAC: `hasAuthority('warehouse:manage')`"
+      operationId: activateWarehouse
+      parameters:
+      - in: path
+        name: warehouseId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: "#/components/parameters/OrganizationHeader"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation error, missing mandatory header, or malformed JSON\
+            \ request"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, expired, revoked, or invalid authentication credentials"
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Insufficient permissions, cross-tenant denial, disabled public\
+            \ auth flow, CSRF failure, or read-only demo mutation block"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Target domain resource not found within organization boundary
+      security:
+      - BearerAuth: []
+      tags:
+      - Warehouses
+components:
+  parameters:
+    CsrfTokenHeader:
+      description: "Anti-CSRF custom header required on cookie-authenticated auth\
+        \ endpoints (/api/auth/refresh, /api/auth/logout)."
+      example: "1"
+      in: header
+      name: X-StockGuard-CSRF
+      required: true
+      schema:
+        type: string
+        enum:
+        - "1"
+        - "true"
+    IdempotencyKeyHeader:
+      description: "Mandatory 16-to-128-character non-blank string idempotency key\
+        \ (UUIDv4 recommended) scoped by (organization_id, principal_id, scope, key)\
+        \ with 7-day replay cache and 365-day 410 tombstone."
+      example: a8098c1a-f86e-11da-bd1a-00112444be1e
+      in: header
+      name: Idempotency-Key
+      required: true
+      schema:
+        type: string
+        maxLength: 128
+        minLength: 16
+    OrganizationHeader:
+      description: Mandatory active tenant organization UUID verified by OrganizationContextFilter.
+      example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+      in: header
+      name: X-Organization-Id
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    AddMemberRequest:
+      type: object
+      properties:
+        role:
+          type: string
+          enum:
+          - ADMIN
+          - MANAGER
+          - OPERATOR
+          - VIEWER
+        userId:
+          type: string
+          format: uuid
+      required:
+      - role
+      - userId
+    AdjustStockRequest:
+      type: object
+      properties:
+        delta:
+          type: number
+        productId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 0
+        referenceId:
+          type: string
+          format: uuid
+        warehouseId:
+          type: string
+          format: uuid
+      required:
+      - delta
+      - productId
+      - reason
+      - warehouseId
     AuditLogPageResponse:
       type: object
-      required:
-        - content
-        - page
-        - size
-        - totalElements
-        - totalPages
-        - first
-        - last
       properties:
         content:
           type: array
           items:
-            $ref: '#/components/schemas/AuditLogResponse'
+            $ref: "#/components/schemas/AuditLogResponse"
+        first:
+          type: boolean
+        last:
+          type: boolean
         page:
           type: integer
-          description: 0-based page index
-          example: 0
+          format: int32
         size:
           type: integer
-          description: Number of elements per page
-          example: 20
+          format: int32
         totalElements:
           type: integer
           format: int64
-          description: Total matching audit records count across all pages
-          example: 42
         totalPages:
           type: integer
-          description: Total number of pages available
-          example: 3
-        first:
+          format: int32
+    AuditLogResponse:
+      type: object
+      properties:
+        action:
+          type: string
+        actorUserId:
+          type: string
+          format: uuid
+        afterState:
+          type: object
+          additionalProperties: {}
+        beforeState:
+          type: object
+          additionalProperties: {}
+        createdAt:
+          type: string
+          format: date-time
+        entityId:
+          type: string
+          format: uuid
+        entityType:
+          type: string
+        id:
+          type: string
+          format: uuid
+        metadata:
+          type: object
+          additionalProperties: {}
+        organizationId:
+          type: string
+          format: uuid
+    AuthTokenResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        availableOrganizations:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrganizationSummaryDto"
+        expiresIn:
+          type: integer
+          format: int64
+        tokenType:
+          type: string
+        user:
+          $ref: "#/components/schemas/UserSummaryDto"
+    CatalogSummary:
+      type: object
+      properties:
+        activeProductsCount:
+          type: integer
+          format: int64
+        activeWarehousesCount:
+          type: integer
+          format: int64
+    CreateOrderRequest:
+      type: object
+      properties:
+        currency:
+          type: string
+          maxLength: 3
+          minLength: 3
+        customerReference:
+          type: string
+          maxLength: 255
+          minLength: 0
+        externalOrderReference:
+          type: string
+          maxLength: 255
+          minLength: 0
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItemRequest"
+          maxItems: 100
+          minItems: 1
+      required:
+      - items
+    CreateProductRequest:
+      type: object
+      properties:
+        allowFractional:
           type: boolean
-          description: True if this is the first page
-          example: true
-        last:
+        baseUom:
+          type: string
+          maxLength: 20
+          minLength: 0
+        description:
+          type: string
+        name:
+          type: string
+          maxLength: 255
+          minLength: 0
+        reorderThreshold:
+          type: number
+          minimum: 0
+        sku:
+          type: string
+          maxLength: 100
+          minLength: 0
+      required:
+      - name
+      - sku
+    CreateReservationRequest:
+      type: object
+      properties:
+        orderId:
+          type: string
+          format: uuid
+      required:
+      - orderId
+    CreateTransferRequest:
+      type: object
+      properties:
+        destinationWarehouseId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransferItemRequest"
+          maxItems: 100
+          minItems: 1
+        notes:
+          type: string
+          maxLength: 1000
+          minLength: 0
+        sourceWarehouseId:
+          type: string
+          format: uuid
+      required:
+      - destinationWarehouseId
+      - items
+      - sourceWarehouseId
+    CreateWarehouseRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 50
+          minLength: 0
+        location:
+          type: string
+        name:
+          type: string
+          maxLength: 255
+          minLength: 0
+        priority:
+          type: integer
+          format: int32
+          minimum: 1
+      required:
+      - code
+      - name
+      - priority
+    DashboardSummaryResponse:
+      type: object
+      properties:
+        catalog:
+          $ref: "#/components/schemas/CatalogSummary"
+        generatedAt:
+          type: string
+          format: date-time
+        integrity:
+          $ref: "#/components/schemas/IntegritySummary"
+        inventory:
+          $ref: "#/components/schemas/InventorySummary"
+        orders:
+          $ref: "#/components/schemas/OrderPipelineSummary"
+        organizationId:
+          type: string
+          format: uuid
+        recentMovements:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecentMovementDto"
+        reservations:
+          $ref: "#/components/schemas/ReservationsSummary"
+    DiscrepancyPageResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscrepancyResponse"
+        limit:
+          type: integer
+          format: int32
+        offset:
+          type: integer
+          format: int32
+        totalCount:
+          type: integer
+          format: int64
+    DiscrepancyResponse:
+      type: object
+      properties:
+        assignedToUserActive:
           type: boolean
-          description: True if this is the final page
-          example: false
-
+        assignedToUserId:
+          type: string
+          format: uuid
+        consecutiveDetectionCount:
+          type: integer
+          format: int32
+        discrepancyType:
+          type: string
+          enum:
+          - DELTA_MISMATCH
+          - MISSING_BALANCE_ROW
+          - MISSING_LEDGER_ENTRIES
+        firstDetectedAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        investigationNotes:
+          type: string
+        lastDetectedAt:
+          type: string
+          format: date-time
+        lastVerifiedAt:
+          type: string
+          format: date-time
+        observedBalanceOnHand:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        observedBalanceReserved:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        observedLedgerOnHand:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        observedLedgerReserved:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        organizationId:
+          type: string
+          format: uuid
+        productId:
+          type: string
+          format: uuid
+        resolutionReason:
+          type: string
+        resolutionSource:
+          type: string
+          enum:
+          - SYSTEM
+          - HUMAN
+        resolvedAt:
+          type: string
+          format: date-time
+        resolvedByUserId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - OPEN
+          - ACKNOWLEDGED
+          - INVESTIGATING
+          - RESOLVED
+          - REJECTED
+        version:
+          type: integer
+          format: int32
+        warehouseId:
+          type: string
+          format: uuid
     ErrorResponse:
       type: object
-      required:
-        - timestamp
-        - status
-        - error
-        - message
-        - path
       properties:
+        code:
+          type:
+          - string
+          - "null"
+          example: PRODUCT_UOM_IMMUTABLE
+        details:
+          type:
+          - object
+          - "null"
+          additionalProperties: true
+        error:
+          type: string
+          example: Conflict
+        message:
+          type: string
+          example: Cannot change baseUom or allowFractional after product history
+            exists.
+        path:
+          type:
+          - string
+          - "null"
+          example: /api/products/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+        resourceId:
+          type:
+          - string
+          - "null"
+          format: uuid
+        resourceType:
+          type:
+          - string
+          - "null"
+          example: ORDER
+        status:
+          type: integer
+          format: int32
+          example: 409
         timestamp:
           type: string
           format: date-time
-          example: "2026-11-14T19:30:00Z"
-        status:
+          example: 2026-12-06T10:30:00Z
+      required:
+      - error
+      - message
+      - status
+      - timestamp
+    IntegritySummary:
+      type: object
+      properties:
+        openDiscrepanciesCount:
           type: integer
-          example: 400
-        error:
+          format: int64
+    InventoryBalanceResponse:
+      type: object
+      properties:
+        available:
           type: string
-          example: "Bad Request"
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        id:
+          type: string
+          format: uuid
+        onHand:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        organizationId:
+          type: string
+          format: uuid
+        productId:
+          type: string
+          format: uuid
+        reserved:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        updatedAt:
+          type: string
+          format: date-time
+        warehouseId:
+          type: string
+          format: uuid
+    InventorySummary:
+      type: object
+      properties:
+        outOfStockActiveProductsCount:
+          type: integer
+          format: int64
+        totalAvailable:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        totalOnHand:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        totalReserved:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+    InventoryTransactionResponse:
+      type: object
+      properties:
+        actorUserId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/LedgerEntryDto"
+        id:
+          type: string
+          format: uuid
+        notes:
+          type: string
+        organizationId:
+          type: string
+          format: uuid
+        referenceId:
+          type: string
+          format: uuid
+        referenceType:
+          type: string
+        transactionType:
+          type: string
+    LedgerEntryDto:
+      type: object
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        entryNumber:
+          type: integer
+          format: int32
+        id:
+          type: string
+          format: uuid
+        onHandDelta:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        productId:
+          type: string
+          format: uuid
+        reservedDelta:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        warehouseId:
+          type: string
+          format: uuid
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+      required:
+      - email
+      - password
+    MessageResponse:
+      type: object
+      properties:
         message:
           type: string
-          example: "Missing mandatory organization header 'X-Organization-Id'"
-        path:
+    OpeningBalanceRequest:
+      type: object
+      properties:
+        notes:
           type: string
-          example: "/api/audit-logs"
-
-paths:
-  /audit-logs:
-    get:
-      summary: Retrieve paginated tenant audit logs
-      description: >
-        Retrieves paginated, deterministic audit records strictly scoped to the caller's tenant organization.
-        Requires authenticated principal with 'audit:view' permission (held by ADMIN and MANAGER roles).
-        Rejects OPERATOR and VIEWER roles with 403 Forbidden.
-        Sort order is deterministically newest-first (ORDER BY created_at DESC, id DESC).
-      operationId: getAuditLogs
-      security:
-        - BearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationHeader'
-        - name: action
-          in: query
-          required: false
-          description: Filter by canonical audit action name (e.g. STOCK_ADJUSTED, ORDER_CREATED)
-          schema:
-            type: string
-          example: "STOCK_ADJUSTED"
-        - name: entityType
-          in: query
-          required: false
-          description: Filter by canonical entity type (e.g. INVENTORY_BALANCE, ORDER, AUTH_SESSION)
-          schema:
-            type: string
-          example: "INVENTORY_BALANCE"
-        - name: entityId
-          in: query
-          required: false
-          description: Filter by domain entity UUID
-          schema:
+        productId:
+          type: string
+          format: uuid
+        quantity:
+          type: number
+          exclusiveMinimum: 0
+        warehouseId:
+          type: string
+          format: uuid
+      required:
+      - productId
+      - quantity
+      - warehouseId
+    OrderDetailResponse:
+      type: object
+      properties:
+        actorUserId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        currency:
+          type: string
+        customerReference:
+          type: string
+        externalOrderReference:
+          type: string
+        id:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItemResponse"
+        orderNumber:
+          type: string
+        organizationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - PENDING
+          - CONFIRMED
+          - FULFILLING
+          - FULFILLED
+          - CANCELLED
+          - EXPIRED
+        totalAmount:
+          type: number
+        updatedAt:
+          type: string
+          format: date-time
+    OrderItemRequest:
+      type: object
+      properties:
+        productId:
+          type: string
+          format: uuid
+        quantity:
+          type: number
+          exclusiveMinimum: 0
+        unitPrice:
+          type: number
+      required:
+      - productId
+      - quantity
+      - unitPrice
+    OrderItemResponse:
+      type: object
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        lineNumber:
+          type: integer
+          format: int32
+        nameSnapshot:
+          type: string
+        productId:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        skuSnapshot:
+          type: string
+        unitPrice:
+          type: number
+        uomSnapshot:
+          type: string
+    OrderPipelineSummary:
+      type: object
+      properties:
+        cancelledCount:
+          type: integer
+          format: int64
+        confirmedCount:
+          type: integer
+          format: int64
+        expiredCount:
+          type: integer
+          format: int64
+        fulfilledCount:
+          type: integer
+          format: int64
+        pendingCount:
+          type: integer
+          format: int64
+    OrderResponse:
+      type: object
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        currency:
+          type: string
+        customerReference:
+          type: string
+        externalOrderReference:
+          type: string
+        id:
+          type: string
+          format: uuid
+        itemCount:
+          type: integer
+          format: int32
+        orderNumber:
+          type: string
+        organizationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - PENDING
+          - CONFIRMED
+          - FULFILLING
+          - FULFILLED
+          - CANCELLED
+          - EXPIRED
+        totalAmount:
+          type: number
+        updatedAt:
+          type: string
+          format: date-time
+    OrganizationMemberResponse:
+      type: object
+      properties:
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum:
+          - ADMIN
+          - MANAGER
+          - OPERATOR
+          - VIEWER
+        updatedAt:
+          type: string
+          format: date-time
+        userId:
+          type: string
+          format: uuid
+    OrganizationMembershipSummaryDto:
+      type: object
+      properties:
+        defaultCurrency:
+          type: string
+        organizationId:
+          type: string
+          format: uuid
+        organizationName:
+          type: string
+        role:
+          type: string
+          enum:
+          - ADMIN
+          - MANAGER
+          - OPERATOR
+          - VIEWER
+        timezone:
+          type: string
+    OrganizationSettingsResponse:
+      type: object
+      properties:
+        defaultCurrency:
+          type: string
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        timezone:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+    OrganizationSummaryDto:
+      type: object
+      properties:
+        defaultCurrency:
+          type: string
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+          - ADMIN
+          - MANAGER
+          - OPERATOR
+          - VIEWER
+        timezone:
+          type: string
+    ProductResponse:
+      type: object
+      properties:
+        active:
+          type: boolean
+        allowFractional:
+          type: boolean
+        baseUom:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        description:
+          type: string
+        hasUsageHistory:
+          type: boolean
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        normalizedSku:
+          type: string
+        organizationId:
+          type: string
+          format: uuid
+        reorderThreshold:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        sku:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+    ReceiveStockRequest:
+      type: object
+      properties:
+        notes:
+          type: string
+        productId:
+          type: string
+          format: uuid
+        quantity:
+          type: number
+          exclusiveMinimum: 0
+        referenceId:
+          type: string
+          format: uuid
+        warehouseId:
+          type: string
+          format: uuid
+      required:
+      - productId
+      - quantity
+      - warehouseId
+    RecentMovementDto:
+      type: object
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        createdByName:
+          type: string
+        referenceId:
+          type: string
+        referenceType:
+          type: string
+        transactionId:
+          type: string
+          format: uuid
+        transactionType:
+          type: string
+    ReconciliationDiscrepancy:
+      type: object
+      properties:
+        balanceOnHand:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        balanceReserved:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        discrepancyType:
+          type: string
+        ledgerOnHandSum:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        ledgerReservedSum:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        productId:
+          type: string
+          format: uuid
+        warehouseId:
+          type: string
+          format: uuid
+    ReconciliationReport:
+      type: object
+      properties:
+        discrepancies:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReconciliationDiscrepancy"
+        discrepantBalances:
+          type: integer
+          format: int32
+        matchingBalances:
+          type: integer
+          format: int32
+        organizationId:
+          type: string
+          format: uuid
+        reconciledAt:
+          type: string
+          format: date-time
+        snapshotActiveDiscrepanciesById:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/SnapshotActiveDiscrepancy"
+        snapshotActiveDiscrepanciesByPosition:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/SnapshotActiveDiscrepancy"
+        snapshotActiveDiscrepancyIds:
+          type: array
+          items:
             type: string
             format: uuid
-        - name: actorUserId
-          in: query
-          required: false
-          description: Filter by actor user UUID
-          schema:
+          uniqueItems: true
+        totalBalancesInspected:
+          type: integer
+          format: int32
+    ReconciliationReportResponse:
+      type: object
+      properties:
+        discrepancies:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReconciliationDiscrepancy"
+        discrepantBalances:
+          type: integer
+          format: int64
+        matchingBalances:
+          type: integer
+          format: int64
+        organizationId:
+          type: string
+          format: uuid
+        reconciledAt:
+          type: string
+          format: date-time
+        totalBalancesInspected:
+          type: integer
+          format: int64
+    RegisterRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+        fullName:
+          type: string
+          maxLength: 100
+          minLength: 2
+        organizationName:
+          type: string
+          maxLength: 100
+          minLength: 2
+        password:
+          type: string
+          maxLength: 100
+          minLength: 8
+      required:
+      - email
+      - fullName
+      - organizationName
+      - password
+    ReservationAllocationResponse:
+      type: object
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        orderItemId:
+          type: string
+          format: uuid
+        productId:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        warehouseId:
+          type: string
+          format: uuid
+    ReservationResponse:
+      type: object
+      properties:
+        allocations:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReservationAllocationResponse"
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - CONSUMED
+          - RELEASED
+          - EXPIRED
+        updatedAt:
+          type: string
+          format: date-time
+    ReservationsSummary:
+      type: object
+      properties:
+        activeReservationsCount:
+          type: integer
+          format: int64
+        totalReservedUnits:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+    SnapshotActiveDiscrepancy:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        lastDetectedAt:
+          type: string
+          format: date-time
+        productId:
+          type: string
+          format: uuid
+        status:
+          type: string
+        version:
+          type: integer
+          format: int32
+        warehouseId:
+          type: string
+          format: uuid
+    SwitchOrgRequest:
+      type: object
+      properties:
+        targetOrganizationId:
+          type: string
+          format: uuid
+      required:
+      - targetOrganizationId
+    SwitchOrgResponse:
+      type: object
+      properties:
+        defaultCurrency:
+          type: string
+        organizationId:
+          type: string
+          format: uuid
+        organizationName:
+          type: string
+        permissions:
+          type: array
+          items:
             type: string
-            format: uuid
-        - name: startDate
-          in: query
-          required: false
-          description: Start of date range (ISO-8601 timestamp)
-          schema:
-            type: string
-            format: date-time
-        - name: fromDate
-          in: query
-          required: false
-          description: Alias for startDate
-          schema:
-            type: string
-            format: date-time
-        - name: endDate
-          in: query
-          required: false
-          description: End of date range (ISO-8601 timestamp)
-          schema:
-            type: string
-            format: date-time
-        - name: toDate
-          in: query
-          required: false
-          description: Alias for endDate
-          schema:
-            type: string
-            format: date-time
-        - name: page
-          in: query
-          required: false
-          description: 0-based page index (must be >= 0)
-          schema:
-            type: integer
-            minimum: 0
-            default: 0
-        - name: size
-          in: query
-          required: false
-          description: Number of items per page (must be between 1 and 100)
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
-      responses:
-        '200':
-          description: Paginated audit log records successfully retrieved
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuditLogPageResponse'
-        '400':
-          description: Invalid request parameters (missing X-Organization-Id, invalid UUID, startDate > endDate, page < 0, size not in 1..100)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Unauthenticated request (missing or invalid Bearer JWT)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: Forbidden (caller lacks 'audit:view' permission, or holds no active membership in target organization)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          uniqueItems: true
+        role:
+          type: string
+          enum:
+          - ADMIN
+          - MANAGER
+          - OPERATOR
+          - VIEWER
+        timezone:
+          type: string
+    TransferItemRequest:
+      type: object
+      properties:
+        productId:
+          type: string
+          format: uuid
+        quantity:
+          type: number
+          exclusiveMinimum: 0
+      required:
+      - productId
+      - quantity
+    TransferItemResponse:
+      type: object
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        productId:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+    TransferResponse:
+      type: object
+      properties:
+        actorUserId:
+          type: string
+          format: uuid
+        completedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        destinationWarehouseId:
+          type: string
+          format: uuid
+        id:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransferItemResponse"
+        notes:
+          type: string
+        organizationId:
+          type: string
+          format: uuid
+        sourceWarehouseId:
+          type: string
+          format: uuid
+        transactionId:
+          type: string
+          format: uuid
+    UpdateDiscrepancyRequest:
+      type: object
+      properties:
+        assignedToUserId:
+          type: string
+          format: uuid
+        investigationNotes:
+          type: string
+        resolutionReason:
+          type: string
+        status:
+          type: string
+          enum:
+          - OPEN
+          - ACKNOWLEDGED
+          - INVESTIGATING
+          - RESOLVED
+          - REJECTED
+        version:
+          type: integer
+          format: int32
+      required:
+      - version
+    UpdateMemberRoleRequest:
+      type: object
+      properties:
+        role:
+          type: string
+          enum:
+          - ADMIN
+          - MANAGER
+          - OPERATOR
+          - VIEWER
+      required:
+      - role
+    UpdateOrganizationSettingsRequest:
+      type: object
+      properties:
+        defaultCurrency:
+          type: string
+          maxLength: 3
+          minLength: 3
+        timezone:
+          type: string
+          maxLength: 64
+          minLength: 0
+      required:
+      - defaultCurrency
+      - timezone
+    UpdateProductRequest:
+      type: object
+      properties:
+        allowFractional:
+          type: boolean
+        baseUom:
+          type: string
+          maxLength: 20
+          minLength: 0
+        description:
+          type: string
+        name:
+          type: string
+          maxLength: 255
+          minLength: 0
+        reorderThreshold:
+          type: number
+          minimum: 0
+      required:
+      - name
+    UpdateWarehouseRequest:
+      type: object
+      properties:
+        location:
+          type: string
+        name:
+          type: string
+          maxLength: 255
+          minLength: 0
+        priority:
+          type: integer
+          format: int32
+          minimum: 1
+      required:
+      - name
+      - priority
+    UserMeResponse:
+      type: object
+      properties:
+        active:
+          type: boolean
+        email:
+          type: string
+        fullName:
+          type: string
+        id:
+          type: string
+          format: uuid
+        memberships:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrganizationMembershipSummaryDto"
+    UserSummaryDto:
+      type: object
+      properties:
+        active:
+          type: boolean
+        email:
+          type: string
+        fullName:
+          type: string
+        id:
+          type: string
+          format: uuid
+    WarehouseDashboardResponse:
+      type: object
+      properties:
+        active:
+          type: boolean
+        generatedAt:
+          type: string
+          format: date-time
+        integrity:
+          $ref: "#/components/schemas/IntegritySummary"
+        inventory:
+          $ref: "#/components/schemas/WarehouseInventorySummary"
+        organizationId:
+          type: string
+          format: uuid
+        recentMovements:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecentMovementDto"
+        reservations:
+          $ref: "#/components/schemas/WarehouseReservationsSummary"
+        warehouseCode:
+          type: string
+        warehouseId:
+          type: string
+          format: uuid
+        warehouseName:
+          type: string
+    WarehouseInventorySummary:
+      type: object
+      properties:
+        outOfStockProductsCount:
+          type: integer
+          format: int64
+        totalAvailable:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        totalOnHand:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+        totalReserved:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+    WarehouseReservationsSummary:
+      type: object
+      properties:
+        activeAllocationsCount:
+          type: integer
+          format: int64
+        totalAllocatedUnits:
+          type: string
+          format: decimal
+          description: "Canonical plain decimal string (NUMERIC(19,4), up to 15 integer\
+            \ digits and 4 fractional digits without scientific notation)."
+          example: "12.5"
+          pattern: "^-?(0|[1-9]\\d{0,14})(\\.\\d{1,4})?$"
+    WarehouseResponse:
+      type: object
+      properties:
+        active:
+          type: boolean
+        code:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        location:
+          type: string
+        name:
+          type: string
+        normalizedCode:
+          type: string
+        organizationId:
+          type: string
+          format: uuid
+        priority:
+          type: integer
+          format: int32
+        updatedAt:
+          type: string
+          format: date-time
+  securitySchemes:
+    BearerAuth:
+      bearerFormat: JWT
+      description: "Stateless HS256 JWT access token issued by /api/auth/login, /api/auth/register,\
+        \ /api/auth/demo-login, or /api/auth/refresh."
+      scheme: bearer
+      type: http
+    RefreshCookieAuth:
+      description: Opaque single-use HttpOnly refresh token cookie (named 'stockguard_refresh'
+        in local dev profile) consumed exclusively by /api/auth/refresh and /api/auth/logout.
+      in: cookie
+      name: __Secure-stockguard_refresh
+      type: apiKey

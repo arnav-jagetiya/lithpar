@@ -12,6 +12,12 @@ import com.stockguard.security.service.AuthenticationService;
 import com.stockguard.security.service.TenantMembershipValidator;
 import com.stockguard.security.service.UserContextQueryService;
 import com.stockguard.security.util.RefreshTokenCookieHelper;
+import com.stockguard.shared.openapi.StockGuardOpenApiConfig.MessageResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -41,6 +47,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/auth")
 @Profile("!test")
+@Tag(name = "Authentication", description = "Session lifecycle, registration, public demo login, and organization context switching")
 public class AuthController {
 
     private static final Logger log = LoggerFactory.getLogger(AuthController.class);
@@ -89,6 +96,10 @@ public class AuthController {
      * and returns the access JWT.
      */
     @PostMapping("/login")
+    @Operation(summary = "Authenticate user credentials", responses = {
+            @ApiResponse(responseCode = "200", description = "Authenticated session and access JWT returned",
+                    content = @Content(schema = @Schema(implementation = AuthTokenResponse.class)))
+    })
     public ResponseEntity<?> login(
             @Valid @RequestBody LoginRequest request,
             HttpServletRequest servletRequest
@@ -147,6 +158,10 @@ public class AuthController {
      * Creates new user, primary organization, ADMIN membership, session, and returns auth response.
      */
     @PostMapping("/register")
+    @Operation(summary = "Self-service organization and admin registration", responses = {
+            @ApiResponse(responseCode = "201", description = "Organization, initial admin user, and session created",
+                    content = @Content(schema = @Schema(implementation = AuthTokenResponse.class)))
+    })
     public ResponseEntity<?> register(
             @Valid @RequestBody RegisterRequest request,
             HttpServletRequest servletRequest
@@ -205,6 +220,10 @@ public class AuthController {
      * Guarded by public-demo.enabled property and rate-limited.
      */
     @PostMapping("/demo-login")
+    @Operation(summary = "Authenticate read-only public demo visitor", responses = {
+            @ApiResponse(responseCode = "200", description = "Read-only demo session issued",
+                    content = @Content(schema = @Schema(implementation = AuthTokenResponse.class)))
+    })
     public ResponseEntity<?> demoLogin(HttpServletRequest servletRequest) {
         if (securityProperties == null || securityProperties.getPublicDemo() == null || !securityProperties.getPublicDemo().isEnabled()) {
             securityAuditLog.warn("Demo login rejected: public demo is disabled (IP: {})", servletRequest.getRemoteAddr());
@@ -271,6 +290,10 @@ public class AuthController {
      * Rotates a single-use opaque refresh token read from the HttpOnly cookie.
      */
     @PostMapping("/refresh")
+    @Operation(summary = "Rotate single-use refresh cookie and issue new access JWT", responses = {
+            @ApiResponse(responseCode = "200", description = "Rotated refresh cookie and new access JWT issued",
+                    content = @Content(schema = @Schema(implementation = AuthTokenResponse.class)))
+    })
     public ResponseEntity<?> refresh(HttpServletRequest servletRequest) {
         Optional<String> rawTokenOpt = cookieHelper.extractRefreshToken(servletRequest);
         if (rawTokenOpt.isEmpty()) {
@@ -328,6 +351,10 @@ public class AuthController {
      * Terminates an active session and clears the refresh cookie.
      */
     @PostMapping("/logout")
+    @Operation(summary = "Revoke active session and clear refresh cookie", responses = {
+            @ApiResponse(responseCode = "200", description = "Session revoked and refresh cookie cleared",
+                    content = @Content(schema = @Schema(implementation = MessageResponse.class)))
+    })
     public ResponseEntity<?> logout(
             HttpServletRequest servletRequest,
             @AuthenticationPrincipal StockGuardPrincipal principal
@@ -367,6 +394,10 @@ public class AuthController {
      * Returns the current authenticated user's profile and active organization memberships.
      */
     @GetMapping("/me")
+    @Operation(summary = "Get current authenticated user and organization memberships", responses = {
+            @ApiResponse(responseCode = "200", description = "Current authenticated user profile",
+                    content = @Content(schema = @Schema(implementation = UserMeResponse.class)))
+    })
     public ResponseEntity<?> getCurrentUser(@AuthenticationPrincipal StockGuardPrincipal principal) {
         if (principal == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -386,6 +417,10 @@ public class AuthController {
      * Switches the active organization context for the client tab.
      */
     @PostMapping("/switch-org")
+    @Operation(summary = "Switch active tenant organization context", responses = {
+            @ApiResponse(responseCode = "200", description = "Active organization role, settings, and permissions returned",
+                    content = @Content(schema = @Schema(implementation = SwitchOrgResponse.class)))
+    })
     public ResponseEntity<?> switchOrganization(
             @AuthenticationPrincipal StockGuardPrincipal principal,
             @Valid @RequestBody SwitchOrgRequest request

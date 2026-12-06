@@ -7,6 +7,11 @@ import com.stockguard.order.dto.OrderResponse;
 import com.stockguard.order.service.OrderService;
 import com.stockguard.security.context.OrganizationContext;
 import com.stockguard.security.context.OrganizationContextHolder;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +23,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/orders")
+@Tag(name = "Orders", description = "Customer order pipeline and lifecycle state transitions")
 public class OrderController {
 
     private final OrderService orderService;
@@ -28,6 +34,10 @@ public class OrderController {
 
     @PostMapping
     @PreAuthorize("hasAuthority('order:create')")
+    @Operation(summary = "Create customer order with immutable UOM snapshots", responses = {
+            @ApiResponse(responseCode = "201", description = "Order created in PENDING state",
+                    content = @Content(schema = @Schema(implementation = OrderDetailResponse.class)))
+    })
     public ResponseEntity<?> createOrder(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody CreateOrderRequest request,
@@ -72,6 +82,10 @@ public class OrderController {
 
     @PostMapping("/{orderId}/confirm")
     @PreAuthorize("hasAuthority('order:confirm')")
+    @Operation(summary = "Confirm order and lock reservation for fulfillment", responses = {
+            @ApiResponse(responseCode = "200", description = "Order confirmed",
+                    content = @Content(schema = @Schema(implementation = OrderDetailResponse.class)))
+    })
     public ResponseEntity<?> confirmOrder(
             @PathVariable UUID orderId,
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
@@ -88,6 +102,10 @@ public class OrderController {
 
     @PostMapping("/{orderId}/cancel")
     @PreAuthorize("hasAuthority('order:cancel')")
+    @Operation(summary = "Cancel order and release active reservation", responses = {
+            @ApiResponse(responseCode = "200", description = "Order cancelled",
+                    content = @Content(schema = @Schema(implementation = OrderDetailResponse.class)))
+    })
     public ResponseEntity<?> cancelOrder(
             @PathVariable UUID orderId,
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
@@ -104,6 +122,10 @@ public class OrderController {
 
     @PostMapping("/{orderId}/fulfill")
     @PreAuthorize("hasAuthority('order:fulfill')")
+    @Operation(summary = "Fulfill confirmed order and deduct reserved stock", responses = {
+            @ApiResponse(responseCode = "200", description = "Order fulfilled and stock deducted",
+                    content = @Content(schema = @Schema(implementation = OrderDetailResponse.class)))
+    })
     public ResponseEntity<?> fulfillOrder(
             @PathVariable UUID orderId,
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,

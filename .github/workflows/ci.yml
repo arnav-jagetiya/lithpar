@@ -41,6 +41,7 @@ jobs:
         run: chmod +x mvnw
 
       - name: Run Backend Clean Verification & Test Suite
+        # Executes all unit, Testcontainers integration, architecture, and OpenApiContractTest drift checks
         run: ./mvnw clean verify -B
         env:
           SPRING_PROFILES_ACTIVE: test

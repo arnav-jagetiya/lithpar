@@ -7,6 +7,12 @@ import com.stockguard.organization.exception.CannotDemoteLastAdminException;
 import com.stockguard.organization.service.OrganizationMembershipService;
 import com.stockguard.security.context.OrganizationContext;
 import com.stockguard.security.context.OrganizationContextHolder;
+import com.stockguard.shared.openapi.StockGuardOpenApiConfig.MessageResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -27,6 +33,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/organizations/current")
 @Profile("!test")
+@Tag(name = "Organization Memberships", description = "Tenant role memberships, role assignment, and member deactivation")
 public class OrganizationMembershipController {
 
     private final OrganizationMembershipService membershipService;
@@ -45,6 +52,9 @@ public class OrganizationMembershipController {
 
     @PostMapping("/members")
     @PreAuthorize("hasAuthority('membership:manage')")
+    @Operation(summary = "Add member to current organization", responses = {
+            @ApiResponse(responseCode = "201", description = "Organization membership created")
+    })
     public ResponseEntity<OrganizationMemberResponse> addMember(
             @Valid @RequestBody AddMemberRequest request
     ) {
@@ -76,6 +86,10 @@ public class OrganizationMembershipController {
 
     @DeleteMapping("/members/{targetUserId}")
     @PreAuthorize("hasAuthority('membership:manage')")
+    @Operation(summary = "Deactivate member in current organization", responses = {
+            @ApiResponse(responseCode = "200", description = "Member deactivated",
+                    content = @Content(schema = @Schema(implementation = MessageResponse.class)))
+    })
     public ResponseEntity<?> deactivateMember(@PathVariable UUID targetUserId) {
         OrganizationContext context = OrganizationContextHolder.requireContext();
         membershipService.deactivateMember(context.organizationId(), context.userId(), targetUserId);

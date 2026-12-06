@@ -7,6 +7,7 @@ import com.stockguard.audit.dto.AuditLogResponse;
 import com.stockguard.audit.service.AuditLogService;
 import com.stockguard.security.context.OrganizationContext;
 import com.stockguard.security.context.OrganizationContextHolder;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.context.annotation.Profile;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
@@ -27,6 +28,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/audit-logs")
 @Profile("!test")
+@Tag(name = "Audit Logs", description = "Immutable append-only audit trail query and filtering")
 public class AuditLogController {
 
     private final AuditLogService auditLogService;

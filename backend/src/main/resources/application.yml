@@ -45,6 +45,14 @@ server:
   port: ${PORT:8080}
   shutdown: graceful
 
+springdoc:
+  api-docs:
+    enabled: false
+  paths-to-match:
+    - /api/**
+  default-produces-media-type: application/json
+  writer-with-order-by-keys: true
+
 management:
   endpoints:
     web:

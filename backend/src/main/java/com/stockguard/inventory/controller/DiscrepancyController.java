@@ -13,6 +13,11 @@ import com.stockguard.security.context.OrganizationContextHolder;
 import com.stockguard.shared.idempotency.IdempotencyService;
 import com.stockguard.shared.idempotency.OperationOutcome;
 import com.stockguard.shared.transaction.RetryableTransactionExecutor;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Profile;
@@ -30,6 +35,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/inventory/reconciliation")
 @Profile("!test")
+@Tag(name = "Reconciliation & Discrepancies", description = "On-demand ledger-vs-balance reconciliation sweeps and optimistic-locked discrepancy triage")
 public class DiscrepancyController {
 
     private static final String SCOPE_RECONCILIATION_TRIGGER = "INVENTORY_RECONCILIATION_TRIGGER";
@@ -56,6 +62,10 @@ public class DiscrepancyController {
      */
     @PostMapping("/trigger")
     @PreAuthorize("hasAuthority('inventory:reconcile')")
+    @Operation(summary = "Trigger an on-demand tenant reconciliation sweep", responses = {
+            @ApiResponse(responseCode = "200", description = "Reconciliation sweep summary and discrepant pairs",
+                    content = @Content(schema = @Schema(implementation = ReconciliationReportResponse.class)))
+    })
     public ResponseEntity<?> triggerReconciliation(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
             HttpServletRequest httpRequest

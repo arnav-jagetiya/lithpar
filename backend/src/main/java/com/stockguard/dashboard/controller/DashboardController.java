@@ -5,6 +5,7 @@ import com.stockguard.dashboard.dto.WarehouseDashboardResponse;
 import com.stockguard.dashboard.service.DashboardService;
 import com.stockguard.security.context.OrganizationContext;
 import com.stockguard.security.context.OrganizationContextHolder;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -26,6 +27,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/dashboard")
 @Profile("!test")
+@Tag(name = "Dashboard", description = "Operational KPI summaries and warehouse drilldown aggregates")
 public class DashboardController {
 
     private final DashboardService dashboardService;

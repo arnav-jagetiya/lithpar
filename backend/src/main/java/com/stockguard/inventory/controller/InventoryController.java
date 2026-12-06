@@ -10,6 +10,11 @@ import com.stockguard.inventory.service.InventoryReconciliationService;
 import com.stockguard.inventory.service.InventoryService;
 import com.stockguard.security.context.OrganizationContext;
 import com.stockguard.security.context.OrganizationContextHolder;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Profile;
@@ -23,6 +28,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/inventory")
 @Profile("!test")
+@Tag(name = "Inventory & Ledger", description = "Multi-warehouse stock balances, double-entry ledger movements, and live reconciliation reads")
 public class InventoryController {
 
     private final InventoryService inventoryService;
@@ -68,6 +74,10 @@ public class InventoryController {
 
     @PostMapping("/opening-balances")
     @PreAuthorize("hasAuthority('inventory:receive')")
+    @Operation(summary = "Record initial opening stock balance", responses = {
+            @ApiResponse(responseCode = "201", description = "Opening balance ledger transaction recorded",
+                    content = @Content(schema = @Schema(implementation = InventoryTransactionResponse.class)))
+    })
     public ResponseEntity<?> recordOpeningBalance(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody OpeningBalanceRequest request,
@@ -84,6 +94,10 @@ public class InventoryController {
 
     @PostMapping("/receipts")
     @PreAuthorize("hasAuthority('inventory:receive')")
+    @Operation(summary = "Receive incoming stock into a warehouse", responses = {
+            @ApiResponse(responseCode = "201", description = "Receipt ledger transaction recorded",
+                    content = @Content(schema = @Schema(implementation = InventoryTransactionResponse.class)))
+    })
     public ResponseEntity<?> receiveStock(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody ReceiveStockRequest request,
@@ -100,6 +114,10 @@ public class InventoryController {
 
     @PostMapping("/adjustments")
     @PreAuthorize("hasAuthority('inventory:adjust')")
+    @Operation(summary = "Apply audited cycle-count stock adjustment delta", responses = {
+            @ApiResponse(responseCode = "201", description = "Adjustment ledger transaction recorded",
+                    content = @Content(schema = @Schema(implementation = InventoryTransactionResponse.class)))
+    })
     public ResponseEntity<?> adjustStock(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody AdjustStockRequest request,

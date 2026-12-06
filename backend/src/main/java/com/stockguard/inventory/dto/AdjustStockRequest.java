@@ -1,5 +1,6 @@
 package com.stockguard.inventory.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -28,6 +29,7 @@ public record AdjustStockRequest(
         this(productId, warehouseId, BigDecimal.valueOf(delta), reason, referenceId);
     }
 
+    @Schema(hidden = true)
     @AssertTrue(message = "Adjustment delta must not be zero")
     public boolean isNonZeroDelta() {
         return delta != null && delta.compareTo(BigDecimal.ZERO) != 0;
