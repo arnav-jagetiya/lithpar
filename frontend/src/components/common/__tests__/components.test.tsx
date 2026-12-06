@@ -73,20 +73,30 @@ describe('Common Component Library', () => {
     expect(onAction).toHaveBeenCalledTimes(1);
   });
 
-  it('renders Modal and responds to close trigger', () => {
+  it('renders Modal with dialog ARIA attributes and responds to Escape, close button, and backdrop clicks', () => {
     const handleClose = vi.fn();
-    render(
-      <Modal isOpen={true} onClose={handleClose} title="Triage Discrepancy">
+    const { container } = render(
+      <Modal isOpen={true} onClose={handleClose} title="Triage Discrepancy" description="Verify inventory lock">
         <p>Modal Body Content</p>
       </Modal>
     );
 
-    expect(screen.getByText('Triage Discrepancy')).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    const heading = screen.getByText('Triage Discrepancy');
+    const desc = screen.getByText('Verify inventory lock');
+    expect(dialog).toHaveAttribute('aria-labelledby', heading.id);
+    expect(dialog).toHaveAttribute('aria-describedby', desc.id);
     expect(screen.getByText('Modal Body Content')).toBeInTheDocument();
 
     // Trigger escape key
     fireEvent.keyDown(window, { key: 'Escape', code: 'Escape' });
-    expect(handleClose).toHaveBeenCalled();
+    // Trigger accessible close button
+    fireEvent.click(screen.getByRole('button', { name: 'Close modal' }));
+    // Trigger backdrop click
+    const backdrop = container.querySelector('[aria-hidden="true"]');
+    if (backdrop) fireEvent.click(backdrop);
+    expect(handleClose).toHaveBeenCalledTimes(3);
   });
 
   it('renders ConfirmDialog and responds to confirm and cancel', () => {

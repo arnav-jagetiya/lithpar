@@ -6,6 +6,7 @@ import * as warehousesApi from '../../../api/warehouses';
 import * as productsApi from '../../../api/products';
 import { AuthContext, type AuthContextType } from '../../../context/AuthContext';
 import { ToastProvider } from '../../../context/ToastContext';
+import { ApiError } from '../../../api/client';
 import type { Transfer } from '../../../types/transfer';
 import type { Warehouse } from '../../../types/warehouse';
 import type { Product } from '../../../types/product';
@@ -256,5 +257,72 @@ describe('TransfersPage Modal & Duplicate Item Prevention', () => {
       expect(screen.getByText('Source and destination warehouse cannot be identical.')).toBeInTheDocument();
     });
     expect(transfersApi.executeTransferApi).not.toHaveBeenCalled();
+  });
+
+  it('reuses payload-bound key on unchanged retry, rotates on edit/reopen/409, and renders 410 recovery link', async () => {
+    vi.mocked(transfersApi.executeTransferApi)
+      .mockRejectedValueOnce(new Error('Transient network failure'))
+      .mockRejectedValueOnce(
+        new ApiError(409, 'Conflict', {
+          status: 409,
+          code: 'IDEMPOTENCY_KEY_CONFLICT',
+          message: 'Key conflict',
+        })
+      )
+      .mockRejectedValueOnce(
+        new ApiError(410, 'Expired', {
+          status: 410,
+          code: 'IDEMPOTENCY_RECORD_EXPIRED',
+          message: 'Expired',
+          resourceType: 'TRANSFER',
+          resourceId: 'tx-old-9',
+        })
+      )
+      .mockResolvedValue(mockTransfers[0]);
+
+    renderTransfersPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Execute Transfer')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Execute Transfer'));
+    fireEvent.change(screen.getByLabelText('Quantity for line 1'), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Execute Relocation' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Transient network failure')).toBeInTheDocument();
+    });
+
+    // Unchanged retry reuses exact same Idempotency-Key; receives 409 conflict & clears ref
+    fireEvent.click(screen.getByRole('button', { name: 'Execute Relocation' }));
+    await waitFor(() => {
+      expect(screen.getByText(/conflicted with an earlier payload/i)).toBeInTheDocument();
+    });
+
+    const keyCall1 = vi.mocked(transfersApi.executeTransferApi).mock.calls[0][1];
+    const keyCall2 = vi.mocked(transfersApi.executeTransferApi).mock.calls[1][1];
+    expect(keyCall2).toBe(keyCall1);
+
+    // Next attempt rotates key and renders 410 recovery banner pointing to /app/transfers
+    fireEvent.click(screen.getByRole('button', { name: 'Execute Relocation' }));
+    await waitFor(() => {
+      expect(screen.getByText(/ID: tx-old-9/i)).toBeInTheDocument();
+      expect(screen.getByText(/Verify Existing Record/i)).toHaveAttribute('href', '/app/transfers');
+    });
+
+    const keyCall3 = vi.mocked(transfersApi.executeTransferApi).mock.calls[2][1];
+    expect(keyCall3).not.toBe(keyCall1);
+
+    // Closing and reopening modal resets key and clears errors cleanly
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByText('Execute Transfer'));
+    expect(screen.queryByText(/ID: tx-old-9/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Execute Relocation' }));
+    await waitFor(() => {
+      expect(transfersApi.executeTransferApi).toHaveBeenCalledTimes(4);
+    });
+    const keyCall4 = vi.mocked(transfersApi.executeTransferApi).mock.calls[3][1];
+    expect(keyCall4).not.toBe(keyCall3);
   });
 });

@@ -5,6 +5,9 @@ import { releaseOrderReservationApi, releaseReservationApi } from '../reservatio
 import { activateProductApi } from '../products';
 import { activateWarehouseApi } from '../warehouses';
 import { getOrganizationSettingsApi, updateOrganizationSettingsApi } from '../organizations';
+import { triggerReconciliationApi } from '../reconciliation';
+import { executeTransferApi } from '../transfers';
+import { receiveStockApi, adjustStockApi, initializeOpeningBalanceApi } from '../inventory';
 import {
   resolvePayloadBoundKey,
   resetPayloadBoundKey,
@@ -77,8 +80,16 @@ describe('M6 API contracts, idempotency keys & structured error parsing', () => 
     await activateWarehouseApi('wh-1');
     await getOrganizationSettingsApi();
     await updateOrganizationSettingsApi({ defaultCurrency: 'INR', timezone: 'Asia/Kolkata' });
+    await triggerReconciliationApi('custom-sweep-key');
+    await executeTransferApi(
+      { sourceWarehouseId: 'wh-1', destinationWarehouseId: 'wh-2', items: [{ productId: 'prod-1', quantity: '2' }] },
+      'custom-transfer-key'
+    );
+    await receiveStockApi({ productId: 'prod-1', warehouseId: 'wh-1', quantity: '5' }, 'custom-receive-key');
+    await adjustStockApi({ productId: 'prod-1', warehouseId: 'wh-1', delta: '-1', reason: 'Cycle count' }, 'custom-adjust-key');
+    await initializeOpeningBalanceApi({ productId: 'prod-1', warehouseId: 'wh-1', quantity: '10' }, 'custom-opening-key');
 
-    expect(fetchMock).toHaveBeenCalledTimes(8);
+    expect(fetchMock).toHaveBeenCalledTimes(13);
     const headerOf = (callIdx: number, header: string) => {
       const init = fetchMock.mock.calls[callIdx]?.[1] as RequestInit | undefined;
       return init?.headers instanceof Headers ? init.headers.get(header) : undefined;
@@ -94,6 +105,13 @@ describe('M6 API contracts, idempotency keys & structured error parsing', () => 
     expect(fetchMock.mock.calls[5][0]).toBe('/api/warehouses/wh-1/activate');
     expect(fetchMock.mock.calls[6][0]).toBe('/api/organizations/current/settings');
     expect(fetchMock.mock.calls[7][1]?.method).toBe('PATCH');
+    expect(headerOf(8, 'Idempotency-Key')).toBe('custom-sweep-key');
+    expect(fetchMock.mock.calls[8][0]).toBe('/api/inventory/reconciliation/trigger');
+    expect(headerOf(9, 'Idempotency-Key')).toBe('custom-transfer-key');
+    expect(fetchMock.mock.calls[9][0]).toBe('/api/transfers');
+    expect(headerOf(10, 'Idempotency-Key')).toBe('custom-receive-key');
+    expect(headerOf(11, 'Idempotency-Key')).toBe('custom-adjust-key');
+    expect(headerOf(12, 'Idempotency-Key')).toBe('custom-opening-key');
   });
 
   it('reuses payload-bound Idempotency-Key on identical retries, rotates on edits or 409 conflict, and resolves 410 recovery paths', () => {

@@ -201,4 +201,34 @@ describe('ReconciliationPage Sweep Idempotency, BigInt Math & Triage', () => {
       });
     });
   });
+
+  it('displays optimistic-lock conflict error and keeps triage modal open when updateDiscrepancyApi returns 409', async () => {
+    vi.mocked(reconciliationApi.updateDiscrepancyApi).mockRejectedValueOnce(
+      new ApiError(409, 'Version mismatch: discrepancy was modified concurrently by another operator.', {
+        status: 409,
+        code: 'OPTIMISTIC_LOCK_CONFLICT',
+        message: 'Version mismatch: discrepancy was modified concurrently by another operator.',
+      })
+    );
+
+    render(
+      <AuthContext.Provider value={mockAuthContext}>
+        <ToastProvider>
+          <ReconciliationPage />
+        </ToastProvider>
+      </AuthContext.Provider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('SKU-CHEM-01 — Catalyst Solution')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Triage' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Triage Decision' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.getByText(/Version mismatch: discrepancy was modified concurrently/i)).toBeInTheDocument();
+    });
+  });
 });

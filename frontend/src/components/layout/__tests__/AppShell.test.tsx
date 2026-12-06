@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -96,9 +96,13 @@ describe('AppShell Layout & Demo Banner', () => {
     expect(screen.queryByTestId('demo-visitor-banner')).not.toBeInTheDocument();
   });
 
-  it('hides Audit Trail from VIEWER sidebar, blocks unauthorized /app/audit-logs navigation, and remounts Outlet on tenant switch', () => {
+  it('hides Audit Trail from VIEWER sidebar, blocks unauthorized /app/audit-logs navigation without invoking child APIs, allows OrgSwitcher tenant switch, and remounts Outlet', async () => {
+    const onProtectedFetch = vi.fn();
     const StatefulProbe: React.FC = () => {
       const [count, setCount] = useState(0);
+      useEffect(() => {
+        onProtectedFetch();
+      }, []);
       return (
         <div>
           <span data-testid="probe-count">count:{count}</span>
@@ -139,7 +143,9 @@ describe('AppShell Layout & Demo Banner', () => {
     expect(screen.queryByText('Audit Trail')).not.toBeInTheDocument();
     expect(screen.getByText('Access Restricted')).toBeInTheDocument();
     expect(screen.queryByTestId('probe-count')).not.toBeInTheDocument();
+    expect(onProtectedFetch).not.toHaveBeenCalled();
 
+    const switchOrganization = vi.fn().mockResolvedValue(undefined);
     const adminOrg1Auth = createMockAuth({
       organizations: [
         { id: 'org-1', name: 'Acme Logistics', role: 'ADMIN' },
@@ -147,6 +153,7 @@ describe('AppShell Layout & Demo Banner', () => {
       ],
       currentOrg: { id: 'org-1', name: 'Acme Logistics', role: 'ADMIN' },
       permissions: new Set(['dashboard:view', 'audit:view']),
+      switchOrganization,
       hasPermission: () => true,
     });
 
@@ -172,9 +179,15 @@ describe('AppShell Layout & Demo Banner', () => {
     );
 
     expect(screen.getByText('Audit Trail')).toBeInTheDocument();
+    expect(onProtectedFetch).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('probe-count')).toHaveTextContent('count:0');
     fireEvent.click(screen.getByRole('button', { name: 'Increment Probe' }));
     expect(screen.getByTestId('probe-count')).toHaveTextContent('count:1');
+
+    // Exercise OrgSwitcher dropdown selection
+    fireEvent.click(screen.getByRole('button', { name: /Acme Logistics/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Beta Corp/i }));
+    expect(switchOrganization).toHaveBeenCalledWith('org-2');
 
     // Switching organization must remount Outlet and clear stale page component state
     const adminOrg2Auth = createMockAuth({
