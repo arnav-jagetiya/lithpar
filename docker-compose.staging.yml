@@ -44,11 +44,13 @@ services:
       STOCKGUARD_MONITORING_SCRAPER_USERNAME: ${STOCKGUARD_MONITORING_SCRAPER_USERNAME:-stockguard-prometheus}
       STOCKGUARD_MONITORING_SCRAPER_PASSWORD: ${PROMETHEUS_SCRAPER_SECRET}
       PROMETHEUS_SCRAPER_SECRET: ${PROMETHEUS_SCRAPER_SECRET}
+      MANAGEMENT_ADDRESS: ${STAGING_MANAGEMENT_ADDRESS:-172.31.0.10}
       LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY: ${LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY:-INFO}
     networks:
-      - stockguard-public
-      - stockguard-app-db
-      - stockguard-monitoring
+      stockguard-public: {}
+      stockguard-app-db: {}
+      stockguard-monitoring:
+        ipv4_address: 172.31.0.10
 
   # ----------------------------------------------------------------------------
   # 3. Nginx Reverse Proxy & Frontend SPA Server (Staging Instance)
@@ -76,6 +78,17 @@ services:
     networks:
       - stockguard-monitoring
 
+  # ----------------------------------------------------------------------------
+  # 5. Prometheus Alertmanager (Staging Instance)
+  # ----------------------------------------------------------------------------
+  alertmanager:
+    container_name: stockguard-staging-alertmanager
+    volumes:
+      - ./prometheus/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - stockguard-alertmanager-data:/alertmanager
+    networks:
+      - stockguard-monitoring
+
 # ------------------------------------------------------------------------------
 # Staging Isolated Network Topology (Subnet 172.29.0.0/24)
 # ------------------------------------------------------------------------------
@@ -96,6 +109,11 @@ networks:
     name: stockguard-staging-monitoring
     driver: bridge
     internal: true
+    ipam:
+      driver: default
+      config:
+        - subnet: 172.31.0.0/24
+          gateway: 172.31.0.1
 
 # ------------------------------------------------------------------------------
 # Staging Persistent Volume Storage (Strictly Isolated Names)
@@ -105,3 +123,5 @@ volumes:
     name: stockguard-staging-postgres-data
   stockguard-prometheus-data:
     name: stockguard-staging-prometheus-data
+  stockguard-alertmanager-data:
+    name: stockguard-staging-alertmanager-data

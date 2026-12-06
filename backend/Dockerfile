@@ -1,6 +1,6 @@
 # ==============================================================================
 # STOCKGUARD — Backend Multi-Stage Production Dockerfile
-# Java 21 + Spring Boot 3.4.3 + Eclipse Temurin Alpine
+# Java 21 + Spring Boot 4.1.2 + Eclipse Temurin Alpine
 # ==============================================================================
 
 # Stage 1: Build & Package
@@ -46,6 +46,6 @@ EXPOSE 8081
 
 # Container healthcheck querying actuator liveness probe on management port
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:8081/actuator/health/liveness || exit 1
+  CMD sh -c 'wget --no-verbose --tries=1 --spider "http://${MANAGEMENT_ADDRESS:-127.0.0.1}:${MANAGEMENT_PORT:-8081}/actuator/health/liveness" || exit 1'
 
 ENTRYPOINT ["java", "-jar", "app.jar"]

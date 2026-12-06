@@ -38,7 +38,7 @@ services:
           memory: 1024M
 
   # ----------------------------------------------------------------------------
-  # 2. Spring Boot 3 Backend Application
+  # 2. Spring Boot 4 Backend Application
   # Connects to:
   # - stockguard-public (for Nginx reverse proxy to forward /api/ requests)
   # - stockguard-app-db (to communicate with PostgreSQL database)
@@ -67,6 +67,7 @@ services:
       STOCKGUARD_JWT_ACTIVE_KEY_ID: ${STOCKGUARD_JWT_ACTIVE_KEY_ID:-sg-prod-2026-v1}
       STOCKGUARD_CORS_ALLOWED_ORIGINS: ${STOCKGUARD_CORS_ALLOWED_ORIGINS:-https://app.stockguard.com}
       MANAGEMENT_PORT: 8081
+      MANAGEMENT_ADDRESS: ${MANAGEMENT_ADDRESS:-172.30.0.10}
       STOCKGUARD_MONITORING_SCRAPER_USERNAME: ${STOCKGUARD_MONITORING_SCRAPER_USERNAME:-stockguard-prometheus}
       STOCKGUARD_MONITORING_SCRAPER_PASSWORD: ${PROMETHEUS_SCRAPER_SECRET}
       STOCKGUARD_TRUSTED_PROXIES: ${STOCKGUARD_TRUSTED_PROXIES:-172.28.0.10,127.0.0.1}
@@ -77,11 +78,12 @@ services:
       - "8080"
       - "8081"
     networks:
-      - stockguard-public
-      - stockguard-app-db
-      - stockguard-monitoring
+      stockguard-public: {}
+      stockguard-app-db: {}
+      stockguard-monitoring:
+        ipv4_address: 172.30.0.10
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:8081/actuator/health/liveness || exit 1"]
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider \"http://$${MANAGEMENT_ADDRESS:-127.0.0.1}:$${MANAGEMENT_PORT:-8081}/actuator/health/liveness\" || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -147,11 +149,50 @@ services:
         target: /etc/prometheus/scraper_password
     networks:
       - stockguard-monitoring
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:9090/-/healthy || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     deploy:
       resources:
         limits:
           cpus: "0.50"
           memory: 512M
+
+  # ----------------------------------------------------------------------------
+  # 5. Prometheus Alertmanager (Severity Routing & Inhibition)
+  # Internal monitoring network only; webhook URLs mounted via Docker Compose secrets.
+  # ----------------------------------------------------------------------------
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: stockguard-alertmanager
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+    volumes:
+      - ./prometheus/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - stockguard-alertmanager-data:/alertmanager
+    secrets:
+      - source: alertmanager_critical_webhook_url
+        target: /etc/alertmanager/critical_webhook_url
+      - source: alertmanager_warning_webhook_url
+        target: /etc/alertmanager/warning_webhook_url
+    networks:
+      - stockguard-monitoring
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:9093/-/healthy || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
 
 # ------------------------------------------------------------------------------
 # Isolated Network Topology
@@ -173,6 +214,11 @@ networks:
     name: stockguard-monitoring
     driver: bridge
     internal: true
+    ipam:
+      driver: default
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1
 
 # ------------------------------------------------------------------------------
 # Persistent Volume Storage
@@ -182,6 +228,8 @@ volumes:
     name: stockguard-postgres-data
   stockguard-prometheus-data:
     name: stockguard-prometheus-data
+  stockguard-alertmanager-data:
+    name: stockguard-alertmanager-data
 
 # ------------------------------------------------------------------------------
 # Secret Management
@@ -189,3 +237,7 @@ volumes:
 secrets:
   prometheus_scraper_secret:
     environment: "PROMETHEUS_SCRAPER_SECRET"
+  alertmanager_critical_webhook_url:
+    environment: "ALERTMANAGER_CRITICAL_WEBHOOK_URL"
+  alertmanager_warning_webhook_url:
+    environment: "ALERTMANAGER_WARNING_WEBHOOK_URL"

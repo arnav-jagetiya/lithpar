@@ -1,0 +1,46 @@
+# ==============================================================================
+# STOCKGUARD — Prometheus Alertmanager Routing & Inhibition Configuration
+# ==============================================================================
+# Webhook destination URLs are loaded at runtime via Alertmanager native `url_file`
+# mounted from Docker Compose secrets (/etc/alertmanager/*_webhook_url) so
+# receiver tokens/credentials are never stored in version control.
+# ==============================================================================
+
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: warning-webhook
+  group_by: ["alertname", "tier", "severity"]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+  routes:
+    - matchers:
+        - severity="critical"
+      receiver: critical-webhook
+      group_wait: 5s
+      repeat_interval: 15m
+    - matchers:
+        - severity="warning"
+      receiver: warning-webhook
+      group_wait: 30s
+      repeat_interval: 2h
+
+inhibit_rules:
+  - source_matchers:
+      - alertname="StockGuardServiceDown"
+      - severity="critical"
+    target_matchers:
+      - severity="warning"
+    equal: ["job"]
+
+receivers:
+  - name: critical-webhook
+    webhook_configs:
+      - url_file: /etc/alertmanager/critical_webhook_url
+        send_resolved: true
+  - name: warning-webhook
+    webhook_configs:
+      - url_file: /etc/alertmanager/warning_webhook_url
+        send_resolved: true

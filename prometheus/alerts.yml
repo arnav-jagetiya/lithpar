@@ -49,35 +49,35 @@ groups:
           summary: "HikariCP database connection pool near saturation (> 80%)"
           description: "Database connection pool utilization has exceeded 80% of configured maximum pool size for > 2 minutes."
 
-      # 5. JVM Memory Pressure (> 85% heap used)
+      # 5. JVM Heap Memory Pressure (> 85% heap used across heap memory pools)
       - alert: JvmHeapMemoryPressure
-        expr: (jvm_memory_used_bytes{area="heap"} / jvm_memory_max_bytes{area="heap"}) * 100 > 85.0
+        expr: (sum by (instance, job) (jvm_memory_used_bytes{area="heap"}) / sum by (instance, job) (jvm_memory_max_bytes{area="heap"})) * 100 > 85.0
         for: 3m
         labels:
           severity: warning
           tier: runtime
         annotations:
           summary: "JVM Heap Memory Pressure (> 85%)"
-          description: "JVM Heap utilization exceeds 85% for > 3 minutes. Potential memory leak or undersized heap allocation."
+          description: "Total JVM heap utilization exceeds 85% for > 3 minutes. Potential memory leak or undersized heap allocation."
 
       # 6. Inventory Reconciliation Discrepancies Detected
       - alert: ReconciliationDiscrepancyDetected
-        expr: stockguard_reconciliation_discrepant_balances_total > 0
+        expr: sum(stockguard_reconciliation_discrepancies_active) > 0
         for: 1m
         labels:
           severity: critical
           tier: inventory-integrity
         annotations:
-          summary: "Inventory reconciliation discrepancy detected"
-          description: "Automated MVCC reconciliation sweep detected a balance mismatch between physical on-hand inventory and the double-entry transaction ledger."
+          summary: "Active inventory reconciliation discrepancy detected"
+          description: "StockGuard active discrepancy gauge reports unresolved mismatch(es) between physical inventory balances and the double-entry transaction ledger."
 
       # 7. Reservation Expiration Job Failure
       - alert: ReservationExpirationFailed
-        expr: rate(stockguard_reservation_expiration_failures_total[5m]) > 0
+        expr: rate(stockguard_reservations_expired_total{status="FAILED"}[5m]) > 0
         for: 1m
         labels:
           severity: critical
           tier: inventory-lifecycle
         annotations:
-          summary: "Reservation expiration scheduled background task failed"
-          description: "The background reservation expiration worker encountered an unhandled failure during its expiration sweep."
+          summary: "Reservation expiration scheduled background task recorded failures"
+          description: "The background reservation expiration worker recorded failed reservation expiration processing in stockguard_reservations_expired_total{status=\"FAILED\"}."

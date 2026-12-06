@@ -49,7 +49,7 @@ server:
 management:
   server:
     port: ${MANAGEMENT_PORT:8081}
-    address: 0.0.0.0
+    address: ${MANAGEMENT_ADDRESS:0.0.0.0}
   endpoints:
     web:
       exposure:

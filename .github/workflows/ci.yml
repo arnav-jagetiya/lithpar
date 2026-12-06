@@ -108,12 +108,15 @@ jobs:
           push: false
           tags: stockguard/frontend:ci-test
 
-      - name: Validate Production Docker Compose Specification
+      - name: Validate Production and Staging Docker Compose Specifications
         run: |
           docker compose -f docker-compose.prod.yml config --quiet
+          docker compose -p stockguard-staging -f docker-compose.prod.yml -f docker-compose.staging.yml --env-file .env.staging.example config --quiet
         env:
           POSTGRES_PASSWORD: ci_test_postgres_pass
           APP_DB_PASSWORD: ci_test_app_pass
           OWNER_DB_PASSWORD: ci_test_owner_pass
           STOCKGUARD_JWT_ACTIVE_SECRET: Y2ktdGVzdC1iYXNlNjQtc2VjcmV0LW1pbi0yNTYtYml0cy12YWxpZGF0aW9uCg==
-          PROMETHEUS_SCRAPER_SECRET: ci_test_prometheus_pass
+          PROMETHEUS_SCRAPER_SECRET: ci_test_scraper_secret
+          ALERTMANAGER_CRITICAL_WEBHOOK_URL: https://ci-placeholder.invalid/critical
+          ALERTMANAGER_WARNING_WEBHOOK_URL: https://ci-placeholder.invalid/warning

@@ -39,11 +39,12 @@ chmod 600 .env
 ```
 Key production configurations to review:
 - **`PROMETHEUS_SCRAPER_SECRET`**: Password for Prometheus metric scraping. Injected into the Prometheus container via Docker Compose secret and read via `/etc/prometheus/scraper_password`.
+- **`ALERTMANAGER_CRITICAL_WEBHOOK_URL` / `ALERTMANAGER_WARNING_WEBHOOK_URL`**: Webhook receiver URLs for Alertmanager `critical` and `warning` alert routing, injected via Docker Compose secrets (`url_file` mounts under `/etc/alertmanager/`). Never commit live webhook URLs with embedded tokens.
 - **`STOCKGUARD_PUBLIC_DEMO_ENABLED`**: Disabled (`false`) by default for corporate environments. Set to `true` if deploying an unauthenticated public portfolio demonstration.
 
 
 ### Step 3: Configure TLS Certificates
-Mount your commercial or Let's Encrypt TLS certificates into `nginx/ssl/`:
+Mount your commercial or Let's Encrypt TLS certificates into `nginx/ssl/` (or `nginx/ssl-staging/` for the staging override):
 ```bash
 mkdir -p nginx/ssl
 cp /etc/letsencrypt/live/app.stockguard.com/fullchain.pem nginx/ssl/cert.pem
@@ -51,7 +52,7 @@ cp /etc/letsencrypt/live/app.stockguard.com/privkey.pem nginx/ssl/key.pem
 chmod 600 nginx/ssl/key.pem
 chmod 644 nginx/ssl/cert.pem
 ```
-*(If no certificates are provided, Nginx automatically generates a temporary fallback self-signed certificate upon boot).*
+*(Nginx enforces fail-closed TLS startup via `frontend/entrypoint.sh`: booting will exit non-zero if certificates are missing, unreadable, or mismatched. For local/staging self-signed certificates, run `./scripts/generate-dev-certs.sh` or `./scripts/generate-dev-certs.ps1`.)*
 
 ### Step 4: Build and Launch Containers
 ```bash
@@ -72,11 +73,23 @@ docker compose -f docker-compose.prod.yml logs -f stockguard-app
 ```
 
 Expected output confirms:
-- PostgreSQL initialized and healthy.
-- Flyway applied all database migrations up to version `V11`.
+- PostgreSQL initialized and healthy with isolated `stockguard_owner` (DDL) and `stockguard_app` (DML) roles.
+- Flyway applied all database migrations (`V1` through `V5.1`).
 - Hibernate schema validation succeeded (`ddl-auto: validate`).
-- Spring Boot started Tomcat on port `8080` (core) and `8081` (management).
-- Nginx healthy on ports `80` and `443`.
+- Spring Boot `4.1.2` started Tomcat on port `8080` (`stockguard-public` API) and `8081` bound strictly to the `stockguard-monitoring` interface (`172.30.0.10` in production, `172.31.0.10` in staging).
+- Nginx healthy on ports `80` and `443`, enforcing TLS 1.2/1.3, HTTP -> HTTPS redirect, security headers on SPA/asset/API routes, and `404` blocking on `/actuator/**` and `/v3/api-docs*`.
+- Prometheus and Alertmanager healthy on isolated internal network `stockguard-monitoring` with zero published host ports.
+
+### Isolated Staging Deployment Verification
+
+To run the isolated staging stack (`stockguard-staging`, ports `8088`/`8443`, non-overlapping `172.29.0.0/24` subnet):
+
+```bash
+docker compose -p stockguard-staging \
+  -f docker-compose.prod.yml \
+  -f docker-compose.staging.yml \
+  --env-file .env.staging up -d --build --wait
+```
 
 ---
 
