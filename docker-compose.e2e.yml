@@ -1,0 +1,122 @@
+# ==============================================================================
+# STOCKGUARD — Disposable End-to-End (E2E) Acceptance Compose Override
+# Project Namespace: stockguard-e2e
+# ==============================================================================
+# Layered onto docker-compose.prod.yml so Playwright E2E acceptance tests run
+# against the real Spring Boot + PostgreSQL 16 + Nginx TLS production images
+# without touching production, staging, or historical M13 volumes:
+#
+#   docker compose -p stockguard-e2e \
+#     -f docker-compose.prod.yml \
+#     -f docker-compose.e2e.yml \
+#     --env-file .env.e2e up -d --wait
+#
+# Complete disposable teardown:
+#   docker compose -p stockguard-e2e \
+#     -f docker-compose.prod.yml \
+#     -f docker-compose.e2e.yml \
+#     --env-file .env.e2e down -v
+#
+# Port & Subnet Isolation:
+#   - Host ports: 8089 (HTTP) / 8444 (HTTPS) (non-overlapping with prod 80/443 & staging 8088/8443)
+#   - Subnets   : 172.26.0.0/24 (public), 172.27.0.0/24 (monitoring, internal)
+#   - DB Role   : stockguard_owner (Flyway DDL) + stockguard_app (runtime DML)
+# ==============================================================================
+
+services:
+  postgres:
+    container_name: stockguard-e2e-postgres
+    volumes:
+      - stockguard-postgres-data:/var/lib/postgresql/data
+      - ./backend/init-db:/docker-entrypoint-initdb.d:ro
+    networks:
+      - stockguard-app-db
+
+  stockguard-app:
+    container_name: stockguard-e2e-app
+    environment:
+      STOCKGUARD_BOOTSTRAP_ADMIN_ENABLED: ${STOCKGUARD_BOOTSTRAP_ADMIN_ENABLED:-true}
+      STOCKGUARD_BOOTSTRAP_ADMIN_EMAIL: ${STOCKGUARD_BOOTSTRAP_ADMIN_EMAIL:-admin@stockguard-e2e.local}
+      STOCKGUARD_BOOTSTRAP_ADMIN_PASSWORD: ${STOCKGUARD_BOOTSTRAP_ADMIN_PASSWORD}
+      STOCKGUARD_BOOTSTRAP_ADMIN_FULL_NAME: ${STOCKGUARD_BOOTSTRAP_ADMIN_FULL_NAME:-E2E Administrator}
+      STOCKGUARD_BOOTSTRAP_ORG_NAME: ${STOCKGUARD_BOOTSTRAP_ORG_NAME:-StockGuard E2E Primary}
+      STOCKGUARD_CORS_ALLOWED_ORIGINS: ${STOCKGUARD_CORS_ALLOWED_ORIGINS:-https://localhost:8444,http://localhost:8089}
+      STOCKGUARD_TRUSTED_PROXIES: ${STOCKGUARD_TRUSTED_PROXIES:-172.26.0.10,127.0.0.1}
+      STOCKGUARD_MONITORING_SCRAPER_USERNAME: ${STOCKGUARD_MONITORING_SCRAPER_USERNAME:-stockguard-prometheus}
+      STOCKGUARD_MONITORING_SCRAPER_PASSWORD: ${PROMETHEUS_SCRAPER_SECRET}
+      PROMETHEUS_SCRAPER_SECRET: ${PROMETHEUS_SCRAPER_SECRET}
+      MANAGEMENT_ADDRESS: ${E2E_MANAGEMENT_ADDRESS:-172.27.0.10}
+      STOCKGUARD_RESERVATION_DEFAULT_TTL_MINUTES: ${STOCKGUARD_RESERVATION_DEFAULT_TTL_MINUTES:-15}
+      STOCKGUARD_RESERVATION_EXPIRATION_ENABLED: ${STOCKGUARD_RESERVATION_EXPIRATION_ENABLED:-true}
+      STOCKGUARD_RESERVATION_EXPIRATION_FIXED_DELAY_MS: ${STOCKGUARD_RESERVATION_EXPIRATION_FIXED_DELAY_MS:-2000}
+      STOCKGUARD_RESERVATION_EXPIRATION_INITIAL_DELAY_MS: ${STOCKGUARD_RESERVATION_EXPIRATION_INITIAL_DELAY_MS:-2000}
+      STOCKGUARD_RESERVATION_EXPIRATION_BATCH_SIZE: ${STOCKGUARD_RESERVATION_EXPIRATION_BATCH_SIZE:-50}
+      STOCKGUARD_REGISTRATION_ENABLED: ${STOCKGUARD_REGISTRATION_ENABLED:-false}
+      STOCKGUARD_PUBLIC_DEMO_ENABLED: ${STOCKGUARD_PUBLIC_DEMO_ENABLED:-false}
+      STOCKGUARD_RATE_LIMIT_LOGIN: ${STOCKGUARD_RATE_LIMIT_LOGIN:-120}
+      STOCKGUARD_RATE_LIMIT_REFRESH: ${STOCKGUARD_RATE_LIMIT_REFRESH:-120}
+      STOCKGUARD_RATE_LIMIT_DEMO_LOGIN: ${STOCKGUARD_RATE_LIMIT_DEMO_LOGIN:-30}
+    networks:
+      stockguard-public: {}
+      stockguard-app-db: {}
+      stockguard-monitoring:
+        ipv4_address: 172.27.0.10
+
+  nginx:
+    container_name: stockguard-e2e-web
+    ports:
+      - "${STOCKGUARD_HTTP_PORT:-8089}:80"
+      - "${STOCKGUARD_HTTPS_PORT:-8444}:443"
+    volumes:
+      - ./nginx/ssl-e2e:/etc/nginx/ssl:ro
+    networks:
+      stockguard-public:
+        ipv4_address: 172.26.0.10
+
+  prometheus:
+    container_name: stockguard-e2e-prometheus
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - stockguard-prometheus-data:/prometheus
+    networks:
+      - stockguard-monitoring
+
+  alertmanager:
+    container_name: stockguard-e2e-alertmanager
+    volumes:
+      - ./prometheus/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - stockguard-alertmanager-data:/alertmanager
+    networks:
+      - stockguard-monitoring
+
+networks:
+  stockguard-public:
+    name: stockguard-e2e-public
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: 172.26.0.0/24
+          gateway: 172.26.0.1
+  stockguard-app-db:
+    name: stockguard-e2e-app-db
+    driver: bridge
+    internal: true
+  stockguard-monitoring:
+    name: stockguard-e2e-monitoring
+    driver: bridge
+    internal: true
+    ipam:
+      driver: default
+      config:
+        - subnet: 172.27.0.0/24
+          gateway: 172.27.0.1
+
+volumes:
+  stockguard-postgres-data:
+    name: stockguard-e2e-postgres-data
+  stockguard-prometheus-data:
+    name: stockguard-e2e-prometheus-data
+  stockguard-alertmanager-data:
+    name: stockguard-e2e-alertmanager-data

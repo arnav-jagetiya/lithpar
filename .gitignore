@@ -67,6 +67,7 @@ Desktop.ini
 .env.*
 !.env.example
 !.env.staging.example
+!.env.e2e.example
 !backend/.env.example
 !prometheus/prometheus.env.example
 *.pem

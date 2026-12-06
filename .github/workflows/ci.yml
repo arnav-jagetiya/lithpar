@@ -69,8 +69,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run Linter (oxlint)
-        run: npx oxlint
+      - name: Run Linter (oxlint) & E2E Typecheck
+        run: |
+          npx oxlint
+          npm run typecheck:e2e
 
       - name: Run Unit & Component Tests (Vitest)
         run: npm test
@@ -108,10 +110,11 @@ jobs:
           push: false
           tags: stockguard/frontend:ci-test
 
-      - name: Validate Production and Staging Docker Compose Specifications
+      - name: Validate Production, Staging, and E2E Docker Compose Specifications
         run: |
           docker compose -f docker-compose.prod.yml config --quiet
           docker compose -p stockguard-staging -f docker-compose.prod.yml -f docker-compose.staging.yml --env-file .env.staging.example config --quiet
+          docker compose -p stockguard-e2e -f docker-compose.prod.yml -f docker-compose.e2e.yml --env-file .env.e2e.example config --quiet
         env:
           POSTGRES_PASSWORD: ci_test_postgres_pass
           APP_DB_PASSWORD: ci_test_app_pass

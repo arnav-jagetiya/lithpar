@@ -91,6 +91,16 @@ docker compose -p stockguard-staging \
   --env-file .env.staging up -d --build --wait
 ```
 
+### Disposable Playwright E2E Verification Stack
+
+To run the M8-D Playwright acceptance suite against an isolated disposable Compose stack (`stockguard-e2e`, ports `8089`/`8444`, subnets `172.26.0.0/24` & `172.27.0.0/24`, automatic `down -v` teardown):
+
+```powershell
+.\scripts\run-e2e.ps1 -NoBuild
+```
+
+See [e2e-acceptance.md](e2e-acceptance.md) for prerequisites, coverage, and troubleshooting.
+
 ---
 
 ## 3. Initial Administrator Provisioning
