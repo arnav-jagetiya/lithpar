@@ -36,13 +36,13 @@ describe('Common Component Library', () => {
   it('renders Badge with correct status variants and dark mode classes', () => {
     const { rerender } = render(<Badge variant="success">Synchronized</Badge>);
     const successBadge = screen.getByText('Synchronized');
-    expect(successBadge).toHaveClass('text-[#456B1F]');
-    expect(successBadge).toHaveClass('dark:text-[#C6F36B]');
+    expect(successBadge).toHaveClass('text-[var(--signal-primary)]');
+    expect(successBadge).toHaveClass('bg-[var(--signal-primary-tint)]');
 
     rerender(<Badge variant="danger">Discrepancy</Badge>);
     const dangerBadge = screen.getByText('Discrepancy');
-    expect(dangerBadge).toHaveClass('text-rose-800');
-    expect(dangerBadge).toHaveClass('dark:text-rose-400');
+    expect(dangerBadge).toHaveClass('text-[var(--signal-crimson)]');
+    expect(dangerBadge).toHaveClass('border-[var(--signal-crimson-border)]');
   });
 
   it('renders Card with content children', () => {

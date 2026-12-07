@@ -235,10 +235,10 @@ export const ReconciliationPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#18231D] dark:text-[#EEF3EA] tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">
             Inventory Reconciliation Engine
           </h1>
-          <p className="text-xs text-[#657369] dark:text-[#9AA99E] mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             Automated MVCC snapshot verification, discrepancy persistence, and operator triage.
           </p>
         </div>
@@ -270,10 +270,10 @@ export const ReconciliationPage: React.FC = () => {
       />
 
       {/* Operational Context & Verification Notice */}
-      <div className="p-3.5 rounded-xl bg-[#F9FAF7] dark:bg-[#16221E] border border-[#D9E1D7] dark:border-[#26362E] flex items-start gap-3">
-        <Info className="w-4 h-4 text-[#456B1F] dark:text-[#C6F36B] shrink-0 mt-0.5" />
-        <div className="text-xs text-[#657369] dark:text-[#9AA99E] space-y-0.5">
-          <p className="font-semibold text-[#18231D] dark:text-[#EEF3EA]">
+      <div className="p-3.5 rounded-xl bg-[#F9FAF7] dark:bg-[#16221E] border border-[var(--border-default)] flex items-start gap-3">
+        <Info className="w-4 h-4 text-[var(--signal-primary)] shrink-0 mt-0.5" />
+        <div className="text-xs text-[var(--text-secondary)] space-y-0.5">
+          <p className="font-semibold text-[var(--text-primary)]">
             Operational Verification Context
           </p>
           <p>
@@ -285,26 +285,26 @@ export const ReconciliationPage: React.FC = () => {
 
       {/* Sweep Banner if triggered */}
       {triggerReport && (
-        <div className="p-4 rounded-xl bg-[#147C68]/10 border border-[#147C68]/30 text-xs text-[#147C68] dark:text-[#6CD8C0] space-y-2 animate-in fade-in">
+        <div className="p-4 rounded-xl bg-[#147C68]/10 border border-[#147C68]/30 text-xs text-[var(--signal-accent)] space-y-2 animate-in fade-in">
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1">
-              <span className="font-bold flex items-center gap-1.5 text-[#147C68] dark:text-[#6CD8C0]">
-                <CheckCircle2 className="w-4 h-4 text-[#147C68] dark:text-[#6CD8C0]" /> Reconciliation Sweep Complete
+              <span className="font-bold flex items-center gap-1.5 text-[var(--signal-accent)]">
+                <CheckCircle2 className="w-4 h-4 text-[var(--signal-accent)]" /> Reconciliation Sweep Complete
               </span>
-              <p className="font-mono text-[#657369] dark:text-[#9AA99E]">
+              <p className="font-mono text-[var(--text-secondary)]">
                 Inspected: {triggerReport.totalBalancesInspected} balances | Matching: {triggerReport.matchingBalances} | Discrepant: {triggerReport.discrepantBalances}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setTriggerReport(null)}
-              className="text-[#657369] hover:text-[#18231D] dark:hover:text-[#EEF3EA] text-xs underline cursor-pointer"
+              className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs underline cursor-pointer"
             >
               Dismiss
             </button>
           </div>
           {triggerReport.discrepancies && triggerReport.discrepancies.length > 0 && (
-            <ul className="space-y-1 pt-2 border-t border-[#147C68]/20 font-mono text-[11px] text-[#18231D] dark:text-[#EEF3EA]">
+            <ul className="space-y-1 pt-2 border-t border-[#147C68]/20 font-mono text-[11px] text-[var(--text-primary)]">
               {triggerReport.discrepancies.map((item, idx) => (
                 <li key={`${item.productId}-${item.warehouseId}-${idx}`}>
                   {getProductName(item.productId)} @ {getWarehouseName(item.warehouseId)}: {item.discrepancyType} (OnHand {formatQuantity(item.balanceOnHand)} vs Ledger {formatQuantity(item.ledgerOnHandSum)})
@@ -316,7 +316,7 @@ export const ReconciliationPage: React.FC = () => {
       )}
 
       {/* Filter Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-[#111A17] p-3.5 rounded-xl border border-[#D9E1D7] dark:border-[#26362E] shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-3.5 rounded-xl border border-[var(--border-default)] shadow-sm">
         <div className="w-full sm:w-72">
           <Select
             label="Filter by Discrepancy Status"
@@ -338,7 +338,7 @@ export const ReconciliationPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3 self-start sm:self-auto pt-1 sm:pt-4 text-xs">
-          <span className="text-[#657369] dark:text-[#9AA99E] font-mono">
+          <span className="text-[var(--text-secondary)] font-mono">
             Showing {discrepancies.length} of {totalElements} record(s)
           </span>
           {selectedStatus !== 'OPEN' && (
@@ -349,7 +349,7 @@ export const ReconciliationPage: React.FC = () => {
                 setSelectedStatus('OPEN');
                 setPage(0);
               }}
-              className="inline-flex items-center gap-1 text-[#456B1F] dark:text-[#C6F36B] hover:underline font-medium cursor-pointer"
+              className="inline-flex items-center gap-1 text-[var(--signal-primary)] hover:underline font-medium cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               Reset to Active (Open)
@@ -363,7 +363,7 @@ export const ReconciliationPage: React.FC = () => {
         <TableSkeleton rows={5} cols={8} />
       ) : discrepancies.length === 0 ? (
         <EmptyState
-          icon={<ShieldCheck className="w-8 h-8 text-[#456B1F] dark:text-[#C6F36B]" />}
+          icon={<ShieldCheck className="w-8 h-8 text-[var(--signal-primary)]" />}
           title="No Discrepancies Detected"
           description={selectedStatus ? `No discrepancies matching '${selectedStatus}' state.` : 'All inventory balances and double-entry ledger transactions are 100% synchronized.'}
           actionLabel={canReconcile ? 'Run Verification Sweep' : undefined}
@@ -389,32 +389,32 @@ export const ReconciliationPage: React.FC = () => {
               const deltaSign = compareDecimals(delta, '0');
               return (
                 <TableRow key={d.id}>
-                  <TableCell className="font-semibold text-[#18231D] dark:text-[#EEF3EA]">
+                  <TableCell className="font-semibold text-[var(--text-primary)]">
                     {getProductName(d.productId)}
                   </TableCell>
-                  <TableCell className="font-mono text-[#147C68] dark:text-[#6CD8C0] font-semibold">
+                  <TableCell className="font-mono text-[var(--signal-accent)] font-semibold">
                     {getWarehouseName(d.warehouseId)}
                   </TableCell>
                   <TableCell>
                     <Badge variant="warning">{d.discrepancyType}</Badge>
                   </TableCell>
                   <TableCell className="font-mono text-xs">
-                    <span className="text-[#657369] dark:text-[#9AA99E]">
+                    <span className="text-[var(--text-secondary)]">
                       Bal: {formatQuantity(d.observedBalanceOnHand)}
                     </span>{' '}
-                    <span className="text-[#8A988E] dark:text-[#6C7D71]">|</span>{' '}
-                    <span className="text-[#657369] dark:text-[#9AA99E]">
+                    <span className="text-[var(--text-muted)]">|</span>{' '}
+                    <span className="text-[var(--text-secondary)]">
                       Led: {formatQuantity(d.observedLedgerOnHand)}
                     </span>{' '}
-                    <span className={`font-bold ml-1 ${deltaSign === 0 ? 'text-[#8A988E]' : deltaSign > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                    <span className={`font-bold ml-1 ${deltaSign === 0 ? 'text-[var(--text-muted)]' : deltaSign > 0 ? 'text-[var(--signal-amber)]' : 'text-rose-600 dark:text-rose-400'}`}>
                       ({deltaSign > 0 ? `+${delta}` : delta})
                     </span>
                   </TableCell>
-                  <TableCell className="font-mono text-xs text-[#8A988E] dark:text-[#6C7D71] font-bold">
+                  <TableCell className="font-mono text-xs text-[var(--text-muted)] font-bold">
                     {d.consecutiveDetectionCount}x
                   </TableCell>
                   <TableCell>{getStatusBadge(d.status)}</TableCell>
-                  <TableCell className="font-mono text-xs text-[#8A988E] dark:text-[#6C7D71]">
+                  <TableCell className="font-mono text-xs text-[var(--text-muted)]">
                     {formatOrgTimestamp(d.lastDetectedAt, currentOrg?.timezone, { dateOnly: true })}
                   </TableCell>
                   <TableCell className="text-right">
@@ -436,10 +436,10 @@ export const ReconciliationPage: React.FC = () => {
 
       {/* Pagination Controls */}
       {totalElements > pageSize && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3.5 bg-white dark:bg-[#111A17] rounded-xl border border-[#D9E1D7] dark:border-[#26362E] text-xs text-[#657369] dark:text-[#9AA99E]">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3.5 bg-[var(--bg-surface)] rounded-xl border border-[var(--border-default)] text-xs text-[var(--text-secondary)]">
           <div>
-            Showing page <span className="font-semibold text-[#18231D] dark:text-[#EEF3EA]">{page + 1}</span> of{' '}
-            <span className="font-semibold text-[#18231D] dark:text-[#EEF3EA]">{Math.max(1, Math.ceil(totalElements / pageSize))}</span>{' '}
+            Showing page <span className="font-semibold text-[var(--text-primary)]">{page + 1}</span> of{' '}
+            <span className="font-semibold text-[var(--text-primary)]">{Math.max(1, Math.ceil(totalElements / pageSize))}</span>{' '}
             ({totalElements} total records)
           </div>
           <div className="flex items-center gap-2">
@@ -489,22 +489,22 @@ export const ReconciliationPage: React.FC = () => {
             )}
 
             {/* Metrics Breakdown */}
-            <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E] text-xs font-mono">
+            <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[var(--border-default)] text-xs font-mono">
               <div>
-                <span className="text-[#657369] dark:text-[#9AA99E] block">Balance On-Hand:</span>
-                <span className="font-bold text-[#18231D] dark:text-[#EEF3EA] text-sm">{activeDiscrepancy.observedBalanceOnHand}</span>
+                <span className="text-[var(--text-secondary)] block">Balance On-Hand:</span>
+                <span className="font-bold text-[var(--text-primary)] text-sm">{activeDiscrepancy.observedBalanceOnHand}</span>
               </div>
               <div>
-                <span className="text-[#657369] dark:text-[#9AA99E] block">Ledger On-Hand:</span>
-                <span className="font-bold text-amber-600 dark:text-amber-400 text-sm">{activeDiscrepancy.observedLedgerOnHand}</span>
+                <span className="text-[var(--text-secondary)] block">Ledger On-Hand:</span>
+                <span className="font-bold text-[var(--signal-amber)] text-sm">{activeDiscrepancy.observedLedgerOnHand}</span>
               </div>
               <div>
-                <span className="text-[#657369] dark:text-[#9AA99E] block">Balance Reserved:</span>
-                <span className="font-bold text-[#18231D] dark:text-[#EEF3EA]">{activeDiscrepancy.observedBalanceReserved}</span>
+                <span className="text-[var(--text-secondary)] block">Balance Reserved:</span>
+                <span className="font-bold text-[var(--text-primary)]">{activeDiscrepancy.observedBalanceReserved}</span>
               </div>
               <div>
-                <span className="text-[#657369] dark:text-[#9AA99E] block">Ledger Reserved:</span>
-                <span className="font-bold text-[#147C68] dark:text-[#6CD8C0]">{activeDiscrepancy.observedLedgerReserved}</span>
+                <span className="text-[var(--text-secondary)] block">Ledger Reserved:</span>
+                <span className="font-bold text-[var(--signal-accent)]">{activeDiscrepancy.observedLedgerReserved}</span>
               </div>
             </div>
 
@@ -553,7 +553,7 @@ export const ReconciliationPage: React.FC = () => {
                   />
                 )}
 
-                <div className="flex justify-end gap-2 pt-3 border-t border-[#D9E1D7] dark:border-[#26362E]">
+                <div className="flex justify-end gap-2 pt-3 border-t border-[var(--border-default)]">
                   <Button type="button" variant="ghost" onClick={() => setIsTriageOpen(false)}>
                     Cancel
                   </Button>
@@ -570,35 +570,35 @@ export const ReconciliationPage: React.FC = () => {
                     <span className="font-semibold">Read-Only Inspection:</span> Discrepancy triage modifications require operator reconciliation privileges (disabled in demo mode).
                   </div>
                 )}
-                <div className="p-3 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E] text-xs space-y-1.5">
+                <div className="p-3 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[var(--border-default)] text-xs space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[#657369] dark:text-[#9AA99E]">Current Status:</span>
+                    <span className="text-[var(--text-secondary)]">Current Status:</span>
                     {getStatusBadge(activeDiscrepancy.status)}
                   </div>
                   {activeDiscrepancy.assignedToUserId && (
                     <div className="flex items-center justify-between font-mono">
-                      <span className="text-[#657369] dark:text-[#9AA99E]">Assigned To:</span>
-                      <span className="text-[#147C68] dark:text-[#6CD8C0]">{activeDiscrepancy.assignedToUserId}</span>
+                      <span className="text-[var(--text-secondary)]">Assigned To:</span>
+                      <span className="text-[var(--signal-accent)]">{activeDiscrepancy.assignedToUserId}</span>
                     </div>
                   )}
                   {activeDiscrepancy.resolutionSource && (
                     <div className="flex items-center justify-between font-mono">
-                      <span className="text-[#657369] dark:text-[#9AA99E]">Resolution Source:</span>
-                      <span className="text-[#147C68] dark:text-[#6CD8C0]">{activeDiscrepancy.resolutionSource}</span>
+                      <span className="text-[var(--text-secondary)]">Resolution Source:</span>
+                      <span className="text-[var(--signal-accent)]">{activeDiscrepancy.resolutionSource}</span>
                     </div>
                   )}
                   {activeDiscrepancy.resolvedAt && (
                     <div className="flex items-center justify-between font-mono">
-                      <span className="text-[#657369] dark:text-[#9AA99E]">Resolved At:</span>
-                      <span className="text-[#18231D] dark:text-[#EEF3EA]">
+                      <span className="text-[var(--text-secondary)]">Resolved At:</span>
+                      <span className="text-[var(--text-primary)]">
                         {formatOrgTimestamp(activeDiscrepancy.resolvedAt, currentOrg?.timezone)}
                       </span>
                     </div>
                   )}
                   {activeDiscrepancy.resolutionReason && (
-                    <div className="pt-2 border-t border-[#D9E1D7] dark:border-[#26362E]">
-                      <span className="text-[#657369] dark:text-[#9AA99E] block text-[11px]">Reason:</span>
-                      <p className="text-[#18231D] dark:text-[#EEF3EA] mt-0.5">{activeDiscrepancy.resolutionReason}</p>
+                    <div className="pt-2 border-t border-[var(--border-default)]">
+                      <span className="text-[var(--text-secondary)] block text-[11px]">Reason:</span>
+                      <p className="text-[var(--text-primary)] mt-0.5">{activeDiscrepancy.resolutionReason}</p>
                     </div>
                   )}
                 </div>

@@ -27,14 +27,14 @@ export const Input: React.FC<InputProps> = ({
       {label && (
         <label
           htmlFor={inputId}
-          className="block text-xs font-semibold text-[#18231D] dark:text-[#EEF3EA]"
+          className="block text-xs font-semibold text-[var(--text-primary)]"
         >
           {label}
         </label>
       )}
       <div className="relative flex items-center">
         {icon && (
-          <div className="absolute left-3 flex items-center pointer-events-none text-[#8A988E] dark:text-[#6C7D71]">
+          <div className="absolute left-3 flex items-center pointer-events-none text-[var(--text-muted)]">
             {icon}
           </div>
         )}
@@ -42,26 +42,26 @@ export const Input: React.FC<InputProps> = ({
           id={inputId}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : helperText ? helperId : undefined}
-          className={`w-full bg-white dark:bg-[#111A17] text-[#18231D] dark:text-[#EEF3EA] caret-[#18231D] dark:caret-[#EEF3EA] text-sm rounded-lg py-2 border transition-colors outline-none placeholder:text-[#8A988E] dark:placeholder:text-[#6C7D71] shadow-xs disabled:opacity-50 disabled:cursor-not-allowed ${
+          className={`w-full bg-[var(--bg-surface)] text-[var(--text-primary)] caret-[var(--text-primary)] text-sm rounded-lg py-2 border transition-colors outline-none placeholder:text-[var(--text-muted)] shadow-xs disabled:opacity-50 disabled:cursor-not-allowed ${
             icon ? 'pl-9 pr-3.5' : 'px-3.5'
           } ${
             rightElement ? 'pr-10' : ''
           } ${
             error
-              ? 'border-rose-500 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
-              : 'border-[#D9E1D7] dark:border-[#26362E] focus:border-[#456B1F] dark:focus:border-[#C6F36B] focus:ring-2 focus:ring-[#456B1F]/20 dark:focus:ring-[#C6F36B]/20'
+              ? 'border-[var(--signal-crimson)] focus:border-[var(--signal-crimson)] focus:ring-2 focus:ring-rose-500/20'
+              : 'border-[var(--border-default)] focus:border-[var(--signal-primary)] focus:ring-2 focus:ring-[var(--signal-primary-tint)]'
           } ${className}`}
           {...props}
         />
         {rightElement && (
-          <div className="absolute right-3 flex items-center text-[#8A988E] dark:text-[#6C7D71]">
+          <div className="absolute right-3 flex items-center text-[var(--text-muted)]">
             {rightElement}
           </div>
         )}
       </div>
-      {error && <p id={errorId} className="text-xs text-rose-600 dark:text-rose-400 font-medium">{error}</p>}
+      {error && <p id={errorId} className="text-xs text-[var(--signal-crimson)] font-medium">{error}</p>}
       {!error && helperText && (
-        <p id={helperId} className="text-xs text-[#657369] dark:text-[#9AA99E]">{helperText}</p>
+        <p id={helperId} className="text-xs text-[var(--text-secondary)]">{helperText}</p>
       )}
     </div>
   );

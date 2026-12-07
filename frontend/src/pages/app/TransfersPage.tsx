@@ -205,8 +205,8 @@ export const TransfersPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#18231D] dark:text-[#EEF3EA] tracking-tight">Facility Transfers</h1>
-          <p className="text-xs text-[#657369] dark:text-[#9AA99E] mt-1">
+          <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">Facility Transfers</h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             Execute atomic inter-warehouse stock relocations with dual-ledger verification.
           </p>
         </div>
@@ -227,7 +227,7 @@ export const TransfersPage: React.FC = () => {
       </div>
 
       {/* Filter */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-[#111A17] p-3.5 rounded-xl border border-[#D9E1D7] dark:border-[#26362E] shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[var(--bg-surface)] p-3.5 rounded-xl border border-[var(--border-default)] shadow-sm">
         <div className="w-full sm:w-64">
           <Select
             label="Filter by Facility"
@@ -244,7 +244,7 @@ export const TransfersPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3 self-start sm:self-auto pt-1 sm:pt-4 text-xs">
-          <span className="text-[#657369] dark:text-[#9AA99E] font-mono">
+          <span className="text-[var(--text-secondary)] font-mono">
             Showing {transfers.length} transfer(s)
           </span>
           {selectedWarehouse && (
@@ -254,7 +254,7 @@ export const TransfersPage: React.FC = () => {
                 setIsLoading(true);
                 setSelectedWarehouse('');
               }}
-              className="inline-flex items-center gap-1 text-[#456B1F] dark:text-[#C6F36B] hover:underline font-medium cursor-pointer"
+              className="inline-flex items-center gap-1 text-[var(--signal-primary)] hover:underline font-medium cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               Reset Facility Filter
@@ -268,7 +268,7 @@ export const TransfersPage: React.FC = () => {
         <TableSkeleton rows={5} cols={7} />
       ) : transfers.length === 0 ? (
         <EmptyState
-          icon={<ArrowLeftRight className="w-8 h-8 text-[#456B1F] dark:text-[#C6F36B]" />}
+          icon={<ArrowLeftRight className="w-8 h-8 text-[var(--signal-primary)]" />}
           title="No Transfers Found"
           description="No stock transfers have been executed between facilities yet."
           actionLabel={canExecute ? 'Execute First Transfer' : undefined}
@@ -290,22 +290,22 @@ export const TransfersPage: React.FC = () => {
           <TableBody>
             {transfers.map((t) => (
               <TableRow key={t.id}>
-                <TableCell className="font-mono text-xs text-[#657369] dark:text-[#9AA99E] truncate max-w-[120px]">
+                <TableCell className="font-mono text-xs text-[var(--text-secondary)] truncate max-w-[120px]">
                   {t.id}
                 </TableCell>
-                <TableCell className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                <TableCell className="font-mono font-bold text-[var(--signal-amber)]">
                   {getWarehouseName(t.sourceWarehouseId)}
                 </TableCell>
-                <TableCell className="font-mono font-bold text-[#456B1F] dark:text-[#C6F36B]">
+                <TableCell className="font-mono font-bold text-[var(--signal-primary)]">
                   {getWarehouseName(t.destinationWarehouseId)}
                 </TableCell>
-                <TableCell className="font-mono text-xs text-[#18231D] dark:text-[#EEF3EA]">
+                <TableCell className="font-mono text-xs text-[var(--text-primary)]">
                   {t.items ? `${t.items.length} product(s)` : '0'}
                 </TableCell>
-                <TableCell className="text-xs text-[#657369] dark:text-[#9AA99E] truncate max-w-xs">
+                <TableCell className="text-xs text-[var(--text-secondary)] truncate max-w-xs">
                   {t.notes || '—'}
                 </TableCell>
-                <TableCell className="font-mono text-xs text-[#8A988E] dark:text-[#6C7D71]">
+                <TableCell className="font-mono text-xs text-[var(--text-muted)]">
                   {formatOrgTimestamp(t.createdAt, currentOrg?.timezone)}
                 </TableCell>
                 <TableCell>
@@ -357,10 +357,10 @@ export const TransfersPage: React.FC = () => {
 
           <div className="space-y-2 pt-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#18231D] dark:text-[#EEF3EA]">Transfer Items</span>
+              <span className="text-xs font-semibold text-[var(--text-primary)]">Transfer Items</span>
               <div className="flex items-center gap-2">
                 {!canAddItem && activeProducts.length > 0 && (
-                  <span className="text-[11px] text-[#8A988E] dark:text-[#6C7D71]">All products added</span>
+                  <span className="text-[11px] text-[var(--text-muted)]">All products added</span>
                 )}
                 <button
                   type="button"
@@ -369,8 +369,8 @@ export const TransfersPage: React.FC = () => {
                   aria-disabled={!canAddItem}
                   className={`text-xs flex items-center gap-1 ${
                     canAddItem
-                      ? 'text-[#147C68] dark:text-[#6CD8C0] hover:underline cursor-pointer'
-                      : 'text-[#8A988E] dark:text-[#6C7D71] cursor-not-allowed opacity-60'
+                      ? 'text-[var(--signal-accent)] hover:underline cursor-pointer'
+                      : 'text-[var(--text-muted)] cursor-not-allowed opacity-60'
                   }`}
                   title={canAddItem ? 'Add another product line item' : 'All available products have already been added'}
                 >
@@ -386,7 +386,7 @@ export const TransfersPage: React.FC = () => {
                 );
                 const selectedProd = products.find((p) => p.id === it.productId);
                 return (
-                  <div key={idx} className="flex items-center gap-2 p-2.5 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E]">
+                  <div key={idx} className="flex items-center gap-2 p-2.5 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[var(--border-default)]">
                     <div className="flex-1">
                       <Select
                         aria-label={`Product for line ${idx + 1}`}
@@ -410,7 +410,7 @@ export const TransfersPage: React.FC = () => {
                       />
                     </div>
                     {selectedProd && (
-                      <span className="text-[10px] font-mono text-[#657369] dark:text-[#9AA99E] whitespace-nowrap">
+                      <span className="text-[10px] font-mono text-[var(--text-secondary)] whitespace-nowrap">
                         {selectedProd.baseUom || 'UNIT'}
                       </span>
                     )}
@@ -419,7 +419,7 @@ export const TransfersPage: React.FC = () => {
                         type="button"
                         onClick={() => removeItem(idx)}
                         aria-label={`Remove product line ${idx + 1}`}
-                        className="p-2 text-[#8A988E] hover:text-rose-500 transition-colors cursor-pointer"
+                        className="p-2 text-[var(--text-muted)] hover:text-rose-500 transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -430,7 +430,7 @@ export const TransfersPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-[#D9E1D7] dark:border-[#26362E]">
+          <div className="flex justify-end gap-2 pt-3 border-t border-[var(--border-default)]">
             <Button type="button" variant="ghost" onClick={() => setIsCreateOpen(false)}>
               Cancel
             </Button>

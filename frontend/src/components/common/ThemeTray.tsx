@@ -20,8 +20,8 @@ export const ThemeTray: React.FC<{ className?: string }> = ({ className = '' }) 
       mode: 'light',
       label: 'Warm Mineral (Light)',
       description: 'Porcelain & limestone with Signal Green clarity',
-      icon: <Sun className="w-4 h-4 text-[#456B1F]" />,
-      iconBg: 'bg-[#E9EEE6] text-[#456B1F]',
+      icon: <Sun className="w-4 h-4 text-[#385916]" />,
+      iconBg: 'bg-[#E9EEE6] text-[#385916]',
     },
     {
       mode: 'dark',
@@ -34,8 +34,8 @@ export const ThemeTray: React.FC<{ className?: string }> = ({ className = '' }) 
       mode: 'system',
       label: 'System Preference',
       description: 'Synchronizes dynamically with operating system',
-      icon: <Monitor className="w-4 h-4 text-[#147C68] dark:text-[#6CD8C0]" />,
-      iconBg: 'bg-[#DEE5DA] dark:bg-[#22332B] text-[#147C68] dark:text-[#6CD8C0]',
+      icon: <Monitor className="w-4 h-4 text-[var(--signal-accent)]" />,
+      iconBg: 'bg-[var(--bg-elevated)] text-[var(--signal-accent)]',
     },
   ];
 
@@ -65,7 +65,7 @@ export const ThemeTray: React.FC<{ className?: string }> = ({ className = '' }) 
 
   const currentOption = options.find((opt) => opt.mode === theme) || options[2];
   const activeIcon = theme === 'system'
-    ? (resolvedTheme === 'dark' ? <Moon className="w-3.5 h-3.5 text-[#C6F36B]" /> : <Sun className="w-3.5 h-3.5 text-[#456B1F]" />)
+    ? (resolvedTheme === 'dark' ? <Moon className="w-3.5 h-3.5 text-[#C6F36B]" /> : <Sun className="w-3.5 h-3.5 text-[#385916]" />)
     : currentOption.icon;
 
   return (
@@ -78,14 +78,14 @@ export const ThemeTray: React.FC<{ className?: string }> = ({ className = '' }) 
         aria-haspopup="true"
         aria-expanded={isOpen}
         aria-label={`Theme mode: currently ${theme}. Click to change.`}
-        className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#18231D] dark:text-[#EEF3EA] bg-white dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] hover:bg-[#F9FAF7] dark:hover:bg-[#182621] shadow-xs focus:outline-none focus:ring-2 focus:ring-[#456B1F]/30 dark:focus:ring-[#C6F36B]/30 transition-all cursor-pointer"
+        className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--text-primary)] bg-[var(--bg-surface)] border border-[var(--border-default)] hover:bg-[var(--bg-card-hover)] shadow-xs focus:outline-none focus:ring-2 focus:ring-[var(--border-accent)] transition-all cursor-pointer"
       >
-        <span className="flex items-center justify-center w-5 h-5 rounded-md bg-[#E9EEE6] dark:bg-[#1B2922]">
+        <span className="flex items-center justify-center w-5 h-5 rounded-md bg-[var(--bg-raised)]">
           {activeIcon}
         </span>
         <span className="hidden sm:inline font-medium capitalize">{theme}</span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-[#8A988E] dark:text-[#6C7D71] transition-transform duration-200 ${
+          className={`w-3.5 h-3.5 text-[var(--text-muted)] transition-transform duration-200 ${
             isOpen ? 'rotate-180' : ''
           }`}
         />
@@ -97,14 +97,14 @@ export const ThemeTray: React.FC<{ className?: string }> = ({ className = '' }) 
           role="menu"
           aria-orientation="vertical"
           aria-label="Appearance options"
-          className="absolute right-0 mt-2 w-80 rounded-xl bg-white/95 dark:bg-[#111A17]/95 backdrop-blur-md border border-[#D9E1D7] dark:border-[#26362E] shadow-2xl p-2 z-50 focus:outline-none animate-in fade-in zoom-in-95 duration-150 origin-top-right text-[#18231D] dark:text-[#EEF3EA]"
+          className="absolute right-0 mt-2 w-80 rounded-xl bg-[var(--bg-surface)]/95 backdrop-blur-md border border-[var(--border-default)] shadow-2xl p-2 z-50 focus:outline-none animate-in fade-in zoom-in-95 duration-150 origin-top-right text-[var(--text-primary)]"
         >
           {/* Header */}
-          <div className="px-3 py-2 border-b border-[#D9E1D7] dark:border-[#26362E] mb-1.5">
-            <p className="text-[11px] font-semibold tracking-wider text-[#657369] dark:text-[#9AA99E] uppercase font-mono">
+          <div className="px-3 py-2 border-b border-[var(--border-default)] mb-1.5">
+            <p className="text-[11px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase font-mono">
               Mineral & Signal Appearance
             </p>
-            <p className="text-xs text-[#8A988E] dark:text-[#6C7D71] mt-0.5">
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">
               Select calibrated aesthetic or synchronize with OS
             </p>
           </div>
@@ -125,8 +125,8 @@ export const ThemeTray: React.FC<{ className?: string }> = ({ className = '' }) 
                   }}
                   className={`w-full flex items-start gap-3 p-2.5 rounded-lg text-left transition-all cursor-pointer ${
                     isSelected
-                      ? 'bg-[#E9EEE6] dark:bg-[#C6F36B]/15 border border-[#456B1F]/30 dark:border-[#C6F36B]/30'
-                      : 'hover:bg-[#F9FAF7] dark:hover:bg-[#182621] border border-transparent'
+                      ? 'bg-[var(--bg-raised)] dark:bg-[var(--signal-primary-tint)] border border-[var(--signal-primary-border)]'
+                      : 'hover:bg-[var(--bg-card-hover)] border border-transparent'
                   }`}
                 >
                   <div
@@ -139,17 +139,17 @@ export const ThemeTray: React.FC<{ className?: string }> = ({ className = '' }) 
                       <span
                         className={`text-xs font-semibold ${
                           isSelected
-                            ? 'text-[#456B1F] dark:text-[#C6F36B]'
-                            : 'text-[#18231D] dark:text-[#EEF3EA]'
+                            ? 'text-[var(--signal-primary)]'
+                            : 'text-[var(--text-primary)]'
                         }`}
                       >
                         {option.label}
                       </span>
                       {isSelected && (
-                        <Check className="w-4 h-4 text-[#456B1F] dark:text-[#C6F36B] shrink-0" />
+                        <Check className="w-4 h-4 text-[var(--signal-primary)] shrink-0" />
                       )}
                     </div>
-                    <p className="text-[11px] text-[#657369] dark:text-[#9AA99E] mt-0.5 leading-snug">
+                    <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 leading-snug">
                       {option.description}
                     </p>
                   </div>
@@ -159,9 +159,9 @@ export const ThemeTray: React.FC<{ className?: string }> = ({ className = '' }) 
           </div>
 
           {/* Active status footer */}
-          <div className="mt-2 pt-2 px-2.5 pb-1 border-t border-[#D9E1D7] dark:border-[#26362E] flex items-center justify-between text-[11px] text-[#8A988E] dark:text-[#6C7D71]">
+          <div className="mt-2 pt-2 px-2.5 pb-1 border-t border-[var(--border-default)] flex items-center justify-between text-[11px] text-[var(--text-muted)]">
             <span>Active palette:</span>
-            <span className="font-mono text-[#456B1F] dark:text-[#C6F36B] font-semibold capitalize">
+            <span className="font-mono text-[var(--signal-primary)] font-semibold capitalize">
               {resolvedTheme === 'dark' ? 'Midnight Mineral' : 'Warm Mineral'}
             </span>
           </div>

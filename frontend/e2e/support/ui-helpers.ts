@@ -72,7 +72,7 @@ export async function loginViaUi(page: Page, email: string, password: string): P
 }
 
 export async function logoutViaUi(page: Page): Promise<void> {
-  const logoutButton = page.locator('button[title="Sign out of StockGuard session"]');
+  const logoutButton = page.locator('button[title="Sign out of LITHPAR session"]');
   await expect(logoutButton).toBeVisible();
   await Promise.all([
     page.waitForURL((url) => url.pathname === '/login' || url.pathname === '/'),

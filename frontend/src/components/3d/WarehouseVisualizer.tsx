@@ -49,7 +49,7 @@ const STORY_STEPS: StoryStep[] = [
     databaseConcept: 'RECEIPT: (+Q, 0) | on_hand = on_hand + Q, reserved unchanged',
     cameraPreset: 'dock',
     activeZone: 'Dock 01 — Receiving Staging',
-    icon: <Truck className="w-4 h-4 text-[#456B1F] dark:text-[#C6F36B]" />,
+    icon: <Truck className="w-4 h-4 text-[var(--signal-primary)]" />,
   },
   {
     id: 2,
@@ -59,7 +59,7 @@ const STORY_STEPS: StoryStep[] = [
     databaseConcept: 'SELECT * FROM inventory_balances WHERE id = ? FOR UPDATE',
     cameraPreset: 'aisle',
     activeZone: 'Zone A — High-Density Racks',
-    icon: <Boxes className="w-4 h-4 text-[#147C68] dark:text-[#6CD8C0]" />,
+    icon: <Boxes className="w-4 h-4 text-[var(--signal-accent)]" />,
   },
   {
     id: 3,
@@ -69,7 +69,7 @@ const STORY_STEPS: StoryStep[] = [
     databaseConcept: 'RESERVE: (0, +Q) | RELEASE: (0, -Q) | TTL armed',
     cameraPreset: 'isometric',
     activeZone: 'Zone A — Bay A-02-T2',
-    icon: <BookmarkCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />,
+    icon: <BookmarkCheck className="w-4 h-4 text-[var(--signal-amber)]" />,
   },
   {
     id: 4,
@@ -79,7 +79,7 @@ const STORY_STEPS: StoryStep[] = [
     databaseConcept: 'ATOMIC TRANSFER: Source OUT (-Q, 0) + Dest IN (+Q, 0) in 1 TX',
     cameraPreset: 'isometric',
     activeZone: 'Dual-Facility Transfer Gateway (Immediate)',
-    icon: <ArrowLeftRight className="w-4 h-4 text-[#147C68] dark:text-[#6CD8C0]" />,
+    icon: <ArrowLeftRight className="w-4 h-4 text-[var(--signal-accent)]" />,
   },
   {
     id: 5,
@@ -89,7 +89,7 @@ const STORY_STEPS: StoryStep[] = [
     databaseConcept: 'FULFILL: (-Q, -Q) | on_hand = on_hand - Q, reserved = reserved - Q',
     cameraPreset: 'aisle',
     activeZone: 'Zone B — Active Pick Bay',
-    icon: <CheckCircle2 className="w-4 h-4 text-[#456B1F] dark:text-[#C6F36B]" />,
+    icon: <CheckCircle2 className="w-4 h-4 text-[var(--signal-primary)]" />,
   },
   {
     id: 6,
@@ -99,7 +99,7 @@ const STORY_STEPS: StoryStep[] = [
     databaseConcept: 'AUDIT: inventory_balances.on_hand == SUM(ledger_entries.delta_on_hand)',
     cameraPreset: 'topDown',
     activeZone: 'Entire Facility Mesh (Audit Sweep)',
-    icon: <ShieldCheck className="w-4 h-4 text-[#456B1F] dark:text-[#C6F36B]" />,
+    icon: <ShieldCheck className="w-4 h-4 text-[var(--signal-primary)]" />,
   },
 ];
 
@@ -208,8 +208,8 @@ export const WarehouseVisualizer: React.FC<{ className?: string }> = ({ classNam
     el.mainLight.color.set(isDark ? 0xc6f36b : 0xffffff);
     el.mainLight.intensity = isDark ? 1.4 : 1.7;
 
-    // 5. Telemetry Fill Light
-    el.telemetryLight.color.set(isDark ? 0x6cd8c0 : 0x147c68);
+    // 5. Telemetry Fill Light (WCAG-aligned Deep Teal in Light Mode)
+    el.telemetryLight.color.set(isDark ? 0x6cd8c0 : 0x116a59);
     el.telemetryLight.intensity = isDark ? 2.0 : 1.6;
 
     // 6. Floor & Staging Materials
@@ -218,12 +218,12 @@ export const WarehouseVisualizer: React.FC<{ className?: string }> = ({ classNam
     el.dockMat.color.set(isDark ? 0x16221e : 0xdde4da);
 
     // 7. Racks & AGV Structural Materials
-    el.uprightMat.color.set(isDark ? 0x26362e : 0x657369);
+    el.uprightMat.color.set(isDark ? 0x26362e : 0x526057);
     el.agvBodyMat.color.set(isDark ? 0x1b2922 : 0x26362e);
 
-    // 8. Color-coded pallet status materials
-    el.availableMat.color.set(isDark ? 0xc6f36b : 0x456b1f);
-    el.transferMat.color.set(isDark ? 0x6cd8c0 : 0x147c68);
+    // 8. Color-coded pallet status materials (Deep Moss / Signal Lime)
+    el.availableMat.color.set(isDark ? 0xc6f36b : 0x385916);
+    el.transferMat.color.set(isDark ? 0x6cd8c0 : 0x116a59);
 
     // 9. Spatial Precision Grid Alignment
     if (el.gridHelper) {
@@ -682,16 +682,16 @@ export const WarehouseVisualizer: React.FC<{ className?: string }> = ({ classNam
   }, []); // Mounts once and handles camera presets and themes reactively
 
   return (
-    <div className={`relative w-full rounded-2xl overflow-hidden border border-[#D9E1D7] dark:border-[#26362E] bg-[#F4F5EF] dark:bg-[#0B100F] shadow-xl ${className}`}>
+    <div className={`relative w-full rounded-2xl overflow-hidden border border-[var(--border-default)] bg-[var(--bg-canvas)] shadow-xl ${className}`}>
       {/* 3D WebGL Canvas Viewport */}
       <div ref={mountRef} className="h-[480px] sm:h-[560px] w-full relative touch-none" />
 
       {/* WebGL Failure Fallback */}
       {webglError && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#F4F5EF] dark:bg-[#0B100F] z-30">
-          <Boxes className="w-12 h-12 text-[#456B1F] dark:text-[#C6F36B] mb-3" />
-          <h3 className="text-base font-bold text-[#18231D] dark:text-[#EEF3EA]">3D Hardware Acceleration Unavailable</h3>
-          <p className="text-xs text-[#657369] dark:text-[#9AA99E] max-w-md mt-1">
+        <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[var(--bg-canvas)] z-30">
+          <Boxes className="w-12 h-12 text-[var(--signal-primary)] mb-3" />
+          <h3 className="text-base font-bold text-[var(--text-primary)]">3D Hardware Acceleration Unavailable</h3>
+          <p className="text-xs text-[var(--text-secondary)] max-w-md mt-1">
             WebGL acceleration is disabled or unsupported in this browser environment. The interactive operational controls and lifecycle storytelling steps remain fully operational below.
           </p>
         </div>
@@ -700,12 +700,12 @@ export const WarehouseVisualizer: React.FC<{ className?: string }> = ({ classNam
       {/* Top Floating Spatial HUD & Camera Presets */}
       <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
         {/* Status Badge */}
-        <div className="pointer-events-auto inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-white/90 dark:bg-[#111A17]/90 backdrop-blur-md border border-[#D9E1D7] dark:border-[#26362E] text-xs font-mono shadow-md">
-          <span className="w-2 h-2 rounded-full bg-[#456B1F] dark:bg-[#C6F36B] animate-pulse" />
-          <span className="font-semibold text-[#18231D] dark:text-[#EEF3EA]">SPATIAL WAREHOUSE TWIN</span>
-          <span className="text-[#8A988E] dark:text-[#6C7D71]">|</span>
-          <span className="text-[#456B1F] dark:text-[#C6F36B] font-bold">144 ACTIVE BAYS</span>
-          <span className="text-[#8A988E] dark:text-[#6C7D71]">|</span>
+        <div className="pointer-events-auto inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-white/90 dark:bg-[#111A17]/90 backdrop-blur-md border border-[var(--border-default)] text-xs font-mono shadow-md">
+          <span className="w-2 h-2 rounded-full bg-[var(--signal-primary)] animate-pulse" />
+          <span className="font-semibold text-[var(--text-primary)]">SPATIAL WAREHOUSE TWIN</span>
+          <span className="text-[var(--text-muted)]">|</span>
+          <span className="text-[var(--signal-primary)] font-bold">144 ACTIVE BAYS</span>
+          <span className="text-[var(--text-muted)]">|</span>
           <span className="text-amber-700 dark:text-amber-400 font-bold uppercase text-[10px] bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/30">
             Simulated Demonstration · Illustrative Data
           </span>
@@ -715,15 +715,15 @@ export const WarehouseVisualizer: React.FC<{ className?: string }> = ({ classNam
         <div
           role="group"
           aria-label="3D Warehouse Camera Perspectives"
-          className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-xl bg-white/90 dark:bg-[#111A17]/90 backdrop-blur-md border border-[#D9E1D7] dark:border-[#26362E] shadow-md text-xs"
+          className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-xl bg-white/90 dark:bg-[#111A17]/90 backdrop-blur-md border border-[var(--border-default)] shadow-md text-xs"
         >
           <button
             onClick={() => setPreset('isometric')}
             aria-pressed={activePreset === 'isometric'}
             className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
               activePreset === 'isometric'
-                ? 'bg-[#E9EEE6] dark:bg-[#C6F36B]/20 text-[#456B1F] dark:text-[#C6F36B] font-semibold'
-                : 'text-[#657369] dark:text-[#9AA99E] hover:text-[#18231D] dark:hover:text-[#EEF3EA]'
+                ? 'bg-[#E9EEE6] dark:bg-[#C6F36B]/20 text-[var(--signal-primary)] font-semibold'
+                : 'text-[var(--text-secondary)] hover:text-[#18231D] dark:hover:text-[#EEF3EA]'
             }`}
           >
             Isometric
@@ -733,8 +733,8 @@ export const WarehouseVisualizer: React.FC<{ className?: string }> = ({ classNam
             aria-pressed={activePreset === 'topDown'}
             className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
               activePreset === 'topDown'
-                ? 'bg-[#E9EEE6] dark:bg-[#C6F36B]/20 text-[#456B1F] dark:text-[#C6F36B] font-semibold'
-                : 'text-[#657369] dark:text-[#9AA99E] hover:text-[#18231D] dark:hover:text-[#EEF3EA]'
+                ? 'bg-[#E9EEE6] dark:bg-[#C6F36B]/20 text-[var(--signal-primary)] font-semibold'
+                : 'text-[var(--text-secondary)] hover:text-[#18231D] dark:hover:text-[#EEF3EA]'
             }`}
           >
             Plan View
@@ -744,8 +744,8 @@ export const WarehouseVisualizer: React.FC<{ className?: string }> = ({ classNam
             aria-pressed={activePreset === 'aisle'}
             className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
               activePreset === 'aisle'
-                ? 'bg-[#E9EEE6] dark:bg-[#C6F36B]/20 text-[#456B1F] dark:text-[#C6F36B] font-semibold'
-                : 'text-[#657369] dark:text-[#9AA99E] hover:text-[#18231D] dark:hover:text-[#EEF3EA]'
+                ? 'bg-[#E9EEE6] dark:bg-[#C6F36B]/20 text-[var(--signal-primary)] font-semibold'
+                : 'text-[var(--text-secondary)] hover:text-[#18231D] dark:hover:text-[#EEF3EA]'
             }`}
           >
             Aisle Cam
@@ -755,8 +755,8 @@ export const WarehouseVisualizer: React.FC<{ className?: string }> = ({ classNam
             aria-pressed={activePreset === 'dock'}
             className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
               activePreset === 'dock'
-                ? 'bg-[#E9EEE6] dark:bg-[#C6F36B]/20 text-[#456B1F] dark:text-[#C6F36B] font-semibold'
-                : 'text-[#657369] dark:text-[#9AA99E] hover:text-[#18231D] dark:hover:text-[#EEF3EA]'
+                ? 'bg-[#E9EEE6] dark:bg-[#C6F36B]/20 text-[var(--signal-primary)] font-semibold'
+                : 'text-[var(--text-secondary)] hover:text-[#18231D] dark:hover:text-[#EEF3EA]'
             }`}
           >
             Dock 01
@@ -766,46 +766,46 @@ export const WarehouseVisualizer: React.FC<{ className?: string }> = ({ classNam
 
       {/* Floating Raycast Telemetry HUD (When Hovered) */}
       {hoveredInfo && (
-        <div className="absolute top-20 right-4 w-72 rounded-xl bg-white/95 dark:bg-[#111A17]/95 backdrop-blur-md border border-[#D9E1D7] dark:border-[#26362E] p-3.5 shadow-2xl z-20 pointer-events-none animate-in fade-in zoom-in-95 duration-100 space-y-2">
-          <div className="flex items-center justify-between pb-1.5 border-b border-[#D9E1D7] dark:border-[#26362E]">
-            <span className="font-mono text-xs font-bold text-[#456B1F] dark:text-[#C6F36B]">{hoveredInfo.bay}</span>
+        <div className="absolute top-20 right-4 w-72 rounded-xl bg-white/95 dark:bg-[#111A17]/95 backdrop-blur-md border border-[var(--border-default)] p-3.5 shadow-2xl z-20 pointer-events-none animate-in fade-in zoom-in-95 duration-100 space-y-2">
+          <div className="flex items-center justify-between pb-1.5 border-b border-[var(--border-default)]">
+            <span className="font-mono text-xs font-bold text-[var(--signal-primary)]">{hoveredInfo.bay}</span>
             <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30">
               SIMULATED PALLET
             </span>
           </div>
           <div className="space-y-1">
-            <p className="text-xs font-semibold text-[#18231D] dark:text-[#EEF3EA]">{hoveredInfo.product}</p>
-            <p className="text-[11px] font-mono text-[#657369] dark:text-[#9AA99E]">{hoveredInfo.sku}</p>
+            <p className="text-xs font-semibold text-[var(--text-primary)]">{hoveredInfo.product}</p>
+            <p className="text-[11px] font-mono text-[var(--text-secondary)]">{hoveredInfo.sku}</p>
           </div>
-          <div className="grid grid-cols-3 gap-1 pt-1 text-center font-mono text-[11px] border-t border-[#D9E1D7] dark:border-[#26362E]">
-            <div className="bg-[#F0F4EE] dark:bg-[#16221E] p-1.5 rounded">
-              <span className="text-[9px] text-[#8A988E] dark:text-[#6C7D71] block">ON-HAND</span>
-              <span className="font-bold text-[#18231D] dark:text-[#EEF3EA]">{hoveredInfo.onHand}</span>
+          <div className="grid grid-cols-3 gap-1 pt-1 text-center font-mono text-[11px] border-t border-[var(--border-default)]">
+            <div className="bg-[var(--bg-subtle)] p-1.5 rounded">
+              <span className="text-[9px] text-[var(--text-muted)] block">ON-HAND</span>
+              <span className="font-bold text-[var(--text-primary)]">{hoveredInfo.onHand}</span>
             </div>
-            <div className="bg-[#F0F4EE] dark:bg-[#16221E] p-1.5 rounded">
-              <span className="text-[9px] text-[#8A988E] dark:text-[#6C7D71] block">RESERVED</span>
-              <span className="font-bold text-amber-600 dark:text-amber-400">{hoveredInfo.reserved}</span>
+            <div className="bg-[var(--bg-subtle)] p-1.5 rounded">
+              <span className="text-[9px] text-[var(--text-muted)] block">RESERVED</span>
+              <span className="font-bold text-[var(--signal-amber)]">{hoveredInfo.reserved}</span>
             </div>
-            <div className="bg-[#F0F4EE] dark:bg-[#16221E] p-1.5 rounded">
-              <span className="text-[9px] text-[#8A988E] dark:text-[#6C7D71] block">AVAILABLE</span>
-              <span className="font-bold text-[#456B1F] dark:text-[#C6F36B]">{hoveredInfo.available}</span>
+            <div className="bg-[var(--bg-subtle)] p-1.5 rounded">
+              <span className="text-[9px] text-[var(--text-muted)] block">AVAILABLE</span>
+              <span className="font-bold text-[var(--signal-primary)]">{hoveredInfo.available}</span>
             </div>
           </div>
         </div>
       )}
 
       {/* Interactive Storytelling Experience Bar (Bottom Controls) */}
-      <div className="p-4 sm:p-5 bg-white/95 dark:bg-[#111A17]/95 border-t border-[#D9E1D7] dark:border-[#26362E] space-y-4">
+      <div className="p-4 sm:p-5 bg-white/95 dark:bg-[#111A17]/95 border-t border-[var(--border-default)] space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#456B1F] dark:text-[#C6F36B] font-mono">
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--signal-primary)] font-mono">
                 Interactive Operational Lifecycle
               </span>
-              <span className="text-xs text-[#8A988E] dark:text-[#6C7D71]">·</span>
-              <span className="text-xs text-[#657369] dark:text-[#9AA99E]">Guided Database Invariants</span>
+              <span className="text-xs text-[var(--text-muted)]">·</span>
+              <span className="text-xs text-[var(--text-secondary)]">Guided Database Invariants</span>
             </div>
-            <h4 className="text-sm sm:text-base font-bold text-[#18231D] dark:text-[#EEF3EA] mt-0.5">
+            <h4 className="text-sm sm:text-base font-bold text-[var(--text-primary)] mt-0.5">
               {storySteps[activeStep - 1].title}
             </h4>
           </div>
@@ -816,8 +816,8 @@ export const WarehouseVisualizer: React.FC<{ className?: string }> = ({ classNam
               aria-label={isAutoPlaying ? 'Pause lifecycle walkthrough' : 'Play lifecycle walkthrough'}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
                 isAutoPlaying
-                  ? 'bg-[#456B1F] dark:bg-[#C6F36B] text-white dark:text-[#0B100F] border-[#456B1F] dark:border-[#C6F36B]'
-                  : 'bg-[#E9EEE6] dark:bg-[#1B2922] text-[#18231D] dark:text-[#EEF3EA] border-[#D9E1D7] dark:border-[#26362E]'
+                  ? 'bg-[var(--signal-primary)] text-[var(--signal-primary-ink)] border-[var(--signal-primary)]'
+                  : 'bg-[var(--bg-raised)] text-[var(--text-primary)] border-[var(--border-default)]'
               }`}
             >
               {isAutoPlaying ? <RotateCcw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
@@ -827,19 +827,19 @@ export const WarehouseVisualizer: React.FC<{ className?: string }> = ({ classNam
         </div>
 
         {/* Story Details Card */}
-        <div className="p-3.5 rounded-xl bg-[#F0F4EE] dark:bg-[#16221E] border border-[#D9E1D7] dark:border-[#26362E] flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+        <div className="p-3.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-default)] flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
           <div className="space-y-1">
-            <p className="text-[#18231D] dark:text-[#EEF3EA] leading-relaxed">
+            <p className="text-[var(--text-primary)] leading-relaxed">
               {storySteps[activeStep - 1].description}
             </p>
-            <div className="flex items-center gap-2 text-[#456B1F] dark:text-[#6CD8C0] font-mono text-[11px]">
+            <div className="flex items-center gap-2 text-[var(--signal-primary)] font-mono text-[11px]">
               <span className="font-semibold">Backend Primitive:</span>
-              <code className="px-1.5 py-0.5 rounded bg-white dark:bg-[#0B100F] border border-[#D9E1D7] dark:border-[#26362E]">
+              <code className="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] dark:bg-[#0B100F] border border-[var(--border-default)]">
                 {storySteps[activeStep - 1].databaseConcept}
               </code>
             </div>
           </div>
-          <span className="shrink-0 text-[11px] font-mono px-2 py-1 rounded bg-white dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] text-[#657369] dark:text-[#9AA99E] self-start md:self-center">
+          <span className="shrink-0 text-[11px] font-mono px-2 py-1 rounded bg-[var(--bg-surface)] border border-[var(--border-default)] text-[var(--text-secondary)] self-start md:self-center">
             {storySteps[activeStep - 1].activeZone}
           </span>
         </div>
@@ -861,19 +861,19 @@ export const WarehouseVisualizer: React.FC<{ className?: string }> = ({ classNam
                 onClick={() => handleStepSelect(step.id)}
                 className={`flex flex-col text-left p-3 rounded-xl border transition-all cursor-pointer min-h-[92px] justify-between ${
                   isActive
-                    ? 'bg-white dark:bg-[#1B2922] border-[#456B1F] dark:border-[#C6F36B] shadow-xs ring-1 ring-[#456B1F]/30 dark:ring-[#C6F36B]/30'
-                    : 'bg-[#F9FAF7] dark:bg-[#111A17] border-[#D9E1D7] dark:border-[#26362E] hover:border-[#657369]/40 dark:hover:border-[#9AA99E]/40'
+                    ? 'bg-[var(--bg-surface)] dark:bg-[var(--bg-raised)] border-[var(--signal-primary)] shadow-xs ring-1 ring-[var(--signal-primary-border)]'
+                    : 'bg-[var(--bg-card-hover)] dark:bg-[var(--bg-surface)] border-[var(--border-default)] hover:border-[var(--border-accent)]'
                 }`}
               >
                 <div className="flex items-center justify-between w-full mb-1">
                   <span className="shrink-0">{step.icon}</span>
-                  <span className="text-[10px] font-mono font-bold text-[#8A988E] dark:text-[#6C7D71]">0{step.id}</span>
+                  <span className="text-[10px] font-mono font-bold text-[var(--text-muted)]">0{step.id}</span>
                 </div>
                 <div className="space-y-0.5 flex-1 flex flex-col justify-center">
-                  <span className={`text-xs font-bold leading-tight ${isActive ? 'text-[#456B1F] dark:text-[#C6F36B]' : 'text-[#18231D] dark:text-[#EEF3EA]'}`}>
+                  <span className={`text-xs font-bold leading-tight ${isActive ? 'text-[var(--signal-primary)]' : 'text-[var(--text-primary)]'}`}>
                     {step.title.split('. ')[1]}
                   </span>
-                  <span className="text-[10px] text-[#657369] dark:text-[#9AA99E] leading-tight line-clamp-2">
+                  <span className="text-[10px] text-[var(--text-secondary)] leading-tight line-clamp-2">
                     {step.subtitle}
                   </span>
                 </div>

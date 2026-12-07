@@ -1,11 +1,12 @@
 openapi: 3.1.0
 info:
-  description: "Multi-tenant double-entry inventory integrity, order reservation,\
-    \ reconciliation, and audit REST API."
-  title: STOCKGUARD Platform API
+  description: "LITHPAR (internal platform core: STOCKGUARD) — Multi-tenant double-entry\
+    \ inventory integrity, order reservation, reconciliation, and audit REST API.\
+    \ Every movement. Accounted for."
+  title: LITHPAR Platform API
   version: 1.0.0
 servers:
-- description: StockGuard API Root
+- description: LITHPAR API Root
   url: /
 tags:
 - description: "Multi-warehouse stock balances, double-entry ledger movements, and\

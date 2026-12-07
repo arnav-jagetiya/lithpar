@@ -94,16 +94,16 @@ export const InteractiveSimulator: React.FC = () => {
   };
 
   return (
-    <div className="rounded-2xl bg-white dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] p-6 md:p-8 shadow-xl relative overflow-hidden transition-colors">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-[#D9E1D7] dark:border-[#26362E]">
+    <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-default)] p-6 md:p-8 shadow-xl relative overflow-hidden transition-colors">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-[var(--border-default)]">
         <div>
           <div className="flex items-center gap-2">
-            <h3 className="text-lg font-bold text-[#18231D] dark:text-[#EEF3EA] tracking-tight">
+            <h3 className="text-lg font-bold text-[var(--text-primary)] tracking-tight">
               Interactive Engine Simulator
             </h3>
             <Badge variant="warning">ILLUSTRATIVE SIMULATION · NOT LIVE DATA</Badge>
           </div>
-          <p className="text-xs text-[#657369] dark:text-[#9AA99E] mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             Simulated demonstration showing how the reconciliation engine audits inventory balances against ledger-derived sums.
           </p>
         </div>
@@ -118,74 +118,74 @@ export const InteractiveSimulator: React.FC = () => {
         <div
           className={`p-3.5 rounded-xl border transition-all ${
             step === 0
-              ? 'bg-[#E9EEE6] dark:bg-[#C6F36B]/15 border-[#456B1F]/40 dark:border-[#C6F36B]/40 text-[#456B1F] dark:text-[#C6F36B]'
-              : 'bg-[#F9FAF7] dark:bg-[#16221E] border-[#D9E1D7] dark:border-[#26362E] text-[#657369] dark:text-[#9AA99E]'
+              ? 'bg-[#E9EEE6] dark:bg-[#C6F36B]/15 border-[#456B1F]/40 dark:border-[#C6F36B]/40 text-[var(--signal-primary)]'
+              : 'bg-[#F9FAF7] dark:bg-[#16221E] border-[var(--border-default)] text-[var(--text-secondary)]'
           }`}
         >
           <span className="text-[10px] font-mono font-bold block mb-1">STAGE 1</span>
-          <p className="text-xs font-semibold text-[#18231D] dark:text-[#EEF3EA]">Pristine State</p>
-          <p className="text-[11px] text-[#657369] dark:text-[#9AA99E] mt-0.5">Balance = Ledger</p>
+          <p className="text-xs font-semibold text-[var(--text-primary)]">Pristine State</p>
+          <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">Balance = Ledger</p>
         </div>
 
         <div
           className={`p-3.5 rounded-xl border transition-all ${
             step === 1
               ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-400 dark:border-amber-500/40 text-amber-800 dark:text-amber-300'
-              : 'bg-[#F9FAF7] dark:bg-[#16221E] border-[#D9E1D7] dark:border-[#26362E] text-[#657369] dark:text-[#9AA99E]'
+              : 'bg-[#F9FAF7] dark:bg-[#16221E] border-[var(--border-default)] text-[var(--text-secondary)]'
           }`}
         >
           <span className="text-[10px] font-mono font-bold block mb-1">STAGE 2</span>
-          <p className="text-xs font-semibold text-[#18231D] dark:text-[#EEF3EA]">Delta Injected</p>
-          <p className="text-[11px] text-[#657369] dark:text-[#9AA99E] mt-0.5">Physical &ne; Ledger</p>
+          <p className="text-xs font-semibold text-[var(--text-primary)]">Delta Injected</p>
+          <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">Physical &ne; Ledger</p>
         </div>
 
         <div
           className={`p-3.5 rounded-xl border transition-all ${
             step === 2
               ? 'bg-rose-50 dark:bg-rose-950/20 border-rose-400 dark:border-rose-500/40 text-rose-800 dark:text-rose-300'
-              : 'bg-[#F9FAF7] dark:bg-[#16221E] border-[#D9E1D7] dark:border-[#26362E] text-[#657369] dark:text-[#9AA99E]'
+              : 'bg-[#F9FAF7] dark:bg-[#16221E] border-[var(--border-default)] text-[var(--text-secondary)]'
           }`}
         >
           <span className="text-[10px] font-mono font-bold block mb-1">STAGE 3</span>
-          <p className="text-xs font-semibold text-[#18231D] dark:text-[#EEF3EA]">Reconciliation Sweep</p>
-          <p className="text-[11px] text-[#657369] dark:text-[#9AA99E] mt-0.5">Discrepancy flagged</p>
+          <p className="text-xs font-semibold text-[var(--text-primary)]">Reconciliation Sweep</p>
+          <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">Discrepancy flagged</p>
         </div>
 
         <div
           className={`p-3.5 rounded-xl border transition-all ${
             step === 3
-              ? 'bg-[#E9EEE6] dark:bg-[#6CD8C0]/15 border-[#147C68]/40 dark:border-[#6CD8C0]/40 text-[#147C68] dark:text-[#6CD8C0]'
-              : 'bg-[#F9FAF7] dark:bg-[#16221E] border-[#D9E1D7] dark:border-[#26362E] text-[#657369] dark:text-[#9AA99E]'
+              ? 'bg-[#E9EEE6] dark:bg-[#6CD8C0]/15 border-[#147C68]/40 dark:border-[#6CD8C0]/40 text-[var(--signal-accent)]'
+              : 'bg-[#F9FAF7] dark:bg-[#16221E] border-[var(--border-default)] text-[var(--text-secondary)]'
           }`}
         >
           <span className="text-[10px] font-mono font-bold block mb-1">STAGE 4</span>
-          <p className="text-xs font-semibold text-[#18231D] dark:text-[#EEF3EA]">Resolved & Audited</p>
-          <p className="text-[11px] text-[#657369] dark:text-[#9AA99E] mt-0.5">Immutable resolution</p>
+          <p className="text-xs font-semibold text-[var(--text-primary)]">Resolved & Audited</p>
+          <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">Immutable resolution</p>
         </div>
       </div>
 
       {/* Live State HUD */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-xl bg-[#F0F4EE] dark:bg-[#0B100F] border border-[#D9E1D7] dark:border-[#26362E] font-mono">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-xl bg-[#F0F4EE] dark:bg-[#0B100F] border border-[var(--border-default)] font-mono">
         <div>
-          <span className="text-[10px] text-[#8A988E] dark:text-[#6C7D71] block uppercase">Balance On-Hand</span>
-          <span className="text-xl font-bold text-[#18231D] dark:text-[#EEF3EA]">{state.balanceOnHand} units</span>
+          <span className="text-[10px] text-[var(--text-muted)] block uppercase">Balance On-Hand</span>
+          <span className="text-xl font-bold text-[var(--text-primary)]">{state.balanceOnHand} units</span>
         </div>
         <div>
-          <span className="text-[10px] text-[#8A988E] dark:text-[#6C7D71] block uppercase">Ledger Sum</span>
-          <span className={`text-xl font-bold ${state.balanceOnHand !== state.ledgerOnHand ? 'text-amber-600 dark:text-amber-400' : 'text-[#456B1F] dark:text-[#C6F36B]'}`}>
+          <span className="text-[10px] text-[var(--text-muted)] block uppercase">Ledger Sum</span>
+          <span className={`text-xl font-bold ${state.balanceOnHand !== state.ledgerOnHand ? 'text-[var(--signal-amber)]' : 'text-[var(--signal-primary)]'}`}>
             {state.ledgerOnHand} units
           </span>
         </div>
         <div>
-          <span className="text-[10px] text-[#8A988E] dark:text-[#6C7D71] block uppercase">Active Discrepancies</span>
-          <span className={`text-xl font-bold ${state.discrepancyCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-[#8A988E] dark:text-[#6C7D71]'}`}>
+          <span className="text-[10px] text-[var(--text-muted)] block uppercase">Active Discrepancies</span>
+          <span className={`text-xl font-bold ${state.discrepancyCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-[var(--text-muted)]'}`}>
             {state.discrepancyCount}
           </span>
         </div>
         <div>
-          <span className="text-[10px] text-[#8A988E] dark:text-[#6C7D71] block uppercase">Advisory Lock</span>
-          <span className="text-sm font-bold flex items-center gap-1.5 mt-1 text-[#456B1F] dark:text-[#C6F36B]">
-            {state.activeLock ? <Lock className="w-4 h-4 text-amber-500" /> : <Lock className="w-4 h-4 text-[#8A988E] dark:text-[#6C7D71]" />}
+          <span className="text-[10px] text-[var(--text-muted)] block uppercase">Advisory Lock</span>
+          <span className="text-sm font-bold flex items-center gap-1.5 mt-1 text-[var(--signal-primary)]">
+            {state.activeLock ? <Lock className="w-4 h-4 text-amber-500" /> : <Lock className="w-4 h-4 text-[var(--text-muted)]" />}
             {state.activeLock ? 'ACQUIRED' : 'RELEASED'}
           </span>
         </div>
@@ -215,8 +215,8 @@ export const InteractiveSimulator: React.FC = () => {
           onClick={handleResolveDiscrepancy}
           disabled={step !== 2}
           variant="outline"
-          className="hover:border-[#456B1F]/50 hover:text-[#456B1F] dark:hover:text-[#C6F36B]"
-          icon={<ShieldCheck className="w-4 h-4 text-[#456B1F] dark:text-[#C6F36B]" />}
+          className="hover:border-[#456B1F]/50 hover:text-[var(--signal-primary)]"
+          icon={<ShieldCheck className="w-4 h-4 text-[var(--signal-primary)]" />}
         >
           3. Authorize Human Resolution
         </Button>

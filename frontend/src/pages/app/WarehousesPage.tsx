@@ -203,10 +203,10 @@ export const WarehousesPage: React.FC = () => {
       </div>
 
       {/* Filter Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white dark:bg-[#111A17] p-3.5 rounded-xl border border-[#D9E1D7] dark:border-[#26362E] shadow-xs">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-[var(--bg-surface)] p-3.5 rounded-xl border border-[var(--border-default)] shadow-xs">
         <div className="relative w-full sm:w-80">
           <label htmlFor="warehouse-search" className="sr-only">Search facilities by code or name</label>
-          <Search className="w-4 h-4 text-[#8A988E] dark:text-[#6C7D71] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             id="warehouse-search"
             type="text"
@@ -215,7 +215,7 @@ export const WarehousesPage: React.FC = () => {
             onChange={(e) => {
               setSearch(e.target.value);
             }}
-            className="w-full bg-[#F9FAF7] dark:bg-[#16221E] text-xs text-[#18231D] dark:text-[#EEF3EA] caret-[#18231D] dark:caret-[#EEF3EA] rounded-lg pl-9 pr-8 py-2 border border-[#D9E1D7] dark:border-[#26362E] outline-none focus:border-[#456B1F] dark:focus:border-[#C6F36B] focus:ring-2 focus:ring-[#456B1F]/20 dark:focus:ring-[#C6F36B]/20 transition-colors"
+            className="w-full bg-[#F9FAF7] dark:bg-[#16221E] text-xs text-[var(--text-primary)] caret-[var(--text-primary)] rounded-lg pl-9 pr-8 py-2 border border-[var(--border-default)] outline-none focus:border-[var(--signal-primary)] focus:ring-2 focus:ring-[#456B1F]/20 dark:focus:ring-[#C6F36B]/20 transition-colors"
           />
           {search && (
             <button
@@ -223,7 +223,7 @@ export const WarehousesPage: React.FC = () => {
               onClick={() => {
                 setSearch('');
               }}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8A988E] hover:text-[#18231D] dark:hover:text-[#EEF3EA] p-0.5 rounded cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] p-0.5 rounded cursor-pointer"
               title="Clear search"
             >
               <X className="w-3.5 h-3.5" />
@@ -232,14 +232,14 @@ export const WarehousesPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-4 self-start sm:self-auto">
-          <label className="flex items-center gap-2 text-xs text-[#657369] dark:text-[#9AA99E] cursor-pointer select-none font-medium">
+          <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer select-none font-medium">
             <input
               type="checkbox"
               checked={activeOnly}
               onChange={(e) => {
                 setActiveOnly(e.target.checked);
               }}
-              className="rounded border-[#D9E1D7] dark:border-[#26362E] bg-white dark:bg-[#111A17] text-[#456B1F] dark:text-[#C6F36B] focus:ring-0 cursor-pointer"
+              className="rounded border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--signal-primary)] focus:ring-0 cursor-pointer"
             />
             Show Active Only
           </label>
@@ -251,7 +251,7 @@ export const WarehousesPage: React.FC = () => {
                 setSearch('');
                 setActiveOnly(false);
               }}
-              className="inline-flex items-center gap-1 text-xs text-[#456B1F] dark:text-[#C6F36B] hover:underline font-medium cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs text-[var(--signal-primary)] hover:underline font-medium cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               Reset Filters
@@ -265,7 +265,7 @@ export const WarehousesPage: React.FC = () => {
         <TableSkeleton rows={4} columns={6} />
       ) : warehouses.length === 0 ? (
         <EmptyState
-          icon={<Warehouse className="w-8 h-8 text-[#456B1F] dark:text-[#C6F36B]" />}
+          icon={<Warehouse className="w-8 h-8 text-[var(--signal-primary)]" />}
           title="No Facilities Found"
           description={search ? 'No warehouses matched your search criteria.' : 'No warehouse facilities configured.'}
           actionLabel={canManage && !search ? 'Add Facility' : undefined}
@@ -290,11 +290,11 @@ export const WarehousesPage: React.FC = () => {
           <TableBody>
             {warehouses.map((w) => (
               <TableRow key={w.id}>
-                <TableCell className="font-mono font-bold text-[#456B1F] dark:text-[#C6F36B]">{w.code}</TableCell>
-                <TableCell className="font-semibold text-[#18231D] dark:text-[#EEF3EA]">{w.name}</TableCell>
-                <TableCell className="text-xs text-[#657369] dark:text-[#9AA99E]">{w.location || '—'}</TableCell>
+                <TableCell className="font-mono font-bold text-[var(--signal-primary)]">{w.code}</TableCell>
+                <TableCell className="font-semibold text-[var(--text-primary)]">{w.name}</TableCell>
+                <TableCell className="text-xs text-[var(--text-secondary)]">{w.location || '—'}</TableCell>
                 <TableCell className="font-mono">
-                  <span className="px-2 py-0.5 rounded bg-[#E9EEE6] dark:bg-[#16221E] border border-[#D9E1D7] dark:border-[#26362E] text-xs font-semibold text-[#147C68] dark:text-[#6CD8C0]">
+                  <span className="px-2 py-0.5 rounded bg-[#E9EEE6] dark:bg-[#16221E] border border-[var(--border-default)] text-xs font-semibold text-[var(--signal-accent)]">
                     Tier {w.priority}
                   </span>
                 </TableCell>
@@ -305,7 +305,7 @@ export const WarehousesPage: React.FC = () => {
                     <Badge variant="neutral">INACTIVE</Badge>
                   )}
                 </TableCell>
-                <TableCell className="font-mono text-[#657369] dark:text-[#9AA99E]">
+                <TableCell className="font-mono text-[var(--text-secondary)]">
                   {formatOrgTimestamp(w.createdAt, currentOrg?.timezone, { dateOnly: true })}
                 </TableCell>
                 {canManage && (
@@ -313,7 +313,7 @@ export const WarehousesPage: React.FC = () => {
                     <button
                       onClick={() => openEdit(w)}
                       title="Edit Facility"
-                      className="p-1.5 rounded-lg bg-[#E9EEE6] hover:bg-[#DEE5DA] dark:bg-[#16221E] dark:hover:bg-[#1B2922] text-[#657369] dark:text-[#9AA99E] hover:text-[#456B1F] dark:hover:text-[#C6F36B] border border-[#D9E1D7] dark:border-[#26362E] transition-colors cursor-pointer"
+                      className="p-1.5 rounded-lg bg-[#E9EEE6] hover:bg-[#DEE5DA] dark:bg-[#16221E] dark:hover:bg-[#1B2922] text-[var(--text-secondary)] hover:text-[var(--signal-primary)] border border-[var(--border-default)] transition-colors cursor-pointer"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
@@ -321,7 +321,7 @@ export const WarehousesPage: React.FC = () => {
                       <button
                         onClick={() => setDeactivatingWarehouse(w)}
                         title="Deactivate Facility"
-                        className="p-1.5 rounded-lg bg-[#E9EEE6] hover:bg-rose-50 dark:bg-[#16221E] dark:hover:bg-rose-950/20 text-[#657369] dark:text-[#9AA99E] hover:text-rose-600 dark:hover:text-rose-400 border border-[#D9E1D7] dark:border-[#26362E] transition-colors cursor-pointer"
+                        className="p-1.5 rounded-lg bg-[#E9EEE6] hover:bg-rose-50 dark:bg-[#16221E] dark:hover:bg-rose-950/20 text-[var(--text-secondary)] hover:text-rose-600 dark:hover:text-rose-400 border border-[var(--border-default)] transition-colors cursor-pointer"
                       >
                         <Ban className="w-3.5 h-3.5" />
                       </button>
@@ -329,7 +329,7 @@ export const WarehousesPage: React.FC = () => {
                       <button
                         onClick={() => void handleActivate(w)}
                         title="Activate Facility"
-                        className="p-1.5 rounded-lg bg-[#E9EEE6] hover:bg-[#DEE5DA] dark:bg-[#16221E] dark:hover:bg-[#1B2922] text-[#657369] dark:text-[#9AA99E] hover:text-[#147C68] dark:hover:text-[#6CD8C0] border border-[#D9E1D7] dark:border-[#26362E] transition-colors cursor-pointer"
+                        className="p-1.5 rounded-lg bg-[#E9EEE6] hover:bg-[#DEE5DA] dark:bg-[#16221E] dark:hover:bg-[#1B2922] text-[var(--text-secondary)] hover:text-[#147C68] dark:hover:text-[#6CD8C0] border border-[var(--border-default)] transition-colors cursor-pointer"
                       >
                         <Power className="w-3.5 h-3.5" />
                       </button>
@@ -471,7 +471,7 @@ export const WarehousesPage: React.FC = () => {
                 )}
               </div>
             </div>
-            <p className="text-[#657369] dark:text-[#9AA99E]">
+            <p className="text-[var(--text-secondary)]">
               Release active reservations or transfer remaining stock to another facility before deactivating this warehouse.
             </p>
             <div className="flex flex-wrap justify-end gap-2 pt-2">

@@ -1,4 +1,4 @@
-# STOCKGUARD OpenAPI 3.1 Contract
+# LITHPAR OpenAPI 3.1 Contract
 
 - Authoritative specification: [openapi.yaml](openapi.yaml)
 - Generator & customizer: `com.stockguard.shared.openapi.StockGuardOpenApiConfig`

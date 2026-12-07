@@ -270,15 +270,15 @@ export const TeamPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[#D9E1D7] dark:border-[#26362E]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[var(--border-default)]">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold tracking-tight text-[#18231D] dark:text-[#EEF3EA]">Team & Access Governance</h1>
-            <Badge variant="default" className="text-xs font-mono uppercase bg-[#147C68]/10 text-[#147C68] dark:text-[#6CD8C0] border border-[#147C68]/30">
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Team & Access Governance</h1>
+            <Badge variant="default" className="text-xs font-mono uppercase bg-[#147C68]/10 text-[var(--signal-accent)] border border-[#147C68]/30">
               RBAC v2
             </Badge>
           </div>
-          <p className="text-xs text-[#657369] dark:text-[#9AA99E] mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             Manage tenant membership, least-privilege role assignments, and organizational access boundaries.
           </p>
         </div>
@@ -313,48 +313,48 @@ export const TeamPage: React.FC = () => {
 
       {/* RBAC Info Card */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-        <div className="p-3 rounded-lg bg-white dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] text-xs">
-          <div className="font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1.5 mb-1">
+        <div className="p-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] text-xs">
+          <div className="font-semibold text-[var(--signal-amber)] flex items-center gap-1.5 mb-1">
             <ShieldCheck className="w-3.5 h-3.5" /> ADMIN
           </div>
-          <p className="text-[#657369] dark:text-[#9AA99E] text-[11px] leading-relaxed">
+          <p className="text-[var(--text-secondary)] text-[11px] leading-relaxed">
             Tenant administration, full membership governance, facility configuration, and policy control.
           </p>
         </div>
-        <div className="p-3 rounded-lg bg-white dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] text-xs">
-          <div className="font-semibold text-[#147C68] dark:text-[#6CD8C0] flex items-center gap-1.5 mb-1">
+        <div className="p-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] text-xs">
+          <div className="font-semibold text-[var(--signal-accent)] flex items-center gap-1.5 mb-1">
             <ShieldCheck className="w-3.5 h-3.5" /> MANAGER
           </div>
-          <p className="text-[#657369] dark:text-[#9AA99E] text-[11px] leading-relaxed">
+          <p className="text-[var(--text-secondary)] text-[11px] leading-relaxed">
             Operational oversight, inventory adjustments, stock transfers, and warehouse routing.
           </p>
         </div>
-        <div className="p-3 rounded-lg bg-white dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] text-xs">
-          <div className="font-semibold text-[#456B1F] dark:text-[#C6F36B] flex items-center gap-1.5 mb-1">
+        <div className="p-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] text-xs">
+          <div className="font-semibold text-[var(--signal-primary)] flex items-center gap-1.5 mb-1">
             <ShieldCheck className="w-3.5 h-3.5" /> OPERATOR
           </div>
-          <p className="text-[#657369] dark:text-[#9AA99E] text-[11px] leading-relaxed">
+          <p className="text-[var(--text-secondary)] text-[11px] leading-relaxed">
             Daily operations: receiving, order fulfillment, stock reservations, and discrepancy triage.
           </p>
         </div>
-        <div className="p-3 rounded-lg bg-white dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] text-xs">
-          <div className="font-semibold text-[#657369] dark:text-[#9AA99E] flex items-center gap-1.5 mb-1">
+        <div className="p-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] text-xs">
+          <div className="font-semibold text-[var(--text-secondary)] flex items-center gap-1.5 mb-1">
             <ShieldCheck className="w-3.5 h-3.5" /> VIEWER
           </div>
-          <p className="text-[#657369] dark:text-[#9AA99E] text-[11px] leading-relaxed">
+          <p className="text-[var(--text-secondary)] text-[11px] leading-relaxed">
             Read-only access to catalog, current inventory balances, and executive dashboard metrics.
           </p>
         </div>
       </div>
 
       {/* Organization Localization Settings */}
-      <Card className="p-4 border-[#D9E1D7] dark:border-[#26362E] bg-white dark:bg-[#111A17] shadow-sm space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#D9E1D7] dark:border-[#26362E]">
+      <Card className="p-4 border-[var(--border-default)] bg-[var(--bg-surface)] shadow-sm space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[var(--border-default)]">
           <div className="flex items-center gap-2">
-            <Globe className="w-4 h-4 text-[#147C68] dark:text-[#6CD8C0]" />
+            <Globe className="w-4 h-4 text-[var(--signal-accent)]" />
             <div>
-              <h2 className="text-sm font-bold text-[#18231D] dark:text-[#EEF3EA]">Organization Localization & Currency</h2>
-              <p className="text-[11px] text-[#657369] dark:text-[#9AA99E]">
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">Organization Localization & Currency</h2>
+              <p className="text-[11px] text-[var(--text-secondary)]">
                 Default ISO-4217 currency for new orders and authoritative IANA display timezone for operations & logs.
               </p>
             </div>
@@ -401,7 +401,7 @@ export const TeamPage: React.FC = () => {
                 Save Localization Settings
               </Button>
             ) : (
-              <p className="text-[11px] text-[#8A988E] dark:text-[#6C7D71]">
+              <p className="text-[11px] text-[var(--text-muted)]">
                 Admin permissions required to modify organization settings.
               </p>
             )}
@@ -410,24 +410,24 @@ export const TeamPage: React.FC = () => {
       </Card>
 
       {/* Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-white dark:bg-[#111A17] rounded-xl border border-[#D9E1D7] dark:border-[#26362E] shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-[var(--bg-surface)] rounded-xl border border-[var(--border-default)] shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
           {/* Search by User ID */}
           <div className="relative flex-1 max-w-sm">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#8A988E] dark:text-[#6C7D71] pointer-events-none" />
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" />
             <input
               type="text"
               aria-label="Search members by user ID"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by User ID / Principal..."
-              className="w-full pl-8 pr-8 py-1.5 text-xs rounded-md bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E] text-[#18231D] dark:text-[#EEF3EA] placeholder-[#8A988E] dark:placeholder-[#6C7D71] focus:outline-none focus:border-[#456B1F] dark:focus:border-[#C6F36B] font-mono caret-[#18231D] dark:caret-[#EEF3EA]"
+              className="w-full pl-8 pr-8 py-1.5 text-xs rounded-md bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[var(--border-default)] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--signal-primary)] font-mono caret-[var(--text-primary)]"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8A988E] hover:text-[#18231D] dark:hover:text-[#EEF3EA]"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 aria-label="Clear member search"
               >
                 <X className="w-3.5 h-3.5" />
@@ -441,7 +441,7 @@ export const TeamPage: React.FC = () => {
               aria-label="Filter by role"
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value as 'ALL' | Role)}
-              className="w-full py-1.5 px-2.5 text-xs rounded-md bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E] text-[#18231D] dark:text-[#EEF3EA] focus:outline-none focus:border-[#456B1F] dark:focus:border-[#C6F36B]"
+              className="w-full py-1.5 px-2.5 text-xs rounded-md bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[var(--border-default)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--signal-primary)]"
             >
               <option value="ALL">All Roles</option>
               <option value="ADMIN">ADMIN</option>
@@ -457,7 +457,7 @@ export const TeamPage: React.FC = () => {
               aria-label="Filter by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
-              className="w-full py-1.5 px-2.5 text-xs rounded-md bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E] text-[#18231D] dark:text-[#EEF3EA] focus:outline-none focus:border-[#456B1F] dark:focus:border-[#C6F36B]"
+              className="w-full py-1.5 px-2.5 text-xs rounded-md bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[var(--border-default)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--signal-primary)]"
             >
               <option value="ALL">All Statuses</option>
               <option value="ACTIVE">Active Only</option>
@@ -467,14 +467,14 @@ export const TeamPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3 text-xs">
-          <span className="text-[#657369] dark:text-[#9AA99E] font-mono">
+          <span className="text-[var(--text-secondary)] font-mono">
             Showing {filteredMembers.length} of {members.length} member(s)
           </span>
           {(searchQuery || roleFilter !== 'ALL' || statusFilter !== 'ALL') && (
             <button
               type="button"
               onClick={handleResetFilters}
-              className="inline-flex items-center gap-1 text-[#456B1F] dark:text-[#C6F36B] hover:underline font-medium cursor-pointer"
+              className="inline-flex items-center gap-1 text-[var(--signal-primary)] hover:underline font-medium cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               Reset Filters
@@ -484,18 +484,18 @@ export const TeamPage: React.FC = () => {
       </div>
 
       {/* Members Table */}
-      <Card className="border-[#D9E1D7] dark:border-[#26362E] overflow-hidden shadow-sm">
+      <Card className="border-[var(--border-default)] overflow-hidden shadow-sm">
         {loading && members.length === 0 ? (
           <TableSkeleton rows={5} cols={5} />
         ) : members.length === 0 ? (
           <EmptyState
-            icon={<Users className="w-8 h-8 text-[#456B1F] dark:text-[#C6F36B]" />}
+            icon={<Users className="w-8 h-8 text-[var(--signal-primary)]" />}
             title="No members registered"
             description="No active memberships found for the current organization context."
           />
         ) : filteredMembers.length === 0 ? (
           <EmptyState
-            icon={<Users className="w-8 h-8 text-[#456B1F] dark:text-[#C6F36B]" />}
+            icon={<Users className="w-8 h-8 text-[var(--signal-primary)]" />}
             title="No matching members"
             description="No members match the selected search query or role filter."
             actionLabel="Reset Filters"
@@ -505,7 +505,7 @@ export const TeamPage: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-[#D9E1D7] dark:border-[#26362E] bg-[#E9EEE6]/60 dark:bg-[#1B2922]/60 text-[#657369] dark:text-[#9AA99E] uppercase font-mono tracking-wider">
+                <tr className="border-b border-[var(--border-default)] bg-[#E9EEE6]/60 dark:bg-[#1B2922]/60 text-[var(--text-secondary)] uppercase font-mono tracking-wider">
                   <th className="py-3 px-4">User ID / Principal</th>
                   <th className="py-3 px-4">Role</th>
                   <th className="py-3 px-4">Status</th>
@@ -513,14 +513,14 @@ export const TeamPage: React.FC = () => {
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#D9E1D7] dark:divide-[#26362E] text-[#18231D] dark:text-[#EEF3EA]">
+              <tbody className="divide-y divide-[#D9E1D7] dark:divide-[#26362E] text-[var(--text-primary)]">
                 {filteredMembers.map((m) => {
                   const isCurrentUser = user?.id === m.userId;
                   return (
                     <tr key={m.id} className="hover:bg-[#E9EEE6]/50 dark:hover:bg-[#1B2922]/50 transition-colors group">
-                      <td className="py-3 px-4 font-mono text-[#657369] dark:text-[#9AA99E]">
+                      <td className="py-3 px-4 font-mono text-[var(--text-secondary)]">
                         <div className="flex items-center gap-2">
-                          <span className="font-medium text-[#18231D] dark:text-[#EEF3EA]">{m.userId}</span>
+                          <span className="font-medium text-[var(--text-primary)]">{m.userId}</span>
                           {isCurrentUser && (
                             <Badge variant="info" className="text-[10px] py-0 px-1.5">
                               You
@@ -528,11 +528,11 @@ export const TeamPage: React.FC = () => {
                           )}
                           <button
                             onClick={() => copyToClipboard(m.userId, `user-${m.id}`)}
-                            className="opacity-0 group-hover:opacity-100 p-1 hover:bg-[#E9EEE6] dark:hover:bg-[#1B2922] rounded text-[#8A988E] hover:text-[#18231D] dark:hover:text-[#EEF3EA] transition-opacity cursor-pointer"
+                            className="opacity-0 group-hover:opacity-100 p-1 hover:bg-[#E9EEE6] dark:hover:bg-[#1B2922] rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-opacity cursor-pointer"
                             title="Copy User ID"
                           >
                             {copiedKey === `user-${m.id}` ? (
-                              <Check className="w-3 h-3 text-[#456B1F] dark:text-[#C6F36B]" />
+                              <Check className="w-3 h-3 text-[var(--signal-primary)]" />
                             ) : (
                               <Copy className="w-3 h-3" />
                             )}
@@ -546,18 +546,18 @@ export const TeamPage: React.FC = () => {
                       </td>
                       <td className="py-3 px-4">
                         {m.active ? (
-                          <span className="inline-flex items-center gap-1.5 text-[#456B1F] dark:text-[#C6F36B] text-xs">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#456B1F] dark:bg-[#C6F36B]" />
+                          <span className="inline-flex items-center gap-1.5 text-[var(--signal-primary)] text-xs">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--signal-primary)]" />
                             Active
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 text-[#8A988E] dark:text-[#6C7D71] text-xs">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#8A988E] dark:bg-[#6C7D71]" />
+                          <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)] text-xs">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--text-muted)]" />
                             Inactive
                           </span>
                         )}
                       </td>
-                      <td className="py-3 px-4 font-mono text-[#8A988E] dark:text-[#6C7D71]">
+                      <td className="py-3 px-4 font-mono text-[var(--text-muted)]">
                         {formatTimestamp(m.createdAt)}
                       </td>
                       <td className="py-3 px-4 text-right">
@@ -572,7 +572,7 @@ export const TeamPage: React.FC = () => {
                                 setEditError(null);
                               }}
                               icon={<Edit3 className="w-3.5 h-3.5" />}
-                              className="text-[#657369] dark:text-[#9AA99E] hover:text-[#18231D] dark:hover:text-[#EEF3EA] h-7 px-2"
+                              className="text-[var(--text-secondary)] hover:text-[#18231D] dark:hover:text-[#EEF3EA] h-7 px-2"
                             >
                               Role
                             </Button>
@@ -589,7 +589,7 @@ export const TeamPage: React.FC = () => {
                             )}
                           </div>
                         ) : (
-                          <span className="text-[#8A988E] dark:text-[#6C7D71] text-xs font-mono">—</span>
+                          <span className="text-[var(--text-muted)] text-xs font-mono">—</span>
                         )}
                       </td>
                     </tr>
@@ -616,7 +616,7 @@ export const TeamPage: React.FC = () => {
           )}
 
           <div>
-            <label className="block text-xs font-medium text-[#18231D] dark:text-[#EEF3EA] mb-1">
+            <label className="block text-xs font-medium text-[var(--text-primary)] mb-1">
               User UUID <span className="text-rose-500 dark:text-rose-400">*</span>
             </label>
             <Input
@@ -626,13 +626,13 @@ export const TeamPage: React.FC = () => {
               required
               className="font-mono text-xs"
             />
-            <p className="text-[11px] text-[#657369] dark:text-[#9AA99E] mt-1">
+            <p className="text-[11px] text-[var(--text-secondary)] mt-1">
               Existing platform user UUID to bind to {currentOrg?.name || 'this organization'}.
             </p>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#18231D] dark:text-[#EEF3EA] mb-1">
+            <label className="block text-xs font-medium text-[var(--text-primary)] mb-1">
               Assigned Role <span className="text-rose-500 dark:text-rose-400">*</span>
             </label>
             <Select
@@ -642,16 +642,16 @@ export const TeamPage: React.FC = () => {
             />
           </div>
 
-          <div className="p-3 rounded bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E] text-xs text-[#657369] dark:text-[#9AA99E] space-y-1">
-            <span className="font-semibold text-[#18231D] dark:text-[#EEF3EA] flex items-center gap-1">
-              <Info className="w-3 h-3 text-[#147C68] dark:text-[#6CD8C0]" /> Organization Isolation Note
+          <div className="p-3 rounded bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[var(--border-default)] text-xs text-[var(--text-secondary)] space-y-1">
+            <span className="font-semibold text-[var(--text-primary)] flex items-center gap-1">
+              <Info className="w-3 h-3 text-[var(--signal-accent)]" /> Organization Isolation Note
             </span>
             <p className="text-[11px] leading-relaxed">
               Users granted access can only inspect and mutate data strictly belonging to this tenant context.
             </p>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-[#D9E1D7] dark:border-[#26362E]">
+          <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-default)]">
             <Button variant="secondary" onClick={() => setIsAddOpen(false)} disabled={addLoading}>
               Cancel
             </Button>
@@ -678,14 +678,14 @@ export const TeamPage: React.FC = () => {
             )}
 
             <div>
-              <label className="block text-xs font-medium text-[#657369] dark:text-[#9AA99E] mb-1">User ID</label>
-              <div className="p-2.5 rounded bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E] font-mono text-xs text-[#18231D] dark:text-[#EEF3EA] select-all">
+              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">User ID</label>
+              <div className="p-2.5 rounded bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[var(--border-default)] font-mono text-xs text-[var(--text-primary)] select-all">
                 {editingMember.userId}
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#18231D] dark:text-[#EEF3EA] mb-1">
+              <label className="block text-xs font-medium text-[var(--text-primary)] mb-1">
                 New Role Assignment <span className="text-rose-500 dark:text-rose-400">*</span>
               </label>
               <Select
@@ -695,7 +695,7 @@ export const TeamPage: React.FC = () => {
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#D9E1D7] dark:border-[#26362E]">
+            <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-default)]">
               <Button variant="secondary" onClick={() => setEditingMember(null)} disabled={editLoading}>
                 Cancel
               </Button>

@@ -60,20 +60,20 @@ export const Modal: React.FC<ModalProps> = ({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
-        className={`relative w-full ${maxWidthStyles[activeWidth]} bg-white dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] text-[#18231D] dark:text-[#EEF3EA] rounded-2xl shadow-2xl p-6 z-10 animate-in zoom-in-95 duration-150`}
+        className={`relative w-full ${maxWidthStyles[activeWidth]} bg-[var(--bg-surface)] border border-[var(--border-default)] text-[var(--text-primary)] rounded-2xl shadow-2xl p-6 z-10 animate-in zoom-in-95 duration-150`}
       >
-        <div className="flex items-center justify-between pb-4 border-b border-[#D9E1D7] dark:border-[#26362E]">
+        <div className="flex items-center justify-between pb-4 border-b border-[var(--border-default)]">
           <div>
-            <h3 id={titleId} className="text-base font-semibold text-[#18231D] dark:text-[#EEF3EA]">{title}</h3>
+            <h3 id={titleId} className="text-base font-semibold text-[var(--text-primary)]">{title}</h3>
             {description && (
-              <p id={descriptionId} className="text-xs text-[#657369] dark:text-[#9AA99E] mt-0.5">{description}</p>
+              <p id={descriptionId} className="text-xs text-[var(--text-secondary)] mt-0.5">{description}</p>
             )}
           </div>
           <button
             type="button"
             aria-label="Close modal"
             onClick={onClose}
-            className="p-1 rounded-lg text-[#8A988E] hover:text-[#18231D] dark:hover:text-[#EEF3EA] hover:bg-[#E9EEE6] dark:hover:bg-[#1B2922] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#456B1F] dark:focus-visible:ring-[#C6F36B] transition-colors cursor-pointer"
+            className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-raised)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--signal-primary)] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>

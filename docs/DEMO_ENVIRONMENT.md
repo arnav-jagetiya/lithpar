@@ -1,4 +1,4 @@
-# STOCKGUARD — Demonstration Environment & Synthetic Business Data Architecture
+# LITHPAR — Demonstration Environment & Synthetic Business Data Architecture
 ## Milestone 9A: Acme Industrial Supply Pvt. Ltd.
 
 **Version:** 1.0.0  
@@ -9,9 +9,9 @@
 
 ## 1. Executive Summary
 
-To enable high-fidelity demonstrations, investor reviews, and portfolio presentations without exposing confidential production datasets, STOCKGUARD includes a realistic, fully interconnected synthetic business environment: **Acme Industrial Supply Pvt. Ltd.**.
+To enable high-fidelity demonstrations, investor reviews, and portfolio presentations without exposing confidential production datasets, LITHPAR includes a realistic, fully interconnected synthetic business environment: **Acme Industrial Supply Pvt. Ltd.**.
 
-Unlike mock or superficial UI-only fixtures, Acme Industrial Supply is provisioned entirely through STOCKGUARD's authoritative domain services into PostgreSQL. Every product, warehouse, inventory balance, order, reservation, stock transfer, reconciliation discrepancy, and audit event strictly honors the core architectural invariants of the platform:
+Unlike mock or superficial UI-only fixtures, Acme Industrial Supply is provisioned entirely through the platform's authoritative domain services (`com.stockguard.*`) into PostgreSQL. Every product, warehouse, inventory balance, order, reservation, stock transfer, reconciliation discrepancy, and audit event strictly honors the core architectural invariants of the platform:
 - Dual-delta inventory model: $\text{Available} = \text{On-Hand} - \text{Reserved}$.
 - Immutable double-entry ledger movements accompanying all physical inventory shifts.
 - $100\%$ mathematical reconciliation between physical inventory balances and ledger delta sums.

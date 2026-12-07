@@ -377,8 +377,8 @@ export const OrdersPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#18231D] dark:text-[#EEF3EA] tracking-tight">Order Pipeline</h1>
-          <p className="text-xs text-[#657369] dark:text-[#9AA99E] mt-1">
+          <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">Order Pipeline</h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             Create customer orders, allocate priority warehouse reservations, and fulfill shipments.
           </p>
         </div>
@@ -408,27 +408,27 @@ export const OrdersPage: React.FC = () => {
       )}
 
       {/* Filter */}
-      <div className="space-y-3 bg-white dark:bg-[#111A17] p-3.5 rounded-xl border border-[#D9E1D7] dark:border-[#26362E] shadow-sm">
+      <div className="space-y-3 bg-[var(--bg-surface)] p-3.5 rounded-xl border border-[var(--border-default)] shadow-sm">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label htmlFor="order-search" className="block text-xs font-semibold text-[#18231D] dark:text-[#EEF3EA] mb-1.5">
+            <label htmlFor="order-search" className="block text-xs font-semibold text-[var(--text-primary)] mb-1.5">
               Search Orders
             </label>
             <div className="relative">
-              <Search className="w-4 h-4 text-[#8A988E] dark:text-[#6C7D71] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 id="order-search"
                 type="text"
                 placeholder="Search by order number or customer ref..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-[#F9FAF7] dark:bg-[#16221E] text-xs text-[#18231D] dark:text-[#EEF3EA] caret-[#18231D] dark:caret-[#EEF3EA] rounded-lg pl-9 pr-8 py-2 border border-[#D9E1D7] dark:border-[#26362E] outline-none focus:border-[#456B1F] dark:focus:border-[#C6F36B] focus:ring-2 focus:ring-[#456B1F]/20 dark:focus:ring-[#C6F36B]/20 transition-colors"
+                className="w-full bg-[#F9FAF7] dark:bg-[#16221E] text-xs text-[var(--text-primary)] caret-[var(--text-primary)] rounded-lg pl-9 pr-8 py-2 border border-[var(--border-default)] outline-none focus:border-[var(--signal-primary)] focus:ring-2 focus:ring-[#456B1F]/20 dark:focus:ring-[#C6F36B]/20 transition-colors"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8A988E] hover:text-[#18231D] dark:hover:text-[#EEF3EA] p-0.5 rounded cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] p-0.5 rounded cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -454,8 +454,8 @@ export const OrdersPage: React.FC = () => {
           />
         </div>
 
-        <div className="flex items-center justify-between pt-2 border-t border-[#D9E1D7] dark:border-[#26362E] text-xs">
-          <span className="text-[#657369] dark:text-[#9AA99E] font-mono">
+        <div className="flex items-center justify-between pt-2 border-t border-[var(--border-default)] text-xs">
+          <span className="text-[var(--text-secondary)] font-mono">
             Showing {filteredOrders.length} of {orders.length} order(s)
           </span>
           {(selectedStatus || searchQuery) && (
@@ -466,7 +466,7 @@ export const OrdersPage: React.FC = () => {
                 setSelectedStatus('');
                 setSearchQuery('');
               }}
-              className="inline-flex items-center gap-1 text-[#456B1F] dark:text-[#C6F36B] hover:underline font-medium cursor-pointer"
+              className="inline-flex items-center gap-1 text-[var(--signal-primary)] hover:underline font-medium cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               Reset Order Filters
@@ -480,7 +480,7 @@ export const OrdersPage: React.FC = () => {
         <TableSkeleton rows={5} cols={6} />
       ) : filteredOrders.length === 0 ? (
         <EmptyState
-          icon={<ShoppingCart className="w-8 h-8 text-[#456B1F] dark:text-[#C6F36B]" />}
+          icon={<ShoppingCart className="w-8 h-8 text-[var(--signal-primary)]" />}
           title="No Orders Found"
           description={selectedStatus || searchQuery ? "No orders matched your active filter criteria." : "No customer orders placed yet."}
           actionLabel={canCreate && !selectedStatus && !searchQuery ? 'Create New Order' : undefined}
@@ -501,24 +501,24 @@ export const OrdersPage: React.FC = () => {
           <TableBody>
             {filteredOrders.map((o) => (
               <TableRow key={o.id}>
-                <TableCell className="font-mono font-semibold text-[#147C68] dark:text-[#6CD8C0]">
+                <TableCell className="font-mono font-semibold text-[var(--signal-accent)]">
                   {o.orderNumber}
                 </TableCell>
-                <TableCell className="text-[#18231D] dark:text-[#EEF3EA]">
+                <TableCell className="text-[var(--text-primary)]">
                   {o.customerReference || '—'}
                 </TableCell>
-                <TableCell className="font-mono font-bold text-[#18231D] dark:text-[#EEF3EA]">
+                <TableCell className="font-mono font-bold text-[var(--text-primary)]">
                   {formatCurrency(o.totalAmount, o.currency)}
                 </TableCell>
                 <TableCell>{getStatusBadge(o.status)}</TableCell>
-                <TableCell className="font-mono text-[#8A988E] dark:text-[#6C7D71] text-[11px]">
+                <TableCell className="font-mono text-[var(--text-muted)] text-[11px]">
                   {formatOrgTimestamp(o.createdAt, currentOrg?.timezone)}
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex items-center justify-end gap-1.5">
                     <button
                       onClick={() => handleInspect(o.id)}
-                      className="p-1.5 text-[#657369] hover:text-[#18231D] dark:hover:text-[#EEF3EA] rounded-lg hover:bg-[#E9EEE6] dark:hover:bg-[#1B2922] transition-colors cursor-pointer"
+                      className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-lg hover:bg-[var(--bg-raised)] transition-colors cursor-pointer"
                       title="Inspect Items"
                     >
                       <Eye className="w-4 h-4" />
@@ -529,7 +529,7 @@ export const OrdersPage: React.FC = () => {
                         {canReserve && (
                           <button
                             onClick={() => handleReserve(o.id)}
-                            className="px-2 py-1 text-xs font-semibold text-[#147C68] dark:text-[#6CD8C0] bg-[#147C68]/10 hover:bg-[#147C68]/20 rounded-md border border-[#147C68]/30 transition-colors cursor-pointer"
+                            className="px-2 py-1 text-xs font-semibold text-[var(--signal-accent)] bg-[#147C68]/10 hover:bg-[#147C68]/20 rounded-md border border-[#147C68]/30 transition-colors cursor-pointer"
                             title="Reserve inventory"
                           >
                             Reserve
@@ -539,7 +539,7 @@ export const OrdersPage: React.FC = () => {
                         {canConfirm && (
                           <button
                             onClick={() => handleConfirm(o.id)}
-                            className="px-2 py-1 text-xs font-semibold text-[#456B1F] dark:text-[#C6F36B] bg-[#456B1F]/10 hover:bg-[#456B1F]/20 rounded-md border border-[#456B1F]/30 transition-colors cursor-pointer"
+                            className="px-2 py-1 text-xs font-semibold text-[var(--signal-primary)] bg-[#456B1F]/10 hover:bg-[#456B1F]/20 rounded-md border border-[#456B1F]/30 transition-colors cursor-pointer"
                             title="Confirm order"
                           >
                             Confirm
@@ -551,7 +551,7 @@ export const OrdersPage: React.FC = () => {
                     {o.status === 'CONFIRMED' && canFulfill && (
                       <button
                         onClick={() => handleFulfill(o.id)}
-                        className="px-2 py-1 text-xs font-semibold text-[#456B1F] dark:text-[#C6F36B] bg-[#456B1F]/10 hover:bg-[#456B1F]/20 rounded-md border border-[#456B1F]/30 transition-colors cursor-pointer"
+                        className="px-2 py-1 text-xs font-semibold text-[var(--signal-primary)] bg-[#456B1F]/10 hover:bg-[#456B1F]/20 rounded-md border border-[#456B1F]/30 transition-colors cursor-pointer"
                         title="Fulfill order"
                       >
                         Fulfill
@@ -561,7 +561,7 @@ export const OrdersPage: React.FC = () => {
                     {o.status !== 'FULFILLED' && o.status !== 'CANCELLED' && o.status !== 'EXPIRED' && canCancel && (
                       <button
                         onClick={() => setOrderToCancel(o.id)}
-                        className="p-1.5 text-[#8A988E] hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                        className="p-1.5 text-[var(--text-muted)] hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
                         title="Cancel Order"
                       >
                         <XCircle className="w-4 h-4" />
@@ -612,11 +612,11 @@ export const OrdersPage: React.FC = () => {
 
           <div className="space-y-2 pt-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#18231D] dark:text-[#EEF3EA]">Order Items</span>
+              <span className="text-xs font-semibold text-[var(--text-primary)]">Order Items</span>
               <button
                 type="button"
                 onClick={addItemRow}
-                className="text-xs text-[#147C68] dark:text-[#6CD8C0] hover:underline flex items-center gap-1 cursor-pointer"
+                className="text-xs text-[var(--signal-accent)] hover:underline flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" /> Add Line Item
               </button>
@@ -627,7 +627,7 @@ export const OrdersPage: React.FC = () => {
                 const selectedProd = activeProducts.find((p) => p.id === it.productId) || products.find((p) => p.id === it.productId);
                 const lineSubtotal = computeLineSubtotal(String(it.quantity), it.unitPrice);
                 return (
-                  <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2.5 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E]">
+                  <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2.5 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[var(--border-default)]">
                     <div className="flex-1 min-w-[180px]">
                       <Select
                         aria-label={`Order product line ${idx + 1}`}
@@ -650,7 +650,7 @@ export const OrdersPage: React.FC = () => {
                         required
                       />
                     </div>
-                    <span className="text-[10px] font-mono text-[#657369] dark:text-[#9AA99E]">
+                    <span className="text-[10px] font-mono text-[var(--text-secondary)]">
                       {selectedProd?.baseUom || 'UNIT'}
                     </span>
                     <div className="w-28">
@@ -664,7 +664,7 @@ export const OrdersPage: React.FC = () => {
                         required
                       />
                     </div>
-                    <span className="text-xs font-mono text-[#18231D] dark:text-[#EEF3EA] whitespace-nowrap min-w-[78px] text-right">
+                    <span className="text-xs font-mono text-[var(--text-primary)] whitespace-nowrap min-w-[78px] text-right">
                       {lineSubtotal !== null ? formatCurrency(lineSubtotal, currency || currentOrg?.defaultCurrency || 'USD') : '—'}
                     </span>
                     {items.length > 1 && (
@@ -672,7 +672,7 @@ export const OrdersPage: React.FC = () => {
                         type="button"
                         onClick={() => removeItemRow(idx)}
                         aria-label={`Remove order line ${idx + 1}`}
-                        className="p-2 text-[#8A988E] hover:text-rose-500 transition-colors cursor-pointer"
+                        className="p-2 text-[var(--text-muted)] hover:text-rose-500 transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -681,8 +681,8 @@ export const OrdersPage: React.FC = () => {
                 );
               })}
             </div>
-            <div className="flex items-center justify-end gap-2 pt-2 text-xs font-mono text-[#18231D] dark:text-[#EEF3EA]">
-              <span className="text-[#657369] dark:text-[#9AA99E]">Estimated Total:</span>
+            <div className="flex items-center justify-end gap-2 pt-2 text-xs font-mono text-[var(--text-primary)]">
+              <span className="text-[var(--text-secondary)]">Estimated Total:</span>
               <span className="font-bold text-sm">
                 {(() => {
                   const total = computeOrderTotal();
@@ -692,7 +692,7 @@ export const OrdersPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-[#D9E1D7] dark:border-[#26362E]">
+          <div className="flex justify-end gap-2 pt-3 border-t border-[var(--border-default)]">
             <Button type="button" variant="ghost" onClick={() => setIsCreateOpen(false)}>
               Cancel
             </Button>
@@ -716,28 +716,28 @@ export const OrdersPage: React.FC = () => {
       >
         {inspectOrder && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[#D9E1D7] dark:border-[#26362E] text-xs font-mono">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-[#E9EEE6]/50 dark:bg-[#1B2922]/50 border border-[var(--border-default)] text-xs font-mono">
               <div>
-                <span className="text-[#657369] dark:text-[#9AA99E] block">Status:</span>
-                <span className="font-bold text-[#18231D] dark:text-[#EEF3EA]">{inspectOrder.status}</span>
+                <span className="text-[var(--text-secondary)] block">Status:</span>
+                <span className="font-bold text-[var(--text-primary)]">{inspectOrder.status}</span>
               </div>
               <div>
-                <span className="text-[#657369] dark:text-[#9AA99E] block">Total Amount:</span>
-                <span className="font-bold text-[#456B1F] dark:text-[#C6F36B]">
+                <span className="text-[var(--text-secondary)] block">Total Amount:</span>
+                <span className="font-bold text-[var(--signal-primary)]">
                   {formatCurrency(inspectOrder.totalAmount, inspectOrder.currency)}
                 </span>
               </div>
               <div>
-                <span className="text-[#657369] dark:text-[#9AA99E] block">Reservation Lock:</span>
-                <span className="font-bold text-[#147C68] dark:text-[#6CD8C0]">
+                <span className="text-[var(--text-secondary)] block">Reservation Lock:</span>
+                <span className="font-bold text-[var(--signal-accent)]">
                   {inspectReservation ? inspectReservation.status : 'NONE'}
                 </span>
               </div>
             </div>
 
             <div className="space-y-2">
-              <span className="text-xs font-semibold text-[#18231D] dark:text-[#EEF3EA]">Order Items</span>
-              <div className="rounded-xl border border-[#D9E1D7] dark:border-[#26362E] overflow-hidden">
+              <span className="text-xs font-semibold text-[var(--text-primary)]">Order Items</span>
+              <div className="rounded-xl border border-[var(--border-default)] overflow-hidden">
                 <Table>
                   <TableHead>
                     <tr>
@@ -750,12 +750,12 @@ export const OrdersPage: React.FC = () => {
                   <TableBody>
                     {inspectOrder.items.map((it) => (
                       <TableRow key={it.id}>
-                        <TableCell className="font-mono text-[#147C68] dark:text-[#6CD8C0] font-semibold">{it.skuSnapshot}</TableCell>
-                        <TableCell className="text-[#18231D] dark:text-[#EEF3EA]">{it.nameSnapshot}</TableCell>
-                        <TableCell className="font-mono font-bold text-[#18231D] dark:text-[#EEF3EA]">
+                        <TableCell className="font-mono text-[var(--signal-accent)] font-semibold">{it.skuSnapshot}</TableCell>
+                        <TableCell className="text-[var(--text-primary)]">{it.nameSnapshot}</TableCell>
+                        <TableCell className="font-mono font-bold text-[var(--text-primary)]">
                           {formatQuantity(it.quantity, it.uomSnapshot)}
                         </TableCell>
-                        <TableCell className="font-mono text-[#657369] dark:text-[#9AA99E]">
+                        <TableCell className="font-mono text-[var(--text-secondary)]">
                           {formatCurrency(it.unitPrice, inspectOrder.currency)}
                         </TableCell>
                       </TableRow>

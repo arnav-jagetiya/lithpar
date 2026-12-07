@@ -207,8 +207,8 @@ export const ReservationsPage: React.FC = () => {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-[#18231D] dark:text-[#EEF3EA] tracking-tight">Active Stock Reservations</h1>
-        <p className="text-xs text-[#657369] dark:text-[#9AA99E] mt-1">
+        <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">Active Stock Reservations</h1>
+        <p className="text-xs text-[var(--text-secondary)] mt-1">
           Inspect distributed two-phase reservation allocations, expiration deadlines, and multi-warehouse locks.
         </p>
       </div>
@@ -225,7 +225,7 @@ export const ReservationsPage: React.FC = () => {
       {/* Lookup Controls */}
       <Card className="space-y-4">
         {recentOrders.length > 0 && (
-          <div className="pb-3 border-b border-[#D9E1D7] dark:border-[#26362E]">
+          <div className="pb-3 border-b border-[var(--border-default)]">
             <Select
               label="Quick Picker — Select From Active / Recent Orders"
               value={selectedOrderPicker}
@@ -281,7 +281,7 @@ export const ReservationsPage: React.FC = () => {
         <div className="space-y-6 animate-in fade-in duration-150">
           {/* Reservation Summary */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <span className="text-xs font-mono text-[#657369] dark:text-[#9AA99E]">
+            <span className="text-xs font-mono text-[var(--text-secondary)]">
               Reservation ID: {reservation.id} · Order ID: {reservation.orderId}
             </span>
             <div className="flex items-center gap-2">
@@ -318,13 +318,13 @@ export const ReservationsPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Card className="space-y-1">
-              <span className="text-xs text-[#657369] dark:text-[#9AA99E] uppercase font-mono">Status</span>
+              <span className="text-xs text-[var(--text-secondary)] uppercase font-mono">Status</span>
               <div className="pt-1">{getStatusBadge(reservation.status)}</div>
             </Card>
 
             <Card className="space-y-1">
-              <span className="text-xs text-[#657369] dark:text-[#9AA99E] uppercase font-mono">Expires At</span>
-              <p className="text-sm font-bold text-[#18231D] dark:text-[#EEF3EA] font-mono pt-1">
+              <span className="text-xs text-[var(--text-secondary)] uppercase font-mono">Expires At</span>
+              <p className="text-sm font-bold text-[var(--text-primary)] font-mono pt-1">
                 {reservation.expiresAt
                   ? formatOrgTimestamp(reservation.expiresAt, currentOrg?.timezone)
                   : reservation.status === 'CONSUMED'
@@ -334,8 +334,8 @@ export const ReservationsPage: React.FC = () => {
             </Card>
 
             <Card className="space-y-1">
-              <span className="text-xs text-[#657369] dark:text-[#9AA99E] uppercase font-mono">Total Allocation Lines</span>
-              <p className="text-sm font-bold text-[#147C68] dark:text-[#6CD8C0] font-mono pt-1">
+              <span className="text-xs text-[var(--text-secondary)] uppercase font-mono">Total Allocation Lines</span>
+              <p className="text-sm font-bold text-[var(--signal-accent)] font-mono pt-1">
                 {reservation.allocations.length} line allocations
               </p>
             </Card>
@@ -343,7 +343,7 @@ export const ReservationsPage: React.FC = () => {
 
           {/* Allocation Table */}
           <div className="space-y-2">
-            <h3 className="text-sm font-semibold text-[#18231D] dark:text-[#EEF3EA]">Facility Allocation Breakdown</h3>
+            <h3 className="text-sm font-semibold text-[var(--text-primary)]">Facility Allocation Breakdown</h3>
             <Table>
               <TableHead>
                 <tr>
@@ -357,17 +357,17 @@ export const ReservationsPage: React.FC = () => {
               <TableBody>
                 {reservation.allocations.map((a) => (
                   <TableRow key={a.id}>
-                    <TableCell className="font-mono text-xs text-[#657369] dark:text-[#9AA99E]">{a.orderItemId}</TableCell>
-                    <TableCell className="text-xs text-[#147C68] dark:text-[#6CD8C0] font-semibold">
+                    <TableCell className="font-mono text-xs text-[var(--text-secondary)]">{a.orderItemId}</TableCell>
+                    <TableCell className="text-xs text-[var(--signal-accent)] font-semibold">
                       {resolveProductDisplay(a.productId)}
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-[#18231D] dark:text-[#EEF3EA]">
+                    <TableCell className="font-mono text-xs text-[var(--text-primary)]">
                       {resolveWarehouseDisplay(a.warehouseId)}
                     </TableCell>
-                    <TableCell className="font-mono font-bold text-[#456B1F] dark:text-[#C6F36B]">
+                    <TableCell className="font-mono font-bold text-[var(--signal-primary)]">
                       {formatQuantity(a.quantity, resolveProductUom(a.productId))}
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-[#8A988E] dark:text-[#6C7D71]">
+                    <TableCell className="font-mono text-xs text-[var(--text-muted)]">
                       {formatOrgTimestamp(a.createdAt, currentOrg?.timezone)}
                     </TableCell>
                   </TableRow>
@@ -377,10 +377,10 @@ export const ReservationsPage: React.FC = () => {
           </div>
         </div>
       ) : (
-        <Card className="p-8 text-center text-[#657369] dark:text-[#9AA99E] space-y-2">
-          <BookmarkCheck className="w-8 h-8 text-[#456B1F] dark:text-[#C6F36B] mx-auto" />
-          <h3 className="text-sm font-semibold text-[#18231D] dark:text-[#EEF3EA]">No Reservation Selected</h3>
-          <p className="text-xs text-[#657369] dark:text-[#9AA99E] max-w-sm mx-auto">
+        <Card className="p-8 text-center text-[var(--text-secondary)] space-y-2">
+          <BookmarkCheck className="w-8 h-8 text-[var(--signal-primary)] mx-auto" />
+          <h3 className="text-sm font-semibold text-[var(--text-primary)]">No Reservation Selected</h3>
+          <p className="text-xs text-[var(--text-secondary)] max-w-sm mx-auto">
             Search by Order UUID to inspect the locked allocations and scheduled expiration deadline.
           </p>
         </Card>

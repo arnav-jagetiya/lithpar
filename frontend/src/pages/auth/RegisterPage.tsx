@@ -5,8 +5,8 @@ import { useToast } from '../../context/ToastContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { ThemeTray } from '../../components/common/ThemeTray';
+import { LithparMark } from '../../components/common/LithparLogo';
 import {
-  ShieldCheck,
   Lock,
   Mail,
   User,
@@ -84,7 +84,7 @@ export const RegisterPage: React.FC = () => {
 
       success(
         'Account Created',
-        `Welcome to StockGuard, ${fullName.trim()}! Your organization "${organizationName.trim()}" is ready.`
+        `Welcome to LITHPAR, ${fullName.trim()}! Your organization "${organizationName.trim()}" is ready.`
       );
 
       navigate('/app/dashboard');
@@ -100,12 +100,12 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F5EF] dark:bg-[#0B100F] flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden transition-colors">
+    <div className="min-h-screen bg-[var(--bg-canvas)] flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden transition-colors">
       {/* Top Controls: Return to Home & Theme Tray */}
       <div className="absolute top-6 left-6 right-6 flex items-center justify-between z-20">
         <Link
           to="/"
-          className="text-xs font-medium text-[#657369] hover:text-[#18231D] dark:text-[#9AA99E] dark:hover:text-[#EEF3EA] transition-colors flex items-center gap-1.5"
+          className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors flex items-center gap-1.5"
         >
           &larr; Back to Platform Overview
         </Link>
@@ -113,31 +113,31 @@ export const RegisterPage: React.FC = () => {
       </div>
 
       {/* Background Radial Glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[650px] h-[650px] bg-gradient-to-tr from-[#C6F36B]/10 via-[#147C68]/5 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[650px] h-[650px] bg-gradient-to-tr from-[#C6F36B]/10 via-[#116A59]/5 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
 
       {/* Brand Header */}
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center mb-6">
-        <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-[#456B1F] dark:bg-[#C6F36B] shadow-xl shadow-[#456B1F]/20 mb-3 ring-4 ring-[#456B1F]/10 dark:ring-[#C6F36B]/20">
-          <ShieldCheck className="w-8 h-8 text-white dark:text-[#0B100F]" />
+        <div className="inline-flex items-center justify-center mb-3">
+          <LithparMark className="w-12 h-12 rounded-2xl shadow-xl ring-4 ring-[var(--signal-primary-tint)]" />
         </div>
-        <h2 className="text-2xl font-extrabold tracking-tight text-[#18231D] dark:text-[#EEF3EA]">
+        <h2 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
           Organization Registration
         </h2>
-        <p className="mt-1.5 text-xs text-[#657369] dark:text-[#9AA99E] max-w-sm mx-auto">
-          Public self-registration is closed for this deployment. Explore the platform via the live demo or sign in to your tenant.
+        <p className="mt-1.5 text-xs text-[var(--text-secondary)] max-w-sm mx-auto">
+          Public self-registration is closed for this deployment. Explore LITHPAR via the live demo or sign in to your tenant.
         </p>
       </div>
 
       {/* Registration Notice & Alternatives Card */}
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white/95 dark:bg-[#111A17]/95 backdrop-blur-xl py-8 px-6 sm:px-9 shadow-2xl rounded-2xl border border-[#D9E1D7] dark:border-[#26362E] space-y-5">
+        <div className="bg-[var(--bg-surface)]/95 backdrop-blur-xl py-8 px-6 sm:px-9 shadow-2xl rounded-2xl border border-[var(--border-default)] space-y-5">
           <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-900 dark:text-amber-200 space-y-2">
             <div className="flex items-center gap-2 font-bold">
-              <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <AlertCircle className="w-4 h-4 text-[var(--signal-amber)] shrink-0" />
               <span>Public Self-Registration Disabled</span>
             </div>
-            <p className="text-[11px] text-amber-800/90 dark:text-amber-300/90 leading-relaxed">
-              New tenant provisioning requires explicit platform administrator onboarding. To experience StockGuard with real seeded distribution operations, access our public live demo.
+            <p className="text-[11px] text-amber-900/90 dark:text-amber-300/90 leading-relaxed">
+              New tenant provisioning requires explicit platform administrator onboarding. To experience LITHPAR with real seeded distribution operations, access our public live demo.
             </p>
             <div className="pt-2 flex flex-col gap-2">
               <Link to="/login?demo=true">
@@ -168,7 +168,7 @@ export const RegisterPage: React.FC = () => {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="e.g. Jane Doe"
-                icon={<User className="w-4 h-4 text-[#8A988E]" />}
+                icon={<User className="w-4 h-4 text-[var(--text-muted)]" />}
                 autoComplete="name"
               />
             </div>
@@ -181,7 +181,7 @@ export const RegisterPage: React.FC = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="jane@company.com"
-                icon={<Mail className="w-4 h-4 text-[#8A988E]" />}
+                icon={<Mail className="w-4 h-4 text-[var(--text-muted)]" />}
                 autoComplete="email"
               />
             </div>
@@ -194,7 +194,7 @@ export const RegisterPage: React.FC = () => {
                 value={organizationName}
                 onChange={(e) => setOrganizationName(e.target.value)}
                 placeholder="e.g. Acme Logistics Global"
-                icon={<Building2 className="w-4 h-4 text-[#8A988E]" />}
+                icon={<Building2 className="w-4 h-4 text-[var(--text-muted)]" />}
               />
             </div>
 
@@ -206,13 +206,13 @@ export const RegisterPage: React.FC = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="At least 8 characters"
-                icon={<Lock className="w-4 h-4 text-[#8A988E]" />}
+                icon={<Lock className="w-4 h-4 text-[var(--text-muted)]" />}
                 autoComplete="new-password"
                 rightElement={
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="text-[#8A988E] hover:text-[#18231D] dark:hover:text-[#EEF3EA] focus:outline-none transition-colors cursor-pointer"
+                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)] focus:outline-none transition-colors cursor-pointer"
                     title={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -223,7 +223,7 @@ export const RegisterPage: React.FC = () => {
               {/* Password strength visualizer */}
               {password.length > 0 && (
                 <div className="mt-2 space-y-2 text-[11px]">
-                  <div className="flex items-center justify-between text-[#657369] dark:text-[#9AA99E]">
+                  <div className="flex items-center justify-between text-[var(--text-secondary)]">
                     <span>Password Strength:</span>
                     <span className="font-semibold">{strengthLabel}</span>
                   </div>
@@ -233,36 +233,36 @@ export const RegisterPage: React.FC = () => {
                       style={{ width: `${(passedCount / 4) * 100}%` }}
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5 text-[#657369] dark:text-[#9AA99E]">
+                  <div className="grid grid-cols-2 gap-1.5 text-[var(--text-secondary)]">
                     <div className="flex items-center gap-1">
                       {hasMinLength ? (
-                        <Check className="w-3.5 h-3.5 text-[#456B1F] dark:text-[#C6F36B]" />
+                        <Check className="w-3.5 h-3.5 text-[var(--signal-primary)]" />
                       ) : (
-                        <X className="w-3.5 h-3.5 text-[#8A988E]" />
+                        <X className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                       )}
                       <span>8+ characters</span>
                     </div>
                     <div className="flex items-center gap-1">
                       {hasUpper && hasLower ? (
-                        <Check className="w-3.5 h-3.5 text-[#456B1F] dark:text-[#C6F36B]" />
+                        <Check className="w-3.5 h-3.5 text-[var(--signal-primary)]" />
                       ) : (
-                        <X className="w-3.5 h-3.5 text-[#8A988E]" />
+                        <X className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                       )}
                       <span>Upper & lowercase</span>
                     </div>
                     <div className="flex items-center gap-1">
                       {hasDigitOrSpecial ? (
-                        <Check className="w-3.5 h-3.5 text-[#456B1F] dark:text-[#C6F36B]" />
+                        <Check className="w-3.5 h-3.5 text-[var(--signal-primary)]" />
                       ) : (
-                        <X className="w-3.5 h-3.5 text-[#8A988E]" />
+                        <X className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                       )}
                       <span>Number or symbol</span>
                     </div>
                     <div className="flex items-center gap-1">
                       {doPasswordsMatch ? (
-                        <Check className="w-3.5 h-3.5 text-[#456B1F] dark:text-[#C6F36B]" />
+                        <Check className="w-3.5 h-3.5 text-[var(--signal-primary)]" />
                       ) : (
-                        <X className="w-3.5 h-3.5 text-[#8A988E]" />
+                        <X className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                       )}
                       <span>Passwords match</span>
                     </div>
@@ -279,13 +279,13 @@ export const RegisterPage: React.FC = () => {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter your password"
-                icon={<Lock className="w-4 h-4 text-[#8A988E]" />}
+                icon={<Lock className="w-4 h-4 text-[var(--text-muted)]" />}
                 autoComplete="new-password"
                 rightElement={
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="text-[#8A988E] hover:text-[#18231D] dark:hover:text-[#EEF3EA] focus:outline-none transition-colors cursor-pointer"
+                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)] focus:outline-none transition-colors cursor-pointer"
                     title={showConfirmPassword ? 'Hide password' : 'Show password'}
                   >
                     {showConfirmPassword ? (
@@ -299,8 +299,8 @@ export const RegisterPage: React.FC = () => {
             </div>
 
             {/* Role Notice */}
-            <div className="p-3 rounded-lg bg-[#147C68]/10 border border-[#147C68]/30 text-[11px] text-[#147C68] dark:text-[#6CD8C0] flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-[#147C68] dark:text-[#6CD8C0] shrink-0 mt-0.5" />
+            <div className="p-3 rounded-lg bg-[var(--signal-accent-tint)] border border-[var(--signal-accent-border)] text-[11px] text-[var(--signal-accent)] flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[var(--signal-accent)] shrink-0 mt-0.5" />
               <span>
                 As founder, you are assigned the <strong>ADMIN</strong> role with complete permission to manage warehouses, products, orders, inventory reconciliation, and invite team members.
               </span>
@@ -319,11 +319,11 @@ export const RegisterPage: React.FC = () => {
           </form>
 
           {/* Switch to login link */}
-          <div className="pt-4 border-t border-[#D9E1D7] dark:border-[#26362E] flex items-center justify-center text-xs text-[#657369] dark:text-[#9AA99E]">
+          <div className="pt-4 border-t border-[var(--border-default)] flex items-center justify-center text-xs text-[var(--text-secondary)]">
             <span>Already have an account?</span>
             <Link
               to="/login"
-              className="ml-1.5 font-semibold text-[#456B1F] dark:text-[#C6F36B] hover:underline cursor-pointer"
+              className="ml-1.5 font-semibold text-[var(--signal-primary)] hover:underline cursor-pointer"
             >
               Sign In to Console
             </Link>
@@ -331,8 +331,8 @@ export const RegisterPage: React.FC = () => {
         </div>
       </div>
 
-      <p className="mt-6 text-[11px] text-[#657369] dark:text-[#9AA99E] text-center font-mono">
-        PostgreSQL Row-Level Multi-Tenancy · BCrypt Password Hashing · HttpOnly Cookie Security
+      <p className="mt-6 text-[11px] text-[var(--text-secondary)] text-center font-mono">
+        Every movement. Accounted for. · Row-Level Multi-Tenancy · HttpOnly Cookie Security
       </p>
     </div>
   );

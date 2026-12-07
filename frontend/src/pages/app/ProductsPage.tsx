@@ -285,10 +285,10 @@ export const ProductsPage: React.FC = () => {
       )}
 
       {/* Filter Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white dark:bg-[#111A17] p-3.5 rounded-xl border border-[#D9E1D7] dark:border-[#26362E] shadow-xs">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-[var(--bg-surface)] p-3.5 rounded-xl border border-[var(--border-default)] shadow-xs">
         <div className="relative w-full sm:w-80">
           <label htmlFor="product-search" className="sr-only">Search products by SKU or name</label>
-          <Search className="w-4 h-4 text-[#8A988E] dark:text-[#6C7D71] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             id="product-search"
             type="text"
@@ -297,7 +297,7 @@ export const ProductsPage: React.FC = () => {
             onChange={(e) => {
               setSearch(e.target.value);
             }}
-            className="w-full bg-[#F9FAF7] dark:bg-[#16221E] text-xs text-[#18231D] dark:text-[#EEF3EA] caret-[#18231D] dark:caret-[#EEF3EA] rounded-lg pl-9 pr-8 py-2 border border-[#D9E1D7] dark:border-[#26362E] outline-none focus:border-[#456B1F] dark:focus:border-[#C6F36B] focus:ring-2 focus:ring-[#456B1F]/20 dark:focus:ring-[#C6F36B]/20 transition-colors"
+            className="w-full bg-[#F9FAF7] dark:bg-[#16221E] text-xs text-[var(--text-primary)] caret-[var(--text-primary)] rounded-lg pl-9 pr-8 py-2 border border-[var(--border-default)] outline-none focus:border-[var(--signal-primary)] focus:ring-2 focus:ring-[#456B1F]/20 dark:focus:ring-[#C6F36B]/20 transition-colors"
           />
           {search && (
             <button
@@ -305,7 +305,7 @@ export const ProductsPage: React.FC = () => {
               onClick={() => {
                 setSearch('');
               }}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8A988E] hover:text-[#18231D] dark:hover:text-[#EEF3EA] p-0.5 rounded cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] p-0.5 rounded cursor-pointer"
               title="Clear search"
             >
               <X className="w-3.5 h-3.5" />
@@ -314,14 +314,14 @@ export const ProductsPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-4 self-start sm:self-auto">
-          <label className="flex items-center gap-2 text-xs text-[#657369] dark:text-[#9AA99E] cursor-pointer select-none font-medium">
+          <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer select-none font-medium">
             <input
               type="checkbox"
               checked={activeOnly}
               onChange={(e) => {
                 setActiveOnly(e.target.checked);
               }}
-              className="rounded border-[#D9E1D7] dark:border-[#26362E] bg-white dark:bg-[#111A17] text-[#456B1F] dark:text-[#C6F36B] focus:ring-0 cursor-pointer"
+              className="rounded border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--signal-primary)] focus:ring-0 cursor-pointer"
             />
             Show Active Only
           </label>
@@ -333,7 +333,7 @@ export const ProductsPage: React.FC = () => {
                 setSearch('');
                 setActiveOnly(false);
               }}
-              className="inline-flex items-center gap-1 text-xs text-[#456B1F] dark:text-[#C6F36B] hover:underline font-medium cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs text-[var(--signal-primary)] hover:underline font-medium cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               Reset Filters
@@ -347,7 +347,7 @@ export const ProductsPage: React.FC = () => {
         <TableSkeleton rows={5} columns={6} />
       ) : products.length === 0 ? (
         <EmptyState
-          icon={<Package className="w-8 h-8 text-[#456B1F] dark:text-[#C6F36B]" />}
+          icon={<Package className="w-8 h-8 text-[var(--signal-primary)]" />}
           title="No Products Found"
           description={search ? 'No products matched your search filter.' : 'Your product catalog is currently empty.'}
           actionLabel={canManage && !search ? 'Add First Product' : undefined}
@@ -372,20 +372,20 @@ export const ProductsPage: React.FC = () => {
           <TableBody>
             {products.map((p) => (
               <TableRow key={p.id}>
-                <TableCell className="font-mono font-bold text-[#456B1F] dark:text-[#C6F36B]">{p.sku}</TableCell>
+                <TableCell className="font-mono font-bold text-[var(--signal-primary)]">{p.sku}</TableCell>
                 <TableCell>
-                  <p className="font-semibold text-[#18231D] dark:text-[#EEF3EA]">{p.name}</p>
-                  {p.description && <p className="text-[11px] text-[#657369] dark:text-[#9AA99E] truncate max-w-sm">{p.description}</p>}
+                  <p className="font-semibold text-[var(--text-primary)]">{p.name}</p>
+                  {p.description && <p className="text-[11px] text-[var(--text-secondary)] truncate max-w-sm">{p.description}</p>}
                 </TableCell>
                 <TableCell className="font-mono text-xs">
                   <div className="flex items-center gap-1.5">
                     <Badge variant="info">{p.baseUom || 'UNIT'}</Badge>
-                    <span className="text-[10px] text-[#657369] dark:text-[#9AA99E]">
+                    <span className="text-[10px] text-[var(--text-secondary)]">
                       {p.allowFractional ? 'Fractional' : 'Whole'}
                     </span>
                   </div>
                 </TableCell>
-                <TableCell className="font-mono text-xs text-[#657369] dark:text-[#9AA99E]">
+                <TableCell className="font-mono text-xs text-[var(--text-secondary)]">
                   {p.reorderThreshold ? formatQuantity(p.reorderThreshold, p.baseUom || 'UNIT') : '—'}
                 </TableCell>
                 <TableCell>
@@ -395,7 +395,7 @@ export const ProductsPage: React.FC = () => {
                     <Badge variant="neutral">INACTIVE</Badge>
                   )}
                 </TableCell>
-                <TableCell className="font-mono text-[#657369] dark:text-[#9AA99E]">
+                <TableCell className="font-mono text-[var(--text-secondary)]">
                   {formatOrgTimestamp(p.createdAt, currentOrg?.timezone, { dateOnly: true })}
                 </TableCell>
                 {canManage && (
@@ -403,7 +403,7 @@ export const ProductsPage: React.FC = () => {
                     <button
                       onClick={() => openEdit(p)}
                       title="Edit Product"
-                      className="p-1.5 rounded-lg bg-[#E9EEE6] hover:bg-[#DEE5DA] dark:bg-[#16221E] dark:hover:bg-[#1B2922] text-[#657369] dark:text-[#9AA99E] hover:text-[#456B1F] dark:hover:text-[#C6F36B] border border-[#D9E1D7] dark:border-[#26362E] transition-colors cursor-pointer"
+                      className="p-1.5 rounded-lg bg-[#E9EEE6] hover:bg-[#DEE5DA] dark:bg-[#16221E] dark:hover:bg-[#1B2922] text-[var(--text-secondary)] hover:text-[var(--signal-primary)] border border-[var(--border-default)] transition-colors cursor-pointer"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
@@ -411,7 +411,7 @@ export const ProductsPage: React.FC = () => {
                       <button
                         onClick={() => setDeactivatingProduct(p)}
                         title="Deactivate Product"
-                        className="p-1.5 rounded-lg bg-[#E9EEE6] hover:bg-rose-50 dark:bg-[#16221E] dark:hover:bg-rose-950/20 text-[#657369] dark:text-[#9AA99E] hover:text-rose-600 dark:hover:text-rose-400 border border-[#D9E1D7] dark:border-[#26362E] transition-colors cursor-pointer"
+                        className="p-1.5 rounded-lg bg-[#E9EEE6] hover:bg-rose-50 dark:bg-[#16221E] dark:hover:bg-rose-950/20 text-[var(--text-secondary)] hover:text-rose-600 dark:hover:text-rose-400 border border-[var(--border-default)] transition-colors cursor-pointer"
                       >
                         <Ban className="w-3.5 h-3.5" />
                       </button>
@@ -419,7 +419,7 @@ export const ProductsPage: React.FC = () => {
                       <button
                         onClick={() => void handleActivate(p)}
                         title="Activate Product"
-                        className="p-1.5 rounded-lg bg-[#E9EEE6] hover:bg-[#DEE5DA] dark:bg-[#16221E] dark:hover:bg-[#1B2922] text-[#657369] dark:text-[#9AA99E] hover:text-[#147C68] dark:hover:text-[#6CD8C0] border border-[#D9E1D7] dark:border-[#26362E] transition-colors cursor-pointer"
+                        className="p-1.5 rounded-lg bg-[#E9EEE6] hover:bg-[#DEE5DA] dark:bg-[#16221E] dark:hover:bg-[#1B2922] text-[var(--text-secondary)] hover:text-[#147C68] dark:hover:text-[#6CD8C0] border border-[var(--border-default)] transition-colors cursor-pointer"
                       >
                         <Power className="w-3.5 h-3.5" />
                       </button>
@@ -485,12 +485,12 @@ export const ProductsPage: React.FC = () => {
               onChange={(e) => setFormReorderThreshold(e.target.value)}
             />
           </div>
-          <label className="flex items-center gap-2 text-xs text-[#657369] dark:text-[#9AA99E] cursor-pointer select-none">
+          <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer select-none">
             <input
               type="checkbox"
               checked={formAllowFractional}
               onChange={(e) => setFormAllowFractional(e.target.checked)}
-              className="rounded border-[#D9E1D7] dark:border-[#26362E] text-[#456B1F] dark:text-[#C6F36B]"
+              className="rounded border-[var(--border-default)] text-[var(--signal-primary)]"
             />
             Allow fractional decimal quantities (up to 4 decimal places)
           </label>
@@ -556,7 +556,7 @@ export const ProductsPage: React.FC = () => {
             />
           </div>
           <label
-            className={`flex items-center gap-2 text-xs text-[#657369] dark:text-[#9AA99E] select-none ${
+            className={`flex items-center gap-2 text-xs text-[var(--text-secondary)] select-none ${
               editingProduct?.hasUsageHistory ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
             }`}
           >
@@ -565,7 +565,7 @@ export const ProductsPage: React.FC = () => {
               checked={formAllowFractional}
               disabled={Boolean(editingProduct?.hasUsageHistory)}
               onChange={(e) => setFormAllowFractional(e.target.checked)}
-              className="rounded border-[#D9E1D7] dark:border-[#26362E] text-[#456B1F] dark:text-[#C6F36B] disabled:cursor-not-allowed"
+              className="rounded border-[var(--border-default)] text-[var(--signal-primary)] disabled:cursor-not-allowed"
             />
             Allow fractional decimal quantities (immutable once ledger/order history exists)
           </label>

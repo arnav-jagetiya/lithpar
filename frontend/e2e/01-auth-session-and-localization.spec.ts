@@ -10,7 +10,7 @@ test.describe('Authentication, Session Security & Tenant Localization', () => {
     const diag = attachDiagnostics(page);
 
     await page.goto('/');
-    await expect(page).toHaveTitle(/STOCKGUARD.*Living Warehouse/i);
+    await expect(page).toHaveTitle(/LITHPAR.*Living Warehouse/i);
 
     const canvas = page.locator('canvas').first();
     await expect(canvas).toBeVisible();

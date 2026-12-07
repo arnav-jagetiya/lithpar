@@ -1,12 +1,16 @@
-# STOCKGUARD
+# LITHPAR
 
-STOCKGUARD is an inventory management and order reservation platform built with Java, Spring Boot, PostgreSQL, and React. It tracks stock across multiple warehouses, records inventory changes in an append-only transaction ledger, and manages reservations while protecting inventory consistency under concurrent operations.
+> **Every movement. Accounted for.**
+>
+> *Brand-First Identity Note: **LITHPAR** is the public product identity for this platform. Its internal backend Java packages (`com.stockguard.*`), PostgreSQL database/roles (`stockguard`, `stockguard_owner`, `stockguard_app`), environment variables (`STOCKGUARD_*`), CSRF/session tokens, and Prometheus metrics intentionally retain the `stockguard` engineering namespace.*
+
+LITHPAR is an enterprise inventory intelligence and multi-warehouse operations platform built with Java, Spring Boot, PostgreSQL, and React. It tracks stock across multiple warehouses, records inventory changes in an append-only transaction ledger, and manages reservations while protecting inventory consistency under concurrent operations.
 
 ---
 
-## What STOCKGUARD Does
+## What LITHPAR Does
 
-STOCKGUARD provides an operations command center for multi-facility inventory tracking:
+LITHPAR provides an operations command center for multi-facility inventory tracking:
 
 * **Catalog and facility management:** Organizes products with normalized SKUs and warehouses with geographic locations and priority routing.
 * **Stock movements:** Ingests inbound receipts and records cycle-count or shrinkage adjustments with mandatory reason codes.
@@ -148,7 +152,7 @@ $env:STOCKGUARD_BOOTSTRAP_ALLOW_PASSWORD_RESET="true"
 
 ## Staging and Production Deployment
 
-STOCKGUARD supports three deployment modes:
+LITHPAR supports three deployment modes:
 
 | Dimension | Local Development | Isolated Staging | Production |
 |---|---|---|---|
@@ -314,6 +318,6 @@ stockguard/
 
 ## License
 
-STOCKGUARD is open-source software licensed under the [MIT License](LICENSE).
+LITHPAR (internal platform core: STOCKGUARD) is open-source software licensed under the [MIT License](LICENSE).
 
 Copyright (c) 2026 Arnav Jagetiya.

@@ -31,21 +31,21 @@ export const Button: React.FC<ButtonProps> = ({
 
   const variantStyles: Record<ButtonVariant, string> = {
     primary:
-      'bg-[#456B1F] hover:bg-[#527E26] text-white dark:bg-[#C6F36B] dark:hover:bg-[#D4F68D] dark:text-[#0B100F] font-semibold border border-[#456B1F] dark:border-[#C6F36B] shadow-xs hover:shadow-[0_0_15px_rgba(69,107,31,0.25)] dark:hover:shadow-[0_0_20px_rgba(198,243,107,0.35)]',
+      'bg-[var(--signal-primary)] hover:bg-[var(--signal-primary-hover)] text-[var(--signal-primary-ink)] font-semibold border border-[var(--signal-primary)] shadow-xs hover:shadow-[0_0_15px_rgba(56,89,22,0.22)] dark:hover:shadow-[0_0_20px_rgba(198,243,107,0.35)]',
     secondary:
-      'bg-[#E9EEE6] hover:bg-[#DEE5DA] text-[#18231D] dark:bg-[#1B2922] dark:hover:bg-[#22332B] dark:text-[#EEF3EA] font-medium border border-[#D9E1D7] dark:border-[#26362E]',
+      'bg-[var(--bg-raised)] hover:bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium border border-[var(--border-default)]',
     outline:
-      'bg-transparent hover:bg-[#E9EEE6] dark:hover:bg-[#1B2922] text-[#18231D] dark:text-[#EEF3EA] border border-[#D9E1D7] dark:border-[#26362E]',
+      'bg-transparent hover:bg-[var(--bg-raised)] text-[var(--text-primary)] border border-[var(--border-default)]',
     danger:
-      'bg-rose-50 dark:bg-rose-950/20 hover:bg-rose-100 dark:hover:bg-rose-900/30 text-rose-700 dark:text-rose-400 font-medium border border-rose-300 dark:border-rose-900/40',
+      'bg-[var(--signal-crimson-tint)] hover:opacity-90 text-[var(--signal-crimson)] font-medium border border-[var(--signal-crimson-border)]',
     ghost:
-      'bg-transparent hover:bg-[#E9EEE6]/80 dark:hover:bg-[#1B2922]/80 text-[#657369] dark:text-[#9AA99E] hover:text-[#18231D] dark:hover:text-[#EEF3EA] font-medium border border-transparent',
+      'bg-transparent hover:bg-[var(--bg-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium border border-transparent',
   };
 
   return (
     <button
       disabled={disabled || activeLoading}
-      className={`inline-flex items-center justify-center transition-all duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 select-none active:scale-[0.98] active:brightness-95 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#456B1F] dark:focus-visible:ring-[#C6F36B] focus-visible:outline-none ${sizeStyles[size]} ${variantStyles[variant]} ${className}`}
+      className={`inline-flex items-center justify-center transition-all duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 select-none active:scale-[0.98] active:brightness-95 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--signal-primary)] focus-visible:outline-none ${sizeStyles[size]} ${variantStyles[variant]} ${className}`}
       {...props}
     >
       {activeLoading ? (

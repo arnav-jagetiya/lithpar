@@ -22,7 +22,7 @@ export const Select: React.FC<SelectProps> = ({
       {label && (
         <label
           htmlFor={selectId}
-          className="block text-xs font-semibold text-[#18231D] dark:text-[#EEF3EA]"
+          className="block text-xs font-semibold text-[var(--text-primary)]"
         >
           {label}
         </label>
@@ -31,20 +31,20 @@ export const Select: React.FC<SelectProps> = ({
         id={selectId}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
-        className={`w-full bg-white dark:bg-[#111A17] text-[#18231D] dark:text-[#EEF3EA] text-sm rounded-lg px-3.5 py-2 border transition-colors outline-none cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed ${
+        className={`w-full bg-[var(--bg-surface)] text-[var(--text-primary)] text-sm rounded-lg px-3.5 py-2 border transition-colors outline-none cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed ${
           error
-            ? 'border-rose-500 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
-            : 'border-[#D9E1D7] dark:border-[#26362E] focus:border-[#456B1F] dark:focus:border-[#C6F36B] focus:ring-2 focus:ring-[#456B1F]/20 dark:focus:ring-[#C6F36B]/20'
+            ? 'border-[var(--signal-crimson)] focus:border-[var(--signal-crimson)] focus:ring-2 focus:ring-rose-500/20'
+            : 'border-[var(--border-default)] focus:border-[var(--signal-primary)] focus:ring-2 focus:ring-[var(--signal-primary-tint)]'
         } ${className}`}
         {...props}
       >
         {options.map((opt) => (
-          <option key={opt.value} value={opt.value} className="bg-white dark:bg-[#111A17] text-[#18231D] dark:text-[#EEF3EA]">
+          <option key={opt.value} value={opt.value} className="bg-[var(--bg-surface)] text-[var(--text-primary)]">
             {opt.label}
           </option>
         ))}
       </select>
-      {error && <p id={errorId} className="text-xs text-rose-600 dark:text-rose-400 font-medium">{error}</p>}
+      {error && <p id={errorId} className="text-xs text-[var(--signal-crimson)] font-medium">{error}</p>}
     </div>
   );
 };

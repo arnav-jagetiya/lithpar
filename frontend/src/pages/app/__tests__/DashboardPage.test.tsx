@@ -96,7 +96,7 @@ describe('DashboardPage Experience & Onboarding', () => {
     });
 
     expect(
-      screen.getByText(/Welcome to StockGuard. Let's configure your operational perimeter/i)
+      screen.getByText(/Welcome to LITHPAR\. Let's configure your operational perimeter/i)
     ).toBeInTheDocument();
 
     // Verify 3 Structured Setup Journey Milestones

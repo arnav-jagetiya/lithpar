@@ -126,10 +126,10 @@ public class StockGuardOpenApiConfig {
 
         return new OpenAPI()
                 .info(new Info()
-                        .title("STOCKGUARD Platform API")
+                        .title("LITHPAR Platform API")
                         .version("1.0.0")
-                        .description("Multi-tenant double-entry inventory integrity, order reservation, reconciliation, and audit REST API."))
-                .servers(List.of(new Server().url("/").description("StockGuard API Root")))
+                        .description("LITHPAR (internal platform core: STOCKGUARD) — Multi-tenant double-entry inventory integrity, order reservation, reconciliation, and audit REST API. Every movement. Accounted for."))
+                .servers(List.of(new Server().url("/").description("LITHPAR API Root")))
                 .components(components);
     }
 

@@ -60,7 +60,9 @@ test.describe('Orders, Multi-Warehouse Reservations, Release & Worker Expiration
     await expect(page).toHaveURL(/\/app\/orders/);
 
     // Verify deprecated FULFILLING status does not appear in order status filter options
-    const statusFilterOptions = await page.getByLabel('Filter by Status').locator('option').allInnerTexts();
+    const statusFilter = page.getByLabel('Filter by Status');
+    await expect(statusFilter).toBeVisible();
+    const statusFilterOptions = await statusFilter.locator('option').allInnerTexts();
     expect(statusFilterOptions.join('|')).not.toContain('FULFILLING');
     expect(statusFilterOptions.join('|')).toContain('Expired');
 

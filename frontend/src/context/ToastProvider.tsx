@@ -69,24 +69,24 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           {toasts.map((toast) => {
             const typeConfig = {
               success: {
-                icon: <CheckCircle2 className="w-5 h-5 text-[#456B1F] dark:text-[#C6F36B] shrink-0" />,
-                border: 'border-[#456B1F]/30 dark:border-[#C6F36B]/30',
-                bg: 'bg-white dark:bg-[#111A17]',
+                icon: <CheckCircle2 className="w-5 h-5 text-[var(--signal-primary)] shrink-0" />,
+                border: 'border-[var(--signal-primary-border)]',
+                bg: 'bg-[var(--bg-surface)]',
               },
               error: {
-                icon: <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />,
-                border: 'border-rose-500/30',
-                bg: 'bg-white dark:bg-[#111A17]',
+                icon: <AlertCircle className="w-5 h-5 text-[var(--signal-crimson)] shrink-0" />,
+                border: 'border-[var(--signal-crimson-border)]',
+                bg: 'bg-[var(--bg-surface)]',
               },
               warning: {
-                icon: <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0" />,
-                border: 'border-amber-500/30',
-                bg: 'bg-white dark:bg-[#111A17]',
+                icon: <AlertTriangle className="w-5 h-5 text-[var(--signal-amber)] shrink-0" />,
+                border: 'border-[var(--signal-amber-border)]',
+                bg: 'bg-[var(--bg-surface)]',
               },
               info: {
-                icon: <Info className="w-5 h-5 text-[#147C68] dark:text-[#6CD8C0] shrink-0" />,
-                border: 'border-[#147C68]/30 dark:border-[#6CD8C0]/30',
-                bg: 'bg-white dark:bg-[#111A17]',
+                icon: <Info className="w-5 h-5 text-[var(--signal-accent)] shrink-0" />,
+                border: 'border-[var(--signal-accent-border)]',
+                bg: 'bg-[var(--bg-surface)]',
               },
             }[toast.type];
 
@@ -98,14 +98,14 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               >
                 {typeConfig.icon}
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-[#18231D] dark:text-[#EEF3EA]">{toast.title}</p>
+                  <p className="text-sm font-semibold text-[var(--text-primary)]">{toast.title}</p>
                   {toast.description && (
-                    <p className="text-xs text-[#657369] dark:text-[#9AA99E] mt-0.5 leading-relaxed">{toast.description}</p>
+                    <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">{toast.description}</p>
                   )}
                 </div>
                 <button
                   onClick={() => removeToast(toast.id)}
-                  className="text-[#8A988E] hover:text-[#18231D] dark:hover:text-[#EEF3EA] p-0.5 rounded transition-colors cursor-pointer"
+                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)] p-0.5 rounded transition-colors cursor-pointer"
                   aria-label="Dismiss notification"
                 >
                   <X className="w-4 h-4" />

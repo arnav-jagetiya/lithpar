@@ -23,27 +23,27 @@ export const OrgSwitcher: React.FC = () => {
     <div className="relative" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-[#E9EEE6] dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] hover:border-[#657369]/40 dark:hover:border-[#9AA99E]/40 text-left transition-colors cursor-pointer"
+        className="flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-[var(--bg-raised)] dark:bg-[var(--bg-surface)] border border-[var(--border-default)] hover:border-[var(--border-accent)] text-left transition-colors cursor-pointer"
         aria-expanded={isOpen}
         aria-haspopup="true"
       >
-        <div className="w-6 h-6 rounded-md bg-white dark:bg-[#1B2922] border border-[#D9E1D7] dark:border-[#26362E] flex items-center justify-center text-[#456B1F] dark:text-[#C6F36B]">
+        <div className="w-6 h-6 rounded-md bg-[var(--bg-surface)] dark:bg-[var(--bg-raised)] border border-[var(--border-default)] flex items-center justify-center text-[var(--signal-primary)]">
           <Building2 className="w-3.5 h-3.5" />
         </div>
         <div className="flex flex-col">
-          <span className="text-xs font-semibold text-[#18231D] dark:text-[#EEF3EA] max-w-[140px] truncate">
+          <span className="text-xs font-semibold text-[var(--text-primary)] max-w-[140px] truncate">
             {currentOrg.name}
           </span>
-          <span className="text-[10px] text-[#456B1F] dark:text-[#C6F36B] font-mono flex items-center gap-1">
+          <span className="text-[10px] text-[var(--signal-primary)] font-mono flex items-center gap-1">
             <Shield className="w-2.5 h-2.5" /> {currentOrg.role}
           </span>
         </div>
-        <ChevronDown className={`w-3.5 h-3.5 text-[#8A988E] dark:text-[#6C7D71] transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`w-3.5 h-3.5 text-[var(--text-muted)] transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 mt-1.5 w-60 rounded-xl bg-white dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] shadow-xl dark:shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-100 space-y-1">
-          <div className="px-2.5 py-1.5 text-[10px] font-semibold text-[#8A988E] dark:text-[#6C7D71] uppercase tracking-wider font-mono">
+        <div className="absolute left-0 mt-1.5 w-60 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-default)] shadow-xl dark:shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-100 space-y-1">
+          <div className="px-2.5 py-1.5 text-[10px] font-semibold text-[var(--text-muted)] uppercase tracking-wider font-mono">
             Tenant Organizations
           </div>
           {organizations.map((org) => {
@@ -59,15 +59,15 @@ export const OrgSwitcher: React.FC = () => {
                 }}
                 className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer text-left ${
                   isSelected
-                    ? 'bg-[#E9EEE6] dark:bg-[#C6F36B]/15 text-[#456B1F] dark:text-[#C6F36B] font-semibold'
-                    : 'text-[#18231D] dark:text-[#EEF3EA] hover:bg-[#F9FAF7] dark:hover:bg-[#182621]'
+                    ? 'bg-[var(--bg-raised)] dark:bg-[var(--signal-primary-tint)] text-[var(--signal-primary)] font-semibold'
+                    : 'text-[var(--text-primary)] hover:bg-[var(--bg-card-hover)]'
                 }`}
               >
                 <div className="flex flex-col">
                   <span className="font-medium truncate max-w-[160px]">{org.name}</span>
-                  <span className="text-[10px] text-[#8A988E] dark:text-[#6C7D71] font-mono">{org.role}</span>
+                  <span className="text-[10px] text-[var(--text-muted)] font-mono">{org.role}</span>
                 </div>
-                {isSelected && <Check className="w-3.5 h-3.5 text-[#456B1F] dark:text-[#C6F36B]" />}
+                {isSelected && <Check className="w-3.5 h-3.5 text-[var(--signal-primary)]" />}
               </button>
             );
           })}

@@ -4,7 +4,12 @@
 
 @layer base {
   :root {
-    /* WARM MINERAL — Light Theme */
+    /* Typography Stacks (Self-hosted SIL OFL-1.1 Variable Fonts) */
+    --font-display: "Archivo Variable", "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+    /* WARM MINERAL — Light Theme (Strata Monolith, WCAG AA/AAA verified) */
     --bg-canvas: #f4f5ef;
     --bg-surface: #ffffff;
     --bg-subtle: #f0f4ee;
@@ -14,18 +19,32 @@
     --bg-elevated: #dee5da;
 
     --text-primary: #18231d;
-    --text-secondary: #657369;
-    --text-muted: #8a988e;
+    --text-secondary: #526057;
+    --text-muted: #5b695f;
     --text-inverse: #ffffff;
 
     --border-subtle: rgba(24, 35, 29, 0.08);
     --border-default: #d9e1d7;
-    --border-accent: rgba(69, 107, 31, 0.4);
+    --border-accent: rgba(56, 89, 22, 0.4);
 
-    --signal-primary: #456b1f;
-    --signal-accent: #147c68;
-    --signal-amber: #b45309;
+    --signal-primary: #385916;
+    --signal-primary-hover: #2d4811;
+    --signal-primary-ink: #ffffff;
+    --signal-primary-tint: rgba(56, 89, 22, 0.1);
+    --signal-primary-border: rgba(56, 89, 22, 0.3);
+
+    --signal-accent: #116a59;
+    --signal-accent-tint: rgba(17, 106, 89, 0.1);
+    --signal-accent-border: rgba(17, 106, 89, 0.3);
+
+    --signal-amber: #9a4307;
+    --signal-amber-tint: #fffbeb;
+    --signal-amber-border: #fde68a;
+
     --signal-crimson: #be123c;
+    --signal-crimson-tint: #fef2f2;
+    --signal-crimson-border: #fecaca;
+
     --signal-indigo: #4338ca;
 
     --shadow-card: 0 1px 3px rgba(24, 35, 29, 0.04), 0 1px 2px rgba(24, 35, 29, 0.02);
@@ -35,7 +54,7 @@
   }
 
   .dark {
-    /* MIDNIGHT MINERAL — Dark Theme */
+    /* MIDNIGHT MINERAL — Dark Theme (Strata Monolith, WCAG AA/AAA verified) */
     --bg-canvas: #0b100f;
     --bg-surface: #111a17;
     --bg-subtle: #16221e;
@@ -46,7 +65,7 @@
 
     --text-primary: #eef3ea;
     --text-secondary: #9aa99e;
-    --text-muted: #6c7d71;
+    --text-muted: #839689;
     --text-inverse: #0b100f;
 
     --border-subtle: rgba(238, 243, 234, 0.08);
@@ -54,9 +73,23 @@
     --border-accent: rgba(198, 243, 107, 0.35);
 
     --signal-primary: #c6f36b;
+    --signal-primary-hover: #d4f68d;
+    --signal-primary-ink: #0b100f;
+    --signal-primary-tint: rgba(198, 243, 107, 0.14);
+    --signal-primary-border: rgba(198, 243, 107, 0.32);
+
     --signal-accent: #6cd8c0;
+    --signal-accent-tint: rgba(108, 216, 192, 0.12);
+    --signal-accent-border: rgba(108, 216, 192, 0.3);
+
     --signal-amber: #f59e0b;
-    --signal-crimson: #f43f5e;
+    --signal-amber-tint: rgba(245, 158, 11, 0.12);
+    --signal-amber-border: rgba(245, 158, 11, 0.3);
+
+    --signal-crimson: #fb7185;
+    --signal-crimson-tint: rgba(244, 63, 94, 0.12);
+    --signal-crimson-border: rgba(244, 63, 94, 0.3);
+
     --signal-indigo: #818cf8;
 
     --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.35);
@@ -68,7 +101,7 @@
   body {
     background-color: var(--bg-canvas);
     color: var(--text-primary);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family: var(--font-sans);
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -78,7 +111,7 @@
     transition: background-color 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  /* Universal Form Control Caret Visibility & Styling (M12D-1C) */
+  /* Universal Form Control Caret Visibility & Styling */
   input, textarea, select {
     caret-color: var(--text-primary);
     accent-color: var(--signal-primary);
@@ -90,15 +123,16 @@
     opacity: 1;
   }
 
-  /* Precision Typography Scale & Negative Letter-Spacing */
-  h1, h2, h3, h4, h5, h6 {
-    letter-spacing: -0.028em;
+  /* Precision Display Typography & Negative Letter-Spacing */
+  h1, h2, h3, h4, h5, h6, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
   /* Monospace typography for telemetry, metrics, and identifiers */
   .font-mono, code, kbd, samp, td[data-numeric], [data-metric] {
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
 
@@ -139,7 +173,7 @@
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border-accent);
-  box-shadow: 0 0 25px rgba(198, 243, 107, 0.08);
+  box-shadow: 0 0 25px rgba(56, 89, 22, 0.08);
 }
 
 .dark .glass-panel-accent {
@@ -155,7 +189,7 @@
 }
 
 .bg-radial-glow {
-  background: radial-gradient(circle at 50% 0%, rgba(198, 243, 107, 0.1) 0%, transparent 60%);
+  background: radial-gradient(circle at 50% 0%, rgba(56, 89, 22, 0.08) 0%, transparent 60%);
 }
 
 .dark .bg-radial-glow {

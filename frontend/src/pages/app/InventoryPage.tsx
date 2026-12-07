@@ -390,7 +390,7 @@ export const InventoryPage: React.FC = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-[#D9E1D7] dark:border-[#26362E]">
+      <div className="flex items-center gap-2 border-b border-[var(--border-default)]">
         <button
           onClick={() => {
             setIsLoading(true);
@@ -398,8 +398,8 @@ export const InventoryPage: React.FC = () => {
           }}
           className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
             activeTab === 'balances'
-              ? 'border-[#456B1F] dark:border-[#C6F36B] text-[#456B1F] dark:text-[#C6F36B]'
-              : 'border-transparent text-[#657369] dark:text-[#9AA99E] hover:text-[#18231D] dark:hover:text-[#EEF3EA]'
+              ? 'border-[#456B1F] dark:border-[#C6F36B] text-[var(--signal-primary)]'
+              : 'border-transparent text-[var(--text-secondary)] hover:text-[#18231D] dark:hover:text-[#EEF3EA]'
           }`}
         >
           Facility Balances
@@ -411,8 +411,8 @@ export const InventoryPage: React.FC = () => {
           }}
           className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
             activeTab === 'transactions'
-              ? 'border-[#456B1F] dark:border-[#C6F36B] text-[#456B1F] dark:text-[#C6F36B]'
-              : 'border-transparent text-[#657369] dark:text-[#9AA99E] hover:text-[#18231D] dark:hover:text-[#EEF3EA]'
+              ? 'border-[#456B1F] dark:border-[#C6F36B] text-[var(--signal-primary)]'
+              : 'border-transparent text-[var(--text-secondary)] hover:text-[#18231D] dark:hover:text-[#EEF3EA]'
           }`}
         >
           Transaction Ledger History
@@ -421,27 +421,27 @@ export const InventoryPage: React.FC = () => {
 
       {/* Filters (for balances) */}
       {activeTab === 'balances' && (
-        <div className="space-y-3 bg-white dark:bg-[#111A17] p-3.5 rounded-xl border border-[#D9E1D7] dark:border-[#26362E] shadow-sm">
+        <div className="space-y-3 bg-[var(--bg-surface)] p-3.5 rounded-xl border border-[var(--border-default)] shadow-sm">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="relative">
-              <label htmlFor="inventory-search" className="block text-xs font-semibold text-[#18231D] dark:text-[#EEF3EA] mb-1.5">
+              <label htmlFor="inventory-search" className="block text-xs font-semibold text-[var(--text-primary)] mb-1.5">
                 Quick Search
               </label>
               <div className="relative">
-                <Search className="w-4 h-4 text-[#8A988E] dark:text-[#6C7D71] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="inventory-search"
                   type="text"
                   placeholder="Filter by SKU or name..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-[#F9FAF7] dark:bg-[#16221E] text-xs text-[#18231D] dark:text-[#EEF3EA] caret-[#18231D] dark:caret-[#EEF3EA] rounded-lg pl-9 pr-8 py-2 border border-[#D9E1D7] dark:border-[#26362E] outline-none focus:border-[#456B1F] dark:focus:border-[#C6F36B] focus:ring-2 focus:ring-[#456B1F]/20 dark:focus:ring-[#C6F36B]/20 transition-colors"
+                  className="w-full bg-[#F9FAF7] dark:bg-[#16221E] text-xs text-[var(--text-primary)] caret-[var(--text-primary)] rounded-lg pl-9 pr-8 py-2 border border-[var(--border-default)] outline-none focus:border-[var(--signal-primary)] focus:ring-2 focus:ring-[#456B1F]/20 dark:focus:ring-[#C6F36B]/20 transition-colors"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8A988E] hover:text-[#18231D] dark:hover:text-[#EEF3EA] p-0.5 rounded cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] p-0.5 rounded cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -476,8 +476,8 @@ export const InventoryPage: React.FC = () => {
             />
           </div>
 
-          <div className="flex items-center justify-between pt-2 border-t border-[#D9E1D7] dark:border-[#26362E] text-xs">
-            <span className="text-[#657369] dark:text-[#9AA99E] font-mono">
+          <div className="flex items-center justify-between pt-2 border-t border-[var(--border-default)] text-xs">
+            <span className="text-[var(--text-secondary)] font-mono">
               Showing {filteredBalances.length} of {balances.length} balance record(s)
             </span>
             {(selectedProduct || selectedWarehouse || searchQuery) && (
@@ -489,7 +489,7 @@ export const InventoryPage: React.FC = () => {
                   setSelectedWarehouse('');
                   setSearchQuery('');
                 }}
-                className="inline-flex items-center gap-1 text-[#456B1F] dark:text-[#C6F36B] hover:underline font-medium cursor-pointer"
+                className="inline-flex items-center gap-1 text-[var(--signal-primary)] hover:underline font-medium cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
                 Reset Balances Filters
@@ -501,27 +501,27 @@ export const InventoryPage: React.FC = () => {
 
       {/* Filters (for ledger transactions) */}
       {activeTab === 'transactions' && (
-        <div className="space-y-3 bg-white dark:bg-[#111A17] p-3.5 rounded-xl border border-[#D9E1D7] dark:border-[#26362E] shadow-sm">
+        <div className="space-y-3 bg-[var(--bg-surface)] p-3.5 rounded-xl border border-[var(--border-default)] shadow-sm">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="relative">
-              <label htmlFor="tx-search" className="block text-xs font-semibold text-[#18231D] dark:text-[#EEF3EA] mb-1.5">
+              <label htmlFor="tx-search" className="block text-xs font-semibold text-[var(--text-primary)] mb-1.5">
                 Reference / Notes Search
               </label>
               <div className="relative">
-                <Search className="w-4 h-4 text-[#8A988E] dark:text-[#6C7D71] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="tx-search"
                   type="text"
                   placeholder="Search reference, transaction ID, or notes..."
                   value={txSearch}
                   onChange={(e) => setTxSearch(e.target.value)}
-                  className="w-full bg-[#F9FAF7] dark:bg-[#16221E] text-xs text-[#18231D] dark:text-[#EEF3EA] caret-[#18231D] dark:caret-[#EEF3EA] rounded-lg pl-9 pr-8 py-2 border border-[#D9E1D7] dark:border-[#26362E] outline-none focus:border-[#456B1F] dark:focus:border-[#C6F36B] focus:ring-2 focus:ring-[#456B1F]/20 dark:focus:ring-[#C6F36B]/20 transition-colors"
+                  className="w-full bg-[#F9FAF7] dark:bg-[#16221E] text-xs text-[var(--text-primary)] caret-[var(--text-primary)] rounded-lg pl-9 pr-8 py-2 border border-[var(--border-default)] outline-none focus:border-[var(--signal-primary)] focus:ring-2 focus:ring-[#456B1F]/20 dark:focus:ring-[#C6F36B]/20 transition-colors"
                 />
                 {txSearch && (
                   <button
                     type="button"
                     onClick={() => setTxSearch('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8A988E] hover:text-[#18231D] dark:hover:text-[#EEF3EA] p-0.5 rounded cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] p-0.5 rounded cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -546,15 +546,15 @@ export const InventoryPage: React.FC = () => {
             />
           </div>
 
-          <div className="flex items-center justify-between pt-2 border-t border-[#D9E1D7] dark:border-[#26362E] text-xs">
-            <span className="text-[#657369] dark:text-[#9AA99E] font-mono">
+          <div className="flex items-center justify-between pt-2 border-t border-[var(--border-default)] text-xs">
+            <span className="text-[var(--text-secondary)] font-mono">
               Showing {filteredTransactions.length} of {transactions.length} ledger transaction(s)
             </span>
             {(txTypeFilter || txSearch) && (
               <button
                 type="button"
                 onClick={() => { setTxTypeFilter(''); setTxSearch(''); }}
-                className="inline-flex items-center gap-1 text-[#456B1F] dark:text-[#C6F36B] hover:underline font-medium cursor-pointer"
+                className="inline-flex items-center gap-1 text-[var(--signal-primary)] hover:underline font-medium cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
                 Reset Ledger Filters
@@ -570,7 +570,7 @@ export const InventoryPage: React.FC = () => {
       ) : activeTab === 'balances' ? (
         filteredBalances.length === 0 ? (
           <EmptyState
-            icon={<Boxes className="w-8 h-8 text-[#456B1F] dark:text-[#C6F36B]" />}
+            icon={<Boxes className="w-8 h-8 text-[var(--signal-primary)]" />}
             title="No Balances Found"
             description={searchQuery || selectedProduct || selectedWarehouse ? "No inventory balances matched your active filter criteria." : "No inventory balances have been established yet for these filters."}
             actionLabel={canReceive ? 'Record Opening Stock' : undefined}
@@ -601,25 +601,25 @@ export const InventoryPage: React.FC = () => {
                 );
                 return (
                   <TableRow key={b.id}>
-                    <TableCell className="font-semibold text-[#18231D] dark:text-[#EEF3EA]">
+                    <TableCell className="font-semibold text-[var(--text-primary)]">
                       <div className="flex items-center gap-2">
                         <span>{getProductName(b.productId)}</span>
                         {isLowStock && <Badge variant="warning">LOW STOCK</Badge>}
                       </div>
                     </TableCell>
-                    <TableCell className="font-mono text-[#147C68] dark:text-[#6CD8C0] font-semibold">
+                    <TableCell className="font-mono text-[var(--signal-accent)] font-semibold">
                       {getWarehouseName(b.warehouseId)}
                     </TableCell>
-                    <TableCell className="font-mono font-bold text-[#18231D] dark:text-[#EEF3EA]">
+                    <TableCell className="font-mono font-bold text-[var(--text-primary)]">
                       {formatQuantity(b.onHand, uom)}
                     </TableCell>
-                    <TableCell className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                    <TableCell className="font-mono font-bold text-[var(--signal-amber)]">
                       {formatQuantity(b.reserved, uom)}
                     </TableCell>
-                    <TableCell className="font-mono font-bold text-[#456B1F] dark:text-[#C6F36B]">
+                    <TableCell className="font-mono font-bold text-[var(--signal-primary)]">
                       {formatQuantity(b.available, uom)}
                     </TableCell>
-                    <TableCell className="font-mono text-[#8A988E] dark:text-[#6C7D71] text-[11px]">
+                    <TableCell className="font-mono text-[var(--text-muted)] text-[11px]">
                       {formatOrgTimestamp(b.updatedAt, currentOrg?.timezone)}
                     </TableCell>
                   </TableRow>
@@ -651,22 +651,22 @@ export const InventoryPage: React.FC = () => {
             <TableBody>
               {filteredTransactions.map((tx) => (
                 <TableRow key={tx.id}>
-                  <TableCell className="font-mono text-xs text-[#657369] dark:text-[#9AA99E] truncate max-w-[120px]">
+                  <TableCell className="font-mono text-xs text-[var(--text-secondary)] truncate max-w-[120px]">
                     {tx.id}
                   </TableCell>
                   <TableCell>
                     <Badge variant="info">{tx.transactionType}</Badge>
                   </TableCell>
-                  <TableCell className="font-mono text-xs text-[#18231D] dark:text-[#EEF3EA] font-semibold">
+                  <TableCell className="font-mono text-xs text-[var(--text-primary)] font-semibold">
                     {tx.referenceType ? `${tx.referenceType}: ${tx.referenceId}` : '—'}
                   </TableCell>
-                  <TableCell className="text-xs text-[#657369] dark:text-[#9AA99E] max-w-xs truncate">
+                  <TableCell className="text-xs text-[var(--text-secondary)] max-w-xs truncate">
                     {tx.notes || '—'}
                   </TableCell>
-                  <TableCell className="font-mono text-xs text-[#8A988E] dark:text-[#6C7D71]">
+                  <TableCell className="font-mono text-xs text-[var(--text-muted)]">
                     {formatOrgTimestamp(tx.createdAt, currentOrg?.timezone)}
                   </TableCell>
-                  <TableCell className="font-mono text-xs text-[#18231D] dark:text-[#EEF3EA] font-semibold">
+                  <TableCell className="font-mono text-xs text-[var(--text-primary)] font-semibold">
                     {tx.entries ? `${tx.entries.length} deltas` : '0'}
                   </TableCell>
                 </TableRow>

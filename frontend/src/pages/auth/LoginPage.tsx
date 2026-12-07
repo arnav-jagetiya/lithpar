@@ -5,8 +5,8 @@ import { isAbortError } from '../../api/client';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { ThemeTray } from '../../components/common/ThemeTray';
+import { LithparMark } from '../../components/common/LithparLogo';
 import {
-  ShieldCheck,
   Lock,
   Mail,
   AlertCircle,
@@ -114,12 +114,12 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F5EF] dark:bg-[#0B100F] flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden transition-colors">
+    <div className="min-h-screen bg-[var(--bg-canvas)] flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden transition-colors">
       {/* Top Controls: Return to Home & Theme Tray */}
       <div className="absolute top-6 left-6 right-6 flex items-center justify-between z-20">
         <Link
           to="/"
-          className="text-xs font-medium text-[#657369] hover:text-[#18231D] dark:text-[#9AA99E] dark:hover:text-[#EEF3EA] transition-colors flex items-center gap-1.5"
+          className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors flex items-center gap-1.5"
         >
           &larr; Back to Platform Overview
         </Link>
@@ -127,53 +127,53 @@ export const LoginPage: React.FC = () => {
       </div>
 
       {/* Background Radial Glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] h-[550px] bg-gradient-to-tr from-[#C6F36B]/10 via-[#147C68]/5 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] h-[550px] bg-gradient-to-tr from-[#C6F36B]/10 via-[#116A59]/5 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
 
       {/* Brand Header */}
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center mb-6">
-        <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-[#456B1F] dark:bg-[#C6F36B] shadow-xl shadow-[#456B1F]/20 mb-3 ring-4 ring-[#456B1F]/10 dark:ring-[#C6F36B]/20">
-          <ShieldCheck className="w-8 h-8 text-white dark:text-[#0B100F]" />
+        <div className="inline-flex items-center justify-center mb-3">
+          <LithparMark className="w-12 h-12 rounded-2xl shadow-xl ring-4 ring-[var(--signal-primary-tint)]" />
         </div>
-        <h2 className="text-2xl font-extrabold tracking-tight text-[#18231D] dark:text-[#EEF3EA]">
-          Sign In to STOCKGUARD
+        <h2 className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
+          Sign In to LITHPAR
         </h2>
-        <p className="mt-1.5 text-xs text-[#657369] dark:text-[#9AA99E] max-w-xs mx-auto">
-          High-concurrency inventory integrity & double-entry ledger console.
+        <p className="mt-1.5 text-xs text-[var(--text-secondary)] max-w-xs mx-auto">
+          Every movement. Accounted for. — Enterprise inventory integrity &amp; double-entry ledger console.
         </p>
       </div>
 
       {/* Authentication Card */}
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white/95 dark:bg-[#111A17]/95 backdrop-blur-xl py-8 px-6 sm:px-9 shadow-2xl rounded-2xl border border-[#D9E1D7] dark:border-[#26362E] space-y-5">
+        <div className="bg-[var(--bg-surface)]/95 backdrop-blur-xl py-8 px-6 sm:px-9 shadow-2xl rounded-2xl border border-[var(--border-default)] space-y-5">
           {errorMessage && (
             <div
               data-testid="login-error"
-              className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-start gap-2.5 text-xs text-rose-600 dark:text-rose-400 animate-in fade-in"
+              className="p-3.5 rounded-xl bg-[var(--signal-crimson-tint)] border border-[var(--signal-crimson-border)] flex items-start gap-2.5 text-xs text-[var(--signal-crimson)] animate-in fade-in"
             >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--signal-crimson)]" />
               <span>{errorMessage}</span>
             </div>
           )}
 
           {/* Public Demonstration Card */}
-          <div className="p-4 rounded-xl bg-gradient-to-br from-[#456B1F]/10 via-[#147C68]/05 to-[#456B1F]/10 dark:from-[#C6F36B]/15 dark:via-[#6CD8C0]/08 dark:to-[#C6F36B]/05 border border-[#456B1F]/30 dark:border-[#C6F36B]/30 space-y-2.5">
+          <div className="p-4 rounded-xl bg-gradient-to-br from-[#385916]/10 via-[#116A59]/05 to-[#385916]/10 dark:from-[#C6F36B]/15 dark:via-[#6CD8C0]/08 dark:to-[#C6F36B]/05 border border-[var(--signal-primary-border)] space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#18231D] dark:text-[#EEF3EA] flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-[#456B1F] dark:text-[#C6F36B]" />
+              <span className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-[var(--signal-primary)]" />
                 Public Demonstration
               </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#456B1F]/15 dark:bg-[#C6F36B]/20 text-[#456B1F] dark:text-[#C6F36B] font-bold border border-[#456B1F]/20 dark:border-[#C6F36B]/30">
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--signal-primary-tint)] text-[var(--signal-primary)] font-bold border border-[var(--signal-primary-border)]">
                 READ-ONLY
               </span>
             </div>
-            <p className="text-[11px] text-[#657369] dark:text-[#9AA99E] leading-relaxed">
+            <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
               Explore Acme Industrial Supply Pvt. Ltd. with real inventory balances, 3 facilities, active orders, and immutable audit logs. No credentials required.
             </p>
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="w-full border-[#456B1F]/40 dark:border-[#C6F36B]/40 text-[#456B1F] dark:text-[#C6F36B] hover:bg-[#E9EEE6] dark:hover:bg-[#C6F36B]/15 font-semibold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+              className="w-full border-[var(--signal-primary-border)] text-[var(--signal-primary)] hover:bg-[var(--bg-raised)] dark:hover:bg-[var(--signal-primary-tint)] font-semibold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
               onClick={handleDemoVisitorLogin}
               isLoading={isDemoVisitorLoading}
             >
@@ -183,11 +183,11 @@ export const LoginPage: React.FC = () => {
           </div>
 
           <div className="relative flex items-center justify-center">
-            <div className="border-t border-[#D9E1D7] dark:border-[#26362E] w-full" />
-            <span className="bg-white dark:bg-[#111A17] px-2 text-[10px] text-[#8A988E] dark:text-[#6C7D71] font-mono uppercase tracking-wider shrink-0">
+            <div className="border-t border-[var(--border-default)] w-full" />
+            <span className="bg-[var(--bg-surface)] px-2 text-[10px] text-[var(--text-muted)] font-mono uppercase tracking-wider shrink-0">
               Or sign in with account
             </span>
-            <div className="border-t border-[#D9E1D7] dark:border-[#26362E] w-full" />
+            <div className="border-t border-[var(--border-default)] w-full" />
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -199,7 +199,7 @@ export const LoginPage: React.FC = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@company.com"
-                icon={<Mail className="w-4 h-4 text-[#8A988E]" />}
+                icon={<Mail className="w-4 h-4 text-[var(--text-muted)]" />}
                 autoComplete="email"
               />
             </div>
@@ -212,13 +212,13 @@ export const LoginPage: React.FC = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                icon={<Lock className="w-4 h-4 text-[#8A988E]" />}
+                icon={<Lock className="w-4 h-4 text-[var(--text-muted)]" />}
                 autoComplete="current-password"
                 rightElement={
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="text-[#8A988E] hover:text-[#18231D] dark:hover:text-[#EEF3EA] focus:outline-none transition-colors cursor-pointer"
+                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)] focus:outline-none transition-colors cursor-pointer"
                     title={showPassword ? 'Hide password' : 'Show password'}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
@@ -234,12 +234,12 @@ export const LoginPage: React.FC = () => {
 
             {/* Remember Email Checkbox */}
             <div className="flex items-center justify-between text-xs">
-              <label className="flex items-center gap-2 cursor-pointer text-[#657369] dark:text-[#9AA99E] select-none">
+              <label className="flex items-center gap-2 cursor-pointer text-[var(--text-secondary)] select-none">
                 <input
                   type="checkbox"
                   checked={rememberEmail}
                   onChange={(e) => setRememberEmail(e.target.checked)}
-                  className="rounded border-[#D9E1D7] dark:border-[#26362E] text-[#456B1F] dark:text-[#C6F36B] focus:ring-[#456B1F]/30 w-3.5 h-3.5"
+                  className="rounded border-[var(--border-default)] text-[var(--signal-primary)] focus:ring-[var(--signal-primary-tint)] w-3.5 h-3.5"
                 />
                 <span>Remember work email</span>
               </label>
@@ -257,12 +257,12 @@ export const LoginPage: React.FC = () => {
           </form>
 
           {/* Create Account Link */}
-          <div className="pt-4 border-t border-[#D9E1D7] dark:border-[#26362E] flex flex-col items-center gap-3">
-            <div className="text-xs text-[#657369] dark:text-[#9AA99E] flex items-center justify-center gap-1.5">
+          <div className="pt-4 border-t border-[var(--border-default)] flex flex-col items-center gap-3">
+            <div className="text-xs text-[var(--text-secondary)] flex items-center justify-center gap-1.5">
               <span>Need a new organization tenant?</span>
               <Link
                 to="/register"
-                className="font-semibold text-[#456B1F] dark:text-[#C6F36B] hover:underline flex items-center gap-1 cursor-pointer"
+                className="font-semibold text-[var(--signal-primary)] hover:underline flex items-center gap-1 cursor-pointer"
               >
                 <UserPlus className="w-3.5 h-3.5" />
                 <span>Create Account</span>
@@ -272,7 +272,7 @@ export const LoginPage: React.FC = () => {
         </div>
       </div>
 
-      <p className="mt-6 text-[11px] text-[#657369] dark:text-[#9AA99E] text-center font-mono">
+      <p className="mt-6 text-[11px] text-[var(--text-secondary)] text-center font-mono">
         Secured with BCrypt · HttpOnly Refresh Cookies · CSRF Validation · Tenant Isolation
       </p>
     </div>

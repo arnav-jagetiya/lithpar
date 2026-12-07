@@ -25,18 +25,18 @@ export const RequirePermission: React.FC<RequirePermissionProps> = ({
   if (!hasPermission(permission)) {
     return (
       <div className="max-w-xl mx-auto py-12">
-        <Card className="p-6 space-y-4 border-rose-500/30 bg-white dark:bg-[#111A17]">
+        <Card className="p-6 space-y-4 border-[var(--signal-crimson-border)] bg-[var(--bg-surface)]">
           <div className="flex items-start gap-3">
-            <div className="p-2.5 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 shrink-0">
+            <div className="p-2.5 rounded-xl bg-[var(--signal-crimson-tint)] text-[var(--signal-crimson)] shrink-0">
               <ShieldAlert className="w-5 h-5" />
             </div>
             <div className="space-y-1">
-              <h1 className="text-base font-bold text-[#18231D] dark:text-[#EEF3EA]">
+              <h1 className="text-base font-bold text-[var(--text-primary)]">
                 Access Restricted
               </h1>
-              <p className="text-xs text-[#657369] dark:text-[#9AA99E] leading-relaxed">
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
                 Your current role ({role || 'UNASSIGNED'}) lacks the{' '}
-                <code className="font-mono text-[#147C68] dark:text-[#6CD8C0]">{permission}</code>{' '}
+                <code className="font-mono text-[var(--signal-accent)]">{permission}</code>{' '}
                 permission required to view {moduleName}.
               </p>
             </div>

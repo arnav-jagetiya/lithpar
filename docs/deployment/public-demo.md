@@ -1,4 +1,4 @@
-# STOCKGUARD — Public Demonstration Architecture & Experience Specification
+# LITHPAR — Public Demonstration Architecture & Experience Specification
 
 **Document Version:** 1.0.0  
 **Status:** Authoritative  
@@ -8,7 +8,7 @@
 
 ## 1. Executive Summary & Objective
 
-STOCKGUARD is designed not only as an enterprise-grade inventory integrity platform, but also as a self-guided portfolio demonstration product. The **Public Demonstration Experience** enables recruiters, engineering leads, partners, and prospective clients to experience the entire system end-to-end without requiring administrative onboarding, credential issuance, or manual registration.
+LITHPAR is designed not only as an enterprise-grade inventory intelligence and operations platform, but also as a self-guided portfolio demonstration product. The **Public Demonstration Experience** enables recruiters, engineering leads, partners, and prospective clients to experience the entire system end-to-end without requiring administrative onboarding, credential issuance, or manual registration.
 
 Visitors navigate directly from the marketing landing page into the fully seeded, realistic distribution environment of **Acme Industrial Supply Pvt. Ltd.**, with full read-only visibility into all 10 operational modules, the Living Warehouse 3D digital twin, the double-entry transactional ledger, discrepancy reconciliations, and immutable audit trails.
 
@@ -87,7 +87,7 @@ To provide an authentic operational experience, the `VIEWER` role has been enhan
 
 ## 5. Defense-in-Depth Mutation Guards
 
-Demo visitors are untrusted public actors. STOCKGUARD applies a multi-layered security model to guarantee data integrity:
+Demo visitors are untrusted public actors. LITHPAR applies a multi-layered security model to guarantee data integrity:
 
 ### 1. Server-Side Filter Enforcement (`DemoModeMutationGuardFilter`)
 The `DemoModeMutationGuardFilter` is registered in Spring Security's filter chain immediately following tenant resolution:

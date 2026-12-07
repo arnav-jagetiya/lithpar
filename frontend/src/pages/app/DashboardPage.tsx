@@ -158,15 +158,15 @@ export const DashboardPage: React.FC = () => {
     return (
       <div className="space-y-8 max-w-6xl mx-auto">
         {/* Onboarding Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#D9E1D7] dark:border-[#26362E]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[var(--border-default)]">
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#18231D] dark:text-[#EEF3EA]">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--text-primary)]">
                 Operations Command Centre
               </h1>
               <Badge variant="info">INITIAL ONBOARDING</Badge>
             </div>
-            <p className="text-xs sm:text-sm text-[#657369] dark:text-[#9AA99E] mt-1 font-mono">
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1 font-mono">
               Organization provisioned under PostgreSQL REPEATABLE READ snapshot isolation
             </p>
           </div>
@@ -179,15 +179,15 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         {/* Welcome & Context Banner */}
-        <div className="rounded-2xl bg-gradient-to-br from-[#E9EEE6]/80 via-white to-white dark:from-[#16221E] dark:via-[#111A17] dark:to-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] p-6 sm:p-8 shadow-sm space-y-4">
+        <div className="rounded-2xl bg-gradient-to-br from-[#E9EEE6]/80 via-white to-white dark:from-[#16221E] dark:via-[#111A17] dark:to-[#111A17] border border-[var(--border-default)] p-6 sm:p-8 shadow-sm space-y-4">
           <div className="max-w-3xl space-y-2">
-            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#456B1F] dark:text-[#C6F36B]">
+            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--signal-primary)]">
               Tenant Workspace Ready
             </span>
-            <h2 className="text-xl sm:text-2xl font-bold text-[#18231D] dark:text-[#EEF3EA] tracking-tight">
-              Welcome to StockGuard. Let's configure your operational perimeter.
+            <h2 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">
+              Welcome to LITHPAR. Let&apos;s configure your operational perimeter.
             </h2>
-            <p className="text-xs sm:text-sm text-[#657369] dark:text-[#9AA99E] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
               Your organization workspace has been created with dedicated multi-tenant isolation, append-only transaction logging, and atomic concurrency controls. Follow the structured setup steps below to establish your first storage facility, define catalog SKUs, and record initial physical stock.
             </p>
           </div>
@@ -195,9 +195,9 @@ export const DashboardPage: React.FC = () => {
           {/* Setup Journey Milestones */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
             {/* Step 1: Warehouse */}
-            <div className="p-5 rounded-xl bg-white dark:bg-[#182621] border border-[#D9E1D7] dark:border-[#26362E] space-y-3 relative hover:border-[#456B1F]/40 dark:hover:border-[#C6F36B]/40 transition-all">
+            <div className="p-5 rounded-xl bg-white dark:bg-[#182621] border border-[var(--border-default)] space-y-3 relative hover:border-[#456B1F]/40 dark:hover:border-[#C6F36B]/40 transition-all">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono font-bold uppercase text-[#456B1F] dark:text-[#C6F36B] px-2 py-0.5 rounded bg-[#E9EEE6] dark:bg-[#111A17]">
+                <span className="text-[10px] font-mono font-bold uppercase text-[var(--signal-primary)] px-2 py-0.5 rounded bg-[#E9EEE6] dark:bg-[#111A17]">
                   STEP 01
                 </span>
                 {hasWarehouse ? (
@@ -207,8 +207,8 @@ export const DashboardPage: React.FC = () => {
                 )}
               </div>
               <div className="space-y-1">
-                <h3 className="text-sm font-bold text-[#18231D] dark:text-[#EEF3EA]">Provision Storage Facility</h3>
-                <p className="text-xs text-[#657369] dark:text-[#9AA99E] leading-relaxed">
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">Provision Storage Facility</h3>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
                   Establish your physical warehouse, regional distribution hub, or cross-dock bay with capacity parameters.
                 </p>
               </div>
@@ -224,9 +224,9 @@ export const DashboardPage: React.FC = () => {
             </div>
 
             {/* Step 2: Catalog SKU */}
-            <div className="p-5 rounded-xl bg-white dark:bg-[#182621] border border-[#D9E1D7] dark:border-[#26362E] space-y-3 relative hover:border-[#456B1F]/40 dark:hover:border-[#C6F36B]/40 transition-all">
+            <div className="p-5 rounded-xl bg-white dark:bg-[#182621] border border-[var(--border-default)] space-y-3 relative hover:border-[#456B1F]/40 dark:hover:border-[#C6F36B]/40 transition-all">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono font-bold uppercase text-[#456B1F] dark:text-[#C6F36B] px-2 py-0.5 rounded bg-[#E9EEE6] dark:bg-[#111A17]">
+                <span className="text-[10px] font-mono font-bold uppercase text-[var(--signal-primary)] px-2 py-0.5 rounded bg-[#E9EEE6] dark:bg-[#111A17]">
                   STEP 02
                 </span>
                 {hasProduct ? (
@@ -236,8 +236,8 @@ export const DashboardPage: React.FC = () => {
                 )}
               </div>
               <div className="space-y-1">
-                <h3 className="text-sm font-bold text-[#18231D] dark:text-[#EEF3EA]">Define Product Catalog SKUs</h3>
-                <p className="text-xs text-[#657369] dark:text-[#9AA99E] leading-relaxed">
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">Define Product Catalog SKUs</h3>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
                   Register unique SKUs with pricing, dimensions, and unit metrics for trackable inventory allocation.
                 </p>
               </div>
@@ -253,9 +253,9 @@ export const DashboardPage: React.FC = () => {
             </div>
 
             {/* Step 3: Initial Receipt */}
-            <div className="p-5 rounded-xl bg-white dark:bg-[#182621] border border-[#D9E1D7] dark:border-[#26362E] space-y-3 relative hover:border-[#456B1F]/40 dark:hover:border-[#C6F36B]/40 transition-all">
+            <div className="p-5 rounded-xl bg-white dark:bg-[#182621] border border-[var(--border-default)] space-y-3 relative hover:border-[#456B1F]/40 dark:hover:border-[#C6F36B]/40 transition-all">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono font-bold uppercase text-[#456B1F] dark:text-[#C6F36B] px-2 py-0.5 rounded bg-[#E9EEE6] dark:bg-[#111A17]">
+                <span className="text-[10px] font-mono font-bold uppercase text-[var(--signal-primary)] px-2 py-0.5 rounded bg-[#E9EEE6] dark:bg-[#111A17]">
                   STEP 03
                 </span>
                 {hasStock ? (
@@ -265,8 +265,8 @@ export const DashboardPage: React.FC = () => {
                 )}
               </div>
               <div className="space-y-1">
-                <h3 className="text-sm font-bold text-[#18231D] dark:text-[#EEF3EA]">Record Opening Stock</h3>
-                <p className="text-xs text-[#657369] dark:text-[#9AA99E] leading-relaxed">
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">Record Opening Stock</h3>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
                   Ingest physical on-hand stock via an immutable (+Q, 0) debit transaction to establish baseline ledger integrity.
                 </p>
               </div>
@@ -283,37 +283,37 @@ export const DashboardPage: React.FC = () => {
 
         {/* Architectural Blueprint: How the First Balance is Established */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="rounded-2xl bg-white dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] p-6 shadow-sm space-y-3">
-            <div className="flex items-center gap-2 pb-2 border-b border-[#D9E1D7] dark:border-[#26362E]">
-              <CheckCircle2 className="w-4 h-4 text-[#456B1F] dark:text-[#C6F36B]" />
-              <h3 className="text-sm font-bold text-[#18231D] dark:text-[#EEF3EA]">How Initial Balances are Established</h3>
+          <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-default)] p-6 shadow-sm space-y-3">
+            <div className="flex items-center gap-2 pb-2 border-b border-[var(--border-default)]">
+              <CheckCircle2 className="w-4 h-4 text-[var(--signal-primary)]" />
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">How Initial Balances are Established</h3>
             </div>
-            <p className="text-xs text-[#657369] dark:text-[#9AA99E] leading-relaxed">
-              StockGuard rejects arbitrary counter updates. Initial inventory is established by executing a verified physical receipt transaction:
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+              LITHPAR rejects arbitrary counter updates. Initial inventory is established by executing a verified physical receipt transaction:
             </p>
-            <div className="p-3 rounded-lg bg-[#F0F4EE] dark:bg-[#16221E] font-mono text-[11px] text-[#456B1F] dark:text-[#C6F36B] space-y-1 border border-[#D9E1D7] dark:border-[#26362E]">
+            <div className="p-3 rounded-lg bg-[var(--bg-subtle)] font-mono text-[11px] text-[var(--signal-primary)] space-y-1 border border-[var(--border-default)]">
               <div>RECEIPT: (+Q on-hand, 0 reserved)</div>
-              <div className="text-[10px] text-[#657369] dark:text-[#9AA99E]">1. Inserts into append-only inventory_transactions</div>
-              <div className="text-[10px] text-[#657369] dark:text-[#9AA99E]">2. Updates inventory_balances (on_hand += Q)</div>
-              <div className="text-[10px] text-[#657369] dark:text-[#9AA99E]">3. Invariant: on_hand == available + reserved</div>
+              <div className="text-[10px] text-[var(--text-secondary)]">1. Inserts into append-only inventory_transactions</div>
+              <div className="text-[10px] text-[var(--text-secondary)]">2. Updates inventory_balances (on_hand += Q)</div>
+              <div className="text-[10px] text-[var(--text-secondary)]">3. Invariant: on_hand == available + reserved</div>
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] p-6 shadow-sm space-y-3">
-            <div className="flex items-center gap-2 pb-2 border-b border-[#D9E1D7] dark:border-[#26362E]">
-              <Activity className="w-4 h-4 text-[#147C68] dark:text-[#6CD8C0]" />
-              <h3 className="text-sm font-bold text-[#18231D] dark:text-[#EEF3EA]">What You Will See Once Configured</h3>
+          <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-default)] p-6 shadow-sm space-y-3">
+            <div className="flex items-center gap-2 pb-2 border-b border-[var(--border-default)]">
+              <Activity className="w-4 h-4 text-[var(--signal-accent)]" />
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">What You Will See Once Configured</h3>
             </div>
-            <p className="text-xs text-[#657369] dark:text-[#9AA99E] leading-relaxed">
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
               Upon establishing your catalog and opening stock, this Operations Command Centre transforms into a live operational control room:
             </p>
-            <ul className="space-y-1.5 text-xs text-[#657369] dark:text-[#9AA99E]">
+            <ul className="space-y-1.5 text-xs text-[var(--text-secondary)]">
               <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#456B1F] dark:bg-[#C6F36B]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--signal-primary)]" />
                 <span>Real-time mathematical Available vs. Reserved split gauges</span>
               </li>
               <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#147C68] dark:bg-[#6CD8C0]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--signal-accent)]" />
                 <span>Lifecycle order pipeline monitoring (Pending &rarr; Confirmed &rarr; Fulfilled / Cancelled)</span>
               </li>
               <li className="flex items-center gap-2">
@@ -344,22 +344,22 @@ export const DashboardPage: React.FC = () => {
   return (
     <div className="space-y-8">
       {/* Top Command Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#D9E1D7] dark:border-[#26362E]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--border-default)]">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-[#18231D] dark:text-[#EEF3EA]">
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
               Operations Command Centre
             </h1>
             <Badge variant="success" dot>REAL-TIME SNAPSHOT</Badge>
           </div>
-          <p className="text-xs text-[#657369] dark:text-[#9AA99E] mt-1 font-mono">
+          <p className="text-xs text-[var(--text-secondary)] mt-1 font-mono">
             Derived directly from PostgreSQL REPEATABLE READ snapshot isolation · Zero phantom drift
           </p>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#E9EEE6] dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] text-xs font-mono text-[#657369] dark:text-[#9AA99E]">
-            <Clock className="w-3.5 h-3.5 text-[#456B1F] dark:text-[#C6F36B]" />
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#E9EEE6] dark:bg-[#111A17] border border-[var(--border-default)] text-xs font-mono text-[var(--text-secondary)]">
+            <Clock className="w-3.5 h-3.5 text-[var(--signal-primary)]" />
             <span>Synced: {formatOrgTimestamp(summary.generatedAt, currentOrg?.timezone, { timeOnly: true })}</span>
           </div>
 
@@ -372,51 +372,51 @@ export const DashboardPage: React.FC = () => {
       {/* SECTION 1: PRIMARY ASYMMETRIC COMMAND GRID */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* FOCAL POINT (8 cols): Inventory Integrity & Mathematical Balance Matrix */}
-        <div className="lg:col-span-8 rounded-2xl bg-white dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] p-6 shadow-sm space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#D9E1D7] dark:border-[#26362E]">
+        <div className="lg:col-span-8 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-default)] p-6 shadow-sm space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-default)]">
             <div className="space-y-0.5">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#456B1F] dark:text-[#C6F36B]">
+              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--signal-primary)]">
                 Authoritative Inventory Math
               </span>
-              <h2 className="text-lg font-bold text-[#18231D] dark:text-[#EEF3EA] tracking-tight">
+              <h2 className="text-lg font-bold text-[var(--text-primary)] tracking-tight">
                 Physical On-Hand = Available + Active Reservations
               </h2>
             </div>
-            <span className="text-xs font-mono text-[#657369] dark:text-[#9AA99E] bg-[#F0F4EE] dark:bg-[#16221E] px-2.5 py-1 rounded-md border border-[#D9E1D7] dark:border-[#26362E]">
+            <span className="text-xs font-mono text-[var(--text-secondary)] bg-[var(--bg-subtle)] px-2.5 py-1 rounded-md border border-[var(--border-default)]">
               100% Reconciled
             </span>
           </div>
 
           {/* Three Tier Metric Split */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="p-4 rounded-xl bg-[#F0F4EE] dark:bg-[#16221E] border border-[#D9E1D7] dark:border-[#26362E] space-y-1">
-              <span className="text-[11px] font-mono font-bold text-[#657369] dark:text-[#9AA99E] uppercase block">
+            <div className="p-4 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-default)] space-y-1">
+              <span className="text-[11px] font-mono font-bold text-[var(--text-secondary)] uppercase block">
                 Total Physical On-Hand
               </span>
               <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-extrabold text-[#18231D] dark:text-[#EEF3EA] font-mono">
+                <span className="text-3xl font-extrabold text-[var(--text-primary)] font-mono">
                   {formatQuantity(onHand)}
                 </span>
-                <span className="text-xs text-[#8A988E] dark:text-[#6C7D71] font-mono">units</span>
+                <span className="text-xs text-[var(--text-muted)] font-mono">units</span>
               </div>
-              <p className="text-[11px] text-[#657369] dark:text-[#9AA99E]">Across {summary.catalog.activeWarehousesCount} active facilities</p>
+              <p className="text-[11px] text-[var(--text-secondary)]">Across {summary.catalog.activeWarehousesCount} active facilities</p>
             </div>
 
-            <div className="p-4 rounded-xl bg-[#E9EEE6] dark:bg-[#C6F36B]/10 border border-[#D9E1D7] dark:border-[#C6F36B]/30 space-y-1">
-              <span className="text-[11px] font-mono font-bold text-[#456B1F] dark:text-[#C6F36B] uppercase block">
+            <div className="p-4 rounded-xl bg-[var(--bg-raised)] dark:bg-[var(--signal-primary-tint)] border border-[var(--border-default)] dark:border-[var(--signal-primary-border)] space-y-1">
+              <span className="text-[11px] font-mono font-bold text-[var(--signal-primary)] uppercase block">
                 Available to Promise (ATP)
               </span>
               <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-extrabold text-[#456B1F] dark:text-[#C6F36B] font-mono">
+                <span className="text-3xl font-extrabold text-[var(--signal-primary)] font-mono">
                   {formatQuantity(available)}
                 </span>
-                <span className="text-xs text-[#456B1F]/70 dark:text-[#C6F36B]/70 font-mono">({availablePct}%)</span>
+                <span className="text-xs text-[var(--signal-primary)] font-mono">({availablePct}%)</span>
               </div>
-              <p className="text-[11px] text-[#657369] dark:text-[#9AA99E]">Unreserved and ready for allocation</p>
+              <p className="text-[11px] text-[var(--text-secondary)]">Unreserved and ready for allocation</p>
             </div>
 
-            <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-500/30 space-y-1">
-              <span className="text-[11px] font-mono font-bold text-amber-800 dark:text-amber-400 uppercase block">
+            <div className="p-4 rounded-xl bg-[var(--signal-amber-tint)] border border-[var(--signal-amber-border)] space-y-1">
+              <span className="text-[11px] font-mono font-bold text-[var(--signal-amber)] uppercase block">
                 Locked Reservations
               </span>
               <div className="flex items-baseline gap-2">
@@ -425,24 +425,24 @@ export const DashboardPage: React.FC = () => {
                 </span>
                 <span className="text-xs text-amber-700/70 dark:text-amber-400/70 font-mono">({reservedPct}%)</span>
               </div>
-              <p className="text-[11px] text-[#657369] dark:text-[#9AA99E]">{summary.reservations.activeReservationsCount} active order locks</p>
+              <p className="text-[11px] text-[var(--text-secondary)]">{summary.reservations.activeReservationsCount} active order locks</p>
             </div>
           </div>
 
           {/* Visual Bar Proportion Math */}
           <div className="space-y-2 pt-2">
-            <div className="flex items-center justify-between text-xs font-mono text-[#657369] dark:text-[#9AA99E]">
+            <div className="flex items-center justify-between text-xs font-mono text-[var(--text-secondary)]">
               <span>Stock Distribution Ratio</span>
               <span>
-                <strong className="text-[#456B1F] dark:text-[#C6F36B]">{formatQuantity(available)} ATP</strong> +{' '}
-                <strong className="text-amber-600 dark:text-amber-400">{formatQuantity(reserved)} Locked</strong> ={' '}
-                <strong className="text-[#18231D] dark:text-[#EEF3EA]">{formatQuantity(onHand)} Total</strong>
+                <strong className="text-[var(--signal-primary)]">{formatQuantity(available)} ATP</strong> +{' '}
+                <strong className="text-[var(--signal-amber)]">{formatQuantity(reserved)} Locked</strong> ={' '}
+                <strong className="text-[var(--text-primary)]">{formatQuantity(onHand)} Total</strong>
               </span>
             </div>
-            <div className="h-3 w-full rounded-full bg-[#E9EEE6] dark:bg-[#16221E] overflow-hidden flex p-0.5 border border-[#D9E1D7] dark:border-[#26362E]">
+            <div className="h-3 w-full rounded-full bg-[#E9EEE6] dark:bg-[#16221E] overflow-hidden flex p-0.5 border border-[var(--border-default)]">
               <div
                 style={{ width: `${availablePct}%` }}
-                className="h-full rounded-l-full bg-[#456B1F] dark:bg-[#C6F36B] transition-all duration-500"
+                className="h-full rounded-l-full bg-[var(--signal-primary)] transition-all duration-500"
                 title={`Available: ${formatQuantity(available)} units (${availablePct}%)`}
               />
               <div
@@ -455,28 +455,28 @@ export const DashboardPage: React.FC = () => {
 
           {/* Catalog & Discrepancy Health Indicators */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-xs">
-            <div className="p-3 rounded-xl bg-[#F9FAF7] dark:bg-[#16221E] border border-[#D9E1D7] dark:border-[#26362E]">
-              <span className="text-[#8A988E] dark:text-[#6C7D71] block font-mono text-[10px]">ACTIVE SKUS</span>
-              <span className="font-bold font-mono text-[#18231D] dark:text-[#EEF3EA] text-base">{summary.catalog.activeProductsCount}</span>
+            <div className="p-3 rounded-xl bg-[#F9FAF7] dark:bg-[#16221E] border border-[var(--border-default)]">
+              <span className="text-[var(--text-muted)] block font-mono text-[10px]">ACTIVE SKUS</span>
+              <span className="font-bold font-mono text-[var(--text-primary)] text-base">{summary.catalog.activeProductsCount}</span>
             </div>
-            <div className="p-3 rounded-xl bg-[#F9FAF7] dark:bg-[#16221E] border border-[#D9E1D7] dark:border-[#26362E]">
-              <span className="text-[#8A988E] dark:text-[#6C7D71] block font-mono text-[10px]">WAREHOUSE SITES</span>
-              <span className="font-bold font-mono text-[#18231D] dark:text-[#EEF3EA] text-base">{summary.catalog.activeWarehousesCount}</span>
+            <div className="p-3 rounded-xl bg-[#F9FAF7] dark:bg-[#16221E] border border-[var(--border-default)]">
+              <span className="text-[var(--text-muted)] block font-mono text-[10px]">WAREHOUSE SITES</span>
+              <span className="font-bold font-mono text-[var(--text-primary)] text-base">{summary.catalog.activeWarehousesCount}</span>
             </div>
-            <div className="p-3 rounded-xl bg-[#F9FAF7] dark:bg-[#16221E] border border-[#D9E1D7] dark:border-[#26362E]">
-              <span className="text-[#8A988E] dark:text-[#6C7D71] block font-mono text-[10px]">STOCKOUT COUNT</span>
-              <span className={`font-bold font-mono text-base ${summary.inventory.outOfStockActiveProductsCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-[#456B1F] dark:text-[#C6F36B]'}`}>
+            <div className="p-3 rounded-xl bg-[#F9FAF7] dark:bg-[#16221E] border border-[var(--border-default)]">
+              <span className="text-[var(--text-muted)] block font-mono text-[10px]">STOCKOUT COUNT</span>
+              <span className={`font-bold font-mono text-base ${summary.inventory.outOfStockActiveProductsCount > 0 ? 'text-[var(--signal-amber)]' : 'text-[var(--signal-primary)]'}`}>
                 {summary.inventory.outOfStockActiveProductsCount}
               </span>
             </div>
-            <div className="p-3 rounded-xl bg-[#F9FAF7] dark:bg-[#16221E] border border-[#D9E1D7] dark:border-[#26362E]" title="Persisted triage demo cases; live balances remain 100% synchronized">
-              <span className="text-[#8A988E] dark:text-[#6C7D71] block font-mono text-[10px]">MVCC DISCREPANCIES</span>
+            <div className="p-3 rounded-xl bg-[#F9FAF7] dark:bg-[#16221E] border border-[var(--border-default)]" title="Persisted triage demo cases; live balances remain 100% synchronized">
+              <span className="text-[var(--text-muted)] block font-mono text-[10px]">MVCC DISCREPANCIES</span>
               <div className="flex items-baseline gap-1.5">
-                <span className={`font-bold font-mono text-base ${summary.integrity.openDiscrepanciesCount === 0 ? 'text-[#456B1F] dark:text-[#C6F36B]' : 'text-rose-600 dark:text-rose-400'}`}>
+                <span className={`font-bold font-mono text-base ${summary.integrity.openDiscrepanciesCount === 0 ? 'text-[var(--signal-primary)]' : 'text-rose-600 dark:text-rose-400'}`}>
                   {summary.integrity.openDiscrepanciesCount}
                 </span>
                 {summary.integrity.openDiscrepanciesCount > 0 && (
-                  <span className="text-[10px] font-mono text-[#8A988E] dark:text-[#6C7D71]">(demo)</span>
+                  <span className="text-[10px] font-mono text-[var(--text-muted)]">(demo)</span>
                 )}
               </div>
             </div>
@@ -484,15 +484,15 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         {/* SIDEBAR PANEL (4 cols): Live Double-Entry Recent Movements */}
-        <div className="lg:col-span-4 rounded-2xl bg-white dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[#D9E1D7] dark:border-[#26362E]">
+        <div className="lg:col-span-4 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-default)] p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[var(--border-default)]">
             <div className="space-y-0.5">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#456B1F] dark:text-[#C6F36B]">
+              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--signal-primary)]">
                 Audit Trail
               </span>
-              <h3 className="text-sm font-bold text-[#18231D] dark:text-[#EEF3EA]">Recent Ledger Events</h3>
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">Recent Ledger Events</h3>
             </div>
-            <Activity className="w-4 h-4 text-[#147C68] dark:text-[#6CD8C0]" />
+            <Activity className="w-4 h-4 text-[var(--signal-accent)]" />
           </div>
 
           {summary.recentMovements && summary.recentMovements.length > 0 ? (
@@ -500,15 +500,15 @@ export const DashboardPage: React.FC = () => {
               {summary.recentMovements.map((m) => (
                 <div
                   key={m.transactionId}
-                  className="p-3 rounded-xl bg-[#F9FAF7] dark:bg-[#16221E] border border-[#D9E1D7] dark:border-[#26362E] space-y-1.5 text-xs transition-colors hover:border-[#657369]/30"
+                  className="p-3 rounded-xl bg-[#F9FAF7] dark:bg-[#16221E] border border-[var(--border-default)] space-y-1.5 text-xs transition-colors hover:border-[#657369]/30"
                 >
                   <div className="flex items-center justify-between font-mono text-[11px]">
-                    <span className="font-bold text-[#456B1F] dark:text-[#C6F36B]">{m.transactionType}</span>
-                    <span className="text-[#8A988E] dark:text-[#6C7D71]">
+                    <span className="font-bold text-[var(--signal-primary)]">{m.transactionType}</span>
+                    <span className="text-[var(--text-muted)]">
                       {formatOrgTimestamp(m.createdAt, currentOrg?.timezone, { timeOnly: true })}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-[#657369] dark:text-[#9AA99E]">
+                  <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
                     <span className="truncate max-w-[140px] font-mono">Ref: {m.referenceType || 'TX'} · {m.referenceId?.slice(0, 8) || 'SYSTEM'}</span>
                     <span className="truncate max-w-[90px]">{m.createdByName || 'System'}</span>
                   </div>
@@ -516,14 +516,14 @@ export const DashboardPage: React.FC = () => {
               ))}
             </div>
           ) : (
-            <div className="py-8 text-center text-xs text-[#8A988E] dark:text-[#6C7D71] space-y-2">
+            <div className="py-8 text-center text-xs text-[var(--text-muted)] space-y-2">
               <FileText className="w-8 h-8 mx-auto text-[#D9E1D7] dark:border-[#26362E]" />
               <p>No recent movements recorded in this period.</p>
             </div>
           )}
 
-          <div className="pt-2 border-t border-[#D9E1D7] dark:border-[#26362E]">
-            <Link to="/app/audit-logs" className="text-xs font-semibold text-[#456B1F] dark:text-[#C6F36B] hover:underline flex items-center gap-1.5">
+          <div className="pt-2 border-t border-[var(--border-default)]">
+            <Link to="/app/audit-logs" className="text-xs font-semibold text-[var(--signal-primary)] hover:underline flex items-center gap-1.5">
               <span>View Full Cryptographic Audit Ledger</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
@@ -532,15 +532,15 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {/* SECTION 2: ORDER PIPELINE LIFECYCLE PROGRESSION */}
-      <div className="rounded-2xl bg-white dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] p-6 shadow-sm space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#D9E1D7] dark:border-[#26362E]">
+      <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-default)] p-6 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[var(--border-default)]">
           <div className="space-y-0.5">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#456B1F] dark:text-[#C6F36B]">
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--signal-primary)]">
               Lifecycle Progression
             </span>
-            <h3 className="text-base font-bold text-[#18231D] dark:text-[#EEF3EA]">Active Order Pipeline State</h3>
+            <h3 className="text-base font-bold text-[var(--text-primary)]">Active Order Pipeline State</h3>
           </div>
-          <Link to="/app/orders" className="text-xs font-semibold text-[#456B1F] dark:text-[#C6F36B] hover:underline flex items-center gap-1">
+          <Link to="/app/orders" className="text-xs font-semibold text-[var(--signal-primary)] hover:underline flex items-center gap-1">
             <span>Manage Orders</span>
             <ArrowRight className="w-3 h-3" />
           </Link>
@@ -549,78 +549,78 @@ export const DashboardPage: React.FC = () => {
         {/* Connected Pipeline Flow */}
         <div className="grid grid-cols-1 sm:grid-cols-5 gap-4 pt-2">
           {/* Step 1: PENDING */}
-          <div className="p-4 rounded-xl bg-[#F0F4EE] dark:bg-[#16221E] border border-[#D9E1D7] dark:border-[#26362E] space-y-1 relative">
+          <div className="p-4 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-default)] space-y-1 relative">
             <div className="flex items-center justify-between">
               <span className="text-[10px] uppercase font-mono font-bold text-amber-700 dark:text-amber-400">STAGE 1 · PENDING</span>
-              <BookmarkCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <BookmarkCheck className="w-4 h-4 text-[var(--signal-amber)]" />
             </div>
-            <p className="text-2xl font-extrabold text-[#18231D] dark:text-[#EEF3EA] font-mono">{summary.orders.pendingCount}</p>
-            <p className="text-[11px] text-[#657369] dark:text-[#9AA99E]">Awaiting stock reservation</p>
+            <p className="text-2xl font-extrabold text-[var(--text-primary)] font-mono">{summary.orders.pendingCount}</p>
+            <p className="text-[11px] text-[var(--text-secondary)]">Awaiting stock reservation</p>
           </div>
 
           {/* Step 2: CONFIRMED */}
           <div className="p-4 rounded-xl bg-[#E9EEE6] dark:bg-[#6CD8C0]/10 border border-[#D9E1D7] dark:border-[#6CD8C0]/30 space-y-1 relative">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] uppercase font-mono font-bold text-[#147C68] dark:text-[#6CD8C0]">STAGE 2 · CONFIRMED</span>
-              <CheckCircle2 className="w-4 h-4 text-[#147C68] dark:text-[#6CD8C0]" />
+              <span className="text-[10px] uppercase font-mono font-bold text-[var(--signal-accent)]">STAGE 2 · CONFIRMED</span>
+              <CheckCircle2 className="w-4 h-4 text-[var(--signal-accent)]" />
             </div>
-            <p className="text-2xl font-extrabold text-[#147C68] dark:text-[#6CD8C0] font-mono">{summary.orders.confirmedCount}</p>
-            <p className="text-[11px] text-[#657369] dark:text-[#9AA99E]">Stock locked via TTL lock</p>
+            <p className="text-2xl font-extrabold text-[var(--signal-accent)] font-mono">{summary.orders.confirmedCount}</p>
+            <p className="text-[11px] text-[var(--text-secondary)]">Stock locked via TTL lock</p>
           </div>
 
           {/* Step 3: FULFILLED */}
           <div className="p-4 rounded-xl bg-[#E9EEE6] dark:bg-[#C6F36B]/15 border border-[#D9E1D7] dark:border-[#C6F36B]/30 space-y-1 relative">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] uppercase font-mono font-bold text-[#456B1F] dark:text-[#C6F36B]">STAGE 3 · FULFILLED</span>
-              <Boxes className="w-4 h-4 text-[#456B1F] dark:text-[#C6F36B]" />
+              <span className="text-[10px] uppercase font-mono font-bold text-[var(--signal-primary)]">STAGE 3 · FULFILLED</span>
+              <Boxes className="w-4 h-4 text-[var(--signal-primary)]" />
             </div>
-            <p className="text-2xl font-extrabold text-[#456B1F] dark:text-[#C6F36B] font-mono">{summary.orders.fulfilledCount}</p>
-            <p className="text-[11px] text-[#657369] dark:text-[#9AA99E]">Dispatched & debited</p>
+            <p className="text-2xl font-extrabold text-[var(--signal-primary)] font-mono">{summary.orders.fulfilledCount}</p>
+            <p className="text-[11px] text-[var(--text-secondary)]">Dispatched & debited</p>
           </div>
 
           {/* Terminal: EXPIRED */}
           <div className="p-4 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-300/70 dark:border-amber-500/30 space-y-1 relative">
             <div className="flex items-center justify-between">
               <span className="text-[10px] uppercase font-mono font-bold text-amber-800 dark:text-amber-400">TERMINAL · EXPIRED</span>
-              <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <Clock className="w-4 h-4 text-[var(--signal-amber)]" />
             </div>
             <p className="text-2xl font-extrabold text-amber-700 dark:text-amber-400 font-mono">
               {summary.orders.expiredCount ?? summary.reservations.expiredReservationsCount ?? 0}
             </p>
-            <p className="text-[11px] text-[#657369] dark:text-[#9AA99E]">Reservation TTL elapsed</p>
+            <p className="text-[11px] text-[var(--text-secondary)]">Reservation TTL elapsed</p>
           </div>
 
           {/* Terminal: CANCELLED */}
-          <div className="p-4 rounded-xl bg-[#F9FAF7] dark:bg-[#16221E] border border-[#D9E1D7] dark:border-[#26362E] space-y-1 relative">
+          <div className="p-4 rounded-xl bg-[#F9FAF7] dark:bg-[#16221E] border border-[var(--border-default)] space-y-1 relative">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] uppercase font-mono font-bold text-[#8A988E] dark:text-[#6C7D71]">TERMINAL · CANCELLED</span>
-              <AlertCircle className="w-4 h-4 text-[#8A988E] dark:text-[#6C7D71]" />
+              <span className="text-[10px] uppercase font-mono font-bold text-[var(--text-muted)]">TERMINAL · CANCELLED</span>
+              <AlertCircle className="w-4 h-4 text-[var(--text-muted)]" />
             </div>
-            <p className="text-2xl font-extrabold text-[#657369] dark:text-[#9AA99E] font-mono">{summary.orders.cancelledCount}</p>
-            <p className="text-[11px] text-[#657369] dark:text-[#9AA99E]">Released back to available pool</p>
+            <p className="text-2xl font-extrabold text-[var(--text-secondary)] font-mono">{summary.orders.cancelledCount}</p>
+            <p className="text-[11px] text-[var(--text-secondary)]">Released back to available pool</p>
           </div>
         </div>
       </div>
 
       {/* SECTION 3: FACILITY MESH UTILIZATION & DRILLDOWN */}
       {warehouses.length > 0 && (
-        <div className="rounded-2xl bg-white dark:bg-[#111A17] border border-[#D9E1D7] dark:border-[#26362E] p-6 shadow-sm space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#D9E1D7] dark:border-[#26362E]">
+        <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-default)] p-6 shadow-sm space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--border-default)]">
             <div>
-              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#456B1F] dark:text-[#C6F36B]">
+              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--signal-primary)]">
                 Facility Mesh
               </span>
-              <h3 className="text-base font-bold text-[#18231D] dark:text-[#EEF3EA]">Warehouse Capacity & Location Telemetry</h3>
+              <h3 className="text-base font-bold text-[var(--text-primary)]">Warehouse Capacity & Location Telemetry</h3>
             </div>
 
             {/* Warehouse Facility Selector */}
             <div className="flex items-center gap-2">
-              <label htmlFor="wh-select" className="text-xs text-[#657369] dark:text-[#9AA99E] font-medium">Facility:</label>
+              <label htmlFor="wh-select" className="text-xs text-[var(--text-secondary)] font-medium">Facility:</label>
               <select
                 id="wh-select"
                 value={selectedWarehouseId}
                 onChange={(e) => setSelectedWarehouseId(e.target.value)}
-                className="text-xs rounded-lg px-3 py-1.5 bg-[#F0F4EE] dark:bg-[#16221E] text-[#18231D] dark:text-[#EEF3EA] border border-[#D9E1D7] dark:border-[#26362E] font-mono font-semibold outline-none cursor-pointer"
+                className="text-xs rounded-lg px-3 py-1.5 bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-default)] font-mono font-semibold outline-none cursor-pointer"
               >
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
@@ -641,20 +641,20 @@ export const DashboardPage: React.FC = () => {
           ) : warehouseDrilldown ? (
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="p-4 rounded-xl bg-[#F0F4EE] dark:bg-[#16221E] border border-[#D9E1D7] dark:border-[#26362E] space-y-1">
-                  <span className="text-[10px] font-mono font-bold text-[#657369] dark:text-[#9AA99E] uppercase block">Site On-Hand</span>
+                <div className="p-4 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-default)] space-y-1">
+                  <span className="text-[10px] font-mono font-bold text-[var(--text-secondary)] uppercase block">Site On-Hand</span>
                   <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-bold font-mono text-[#18231D] dark:text-[#EEF3EA]">
+                    <span className="text-2xl font-bold font-mono text-[var(--text-primary)]">
                       {formatQuantity(warehouseDrilldown.inventory.totalOnHand)}
                     </span>
-                    <span className="text-xs text-[#8A988E] dark:text-[#6C7D71]">units</span>
+                    <span className="text-xs text-[var(--text-muted)]">units</span>
                   </div>
                 </div>
 
                 <div className="p-4 rounded-xl bg-[#E9EEE6] dark:bg-[#C6F36B]/10 border border-[#D9E1D7] dark:border-[#C6F36B]/30 space-y-1">
-                  <span className="text-[10px] font-mono font-bold text-[#456B1F] dark:text-[#C6F36B] uppercase block">Site Available</span>
+                  <span className="text-[10px] font-mono font-bold text-[var(--signal-primary)] uppercase block">Site Available</span>
                   <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-bold font-mono text-[#456B1F] dark:text-[#C6F36B]">
+                    <span className="text-2xl font-bold font-mono text-[var(--signal-primary)]">
                       {formatQuantity(warehouseDrilldown.inventory.totalAvailable)}
                     </span>
                     <span className="text-xs text-[#456B1F]/70 dark:text-[#C6F36B]/70">units</span>
@@ -673,7 +673,7 @@ export const DashboardPage: React.FC = () => {
               </div>
 
               <div className="flex justify-end pt-2">
-                <Link to="/app/warehouses" className="text-xs font-semibold text-[#456B1F] dark:text-[#C6F36B] hover:underline flex items-center gap-1.5">
+                <Link to="/app/warehouses" className="text-xs font-semibold text-[var(--signal-primary)] hover:underline flex items-center gap-1.5">
                   <span>Manage Facility Hierarchy & Priority</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>

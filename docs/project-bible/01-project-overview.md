@@ -1,12 +1,12 @@
-# STOCKGUARD — Project Overview
+# LITHPAR — Project Overview
 
 ## Project Name
 
-**STOCKGUARD**
+**LITHPAR** *(internal engineering codename: `STOCKGUARD`)* — *"Every movement. Accounted for."*
 
 ## Purpose
 
-STOCKGUARD is a high-concurrency inventory integrity and order reservation platform designed for retailers and distributors. It provides reliable, transactionally consistent inventory management across multiple warehouses with full auditability.
+LITHPAR is an enterprise high-concurrency inventory intelligence and order reservation platform designed for retailers and distributors. It provides reliable, transactionally consistent inventory management across multiple warehouses with full auditability.
 
 ## Primary Engineering Objective
 
@@ -53,7 +53,7 @@ Retailers and distributors managing multi-warehouse inventory who require:
 | Data authority | PostgreSQL is the single source of truth for inventory state | **Accepted Decision** |
 
 > [!IMPORTANT]
-> STOCKGUARD follows a modular monolith architecture — not microservices. All domain modules run within a single deployable unit, communicating via in-process calls. This is a deliberate architectural decision to reduce operational complexity while maintaining clear module boundaries.
+> LITHPAR follows a modular monolith architecture — not microservices. All domain modules run within a single deployable unit, communicating via in-process calls. This is a deliberate architectural decision to reduce operational complexity while maintaining clear module boundaries.
 
 ## Current Status
 

@@ -1,60 +1,55 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldCheck } from 'lucide-react';
+import { LithparLogo } from '../../components/common/LithparLogo';
 
 export const FooterSection: React.FC = () => {
   return (
-    <footer className="border-t border-[#D9E1D7] dark:border-[#26362E] bg-[#E9EEE6] dark:bg-[#0B100F] text-[#657369] dark:text-[#9AA99E] py-16 px-6 transition-colors">
+    <footer className="border-t border-[var(--border-default)] bg-[var(--bg-raised)] dark:bg-[var(--bg-canvas)] text-[var(--text-secondary)] py-16 px-6 transition-colors">
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start justify-between gap-10">
         <div className="space-y-4 max-w-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#456B1F] to-[#147C68] dark:from-[#C6F36B] dark:to-[#6CD8C0] flex items-center justify-center text-white dark:text-[#0B100F] font-bold shadow-md shadow-[#C6F36B]/20">
-              <ShieldCheck className="w-4 h-4 stroke-[2.5]" />
-            </div>
-            <span className="font-bold text-sm tracking-wider text-[#18231D] dark:text-[#EEF3EA]">STOCKGUARD</span>
-          </div>
-          <p className="text-xs text-[#657369] dark:text-[#9AA99E] leading-relaxed">
-            Enterprise multi-warehouse inventory platform. Authoritative scheduled &amp; on-demand MVCC reconciliation, serialized distributed reservation locks, and immutable ledger auditability.
+          <LithparLogo markClassName="w-7 h-7" subtitle="Every movement. Accounted for." />
+          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+            Enterprise inventory intelligence and multi-warehouse operations platform. Authoritative scheduled &amp; on-demand MVCC reconciliation, serialized reservation locks, and immutable ledger auditability.
           </p>
-          <div className="text-[11px] font-mono text-[#8A988E] dark:text-[#6C7D71]">
+          <div className="text-[11px] font-mono text-[var(--text-muted)]">
             PostgreSQL 16 · Spring Boot 4.1.2 · Java 21 · React 19 · Vite 8
           </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-10 text-xs">
           <div className="space-y-3">
-            <div className="font-semibold text-[#18231D] dark:text-[#EEF3EA] uppercase tracking-wider text-[11px] font-mono">
+            <div className="font-semibold text-[var(--text-primary)] uppercase tracking-wider text-[11px] font-mono">
               Capabilities
             </div>
             <ul className="space-y-2">
-              <li><a href="#capabilities" className="hover:text-[#456B1F] dark:hover:text-[#C6F36B]">Multi-Warehouse Mesh</a></li>
-              <li><a href="#capabilities" className="hover:text-[#456B1F] dark:hover:text-[#C6F36B]">Inventory Ledger</a></li>
-              <li><a href="#capabilities" className="hover:text-[#456B1F] dark:hover:text-[#C6F36B]">Active Reservations</a></li>
-              <li><a href="#integrity" className="hover:text-[#456B1F] dark:hover:text-[#C6F36B]">Reconciliation Engine</a></li>
+              <li><a href="#capabilities" className="hover:text-[var(--signal-primary)]">Multi-Warehouse Mesh</a></li>
+              <li><a href="#capabilities" className="hover:text-[var(--signal-primary)]">Inventory Ledger</a></li>
+              <li><a href="#capabilities" className="hover:text-[var(--signal-primary)]">Active Reservations</a></li>
+              <li><a href="#integrity" className="hover:text-[var(--signal-primary)]">Reconciliation Engine</a></li>
             </ul>
           </div>
 
           <div className="space-y-3">
-            <div className="font-semibold text-[#18231D] dark:text-[#EEF3EA] uppercase tracking-wider text-[11px] font-mono">
+            <div className="font-semibold text-[var(--text-primary)] uppercase tracking-wider text-[11px] font-mono">
               Architecture
             </div>
             <ul className="space-y-2">
-              <li><a href="#architecture" className="hover:text-[#456B1F] dark:hover:text-[#C6F36B]">Modular Monolith</a></li>
-              <li><a href="#architecture" className="hover:text-[#456B1F] dark:hover:text-[#C6F36B]">PostgreSQL Source of Truth</a></li>
-              <li><a href="#architecture" className="hover:text-[#456B1F] dark:hover:text-[#C6F36B]">Advisory Locks (ADR-003)</a></li>
-              <li><a href="#architecture" className="hover:text-[#456B1F] dark:hover:text-[#C6F36B]">Prometheus Telemetry (ADR-014)</a></li>
+              <li><a href="#architecture" className="hover:text-[var(--signal-primary)]">Modular Monolith</a></li>
+              <li><a href="#architecture" className="hover:text-[var(--signal-primary)]">PostgreSQL Source of Truth</a></li>
+              <li><a href="#architecture" className="hover:text-[var(--signal-primary)]">Advisory Locks (ADR-003)</a></li>
+              <li><a href="#architecture" className="hover:text-[var(--signal-primary)]">Prometheus Telemetry (ADR-014)</a></li>
             </ul>
           </div>
 
           <div className="space-y-3">
-            <div className="font-semibold text-[#18231D] dark:text-[#EEF3EA] uppercase tracking-wider text-[11px] font-mono">
+            <div className="font-semibold text-[var(--text-primary)] uppercase tracking-wider text-[11px] font-mono">
               Operations
             </div>
             <ul className="space-y-2">
-              <li><Link to="/login" className="hover:text-[#456B1F] dark:hover:text-[#C6F36B]">Operations Console</Link></li>
-              <li><Link to="/login?demo=true" className="hover:text-[#456B1F] dark:hover:text-[#C6F36B]">Explore Live Demo</Link></li>
-              <li><a href="#storytelling" className="hover:text-[#456B1F] dark:hover:text-[#C6F36B]">Storytelling Lab</a></li>
-              <li><span className="text-[#456B1F] dark:text-[#C6F36B] flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-[#456B1F] dark:bg-[#C6F36B] animate-pulse" /> All Systems Nominal</span></li>
+              <li><Link to="/login" className="hover:text-[var(--signal-primary)]">Operations Console</Link></li>
+              <li><Link to="/login?demo=true" className="hover:text-[var(--signal-primary)]">Explore Live Demo</Link></li>
+              <li><a href="#storytelling" className="hover:text-[var(--signal-primary)]">Storytelling Lab</a></li>
+              <li><span className="text-[var(--signal-primary)] flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-[var(--signal-primary)] animate-pulse" /> All Systems Nominal</span></li>
             </ul>
           </div>
         </div>
