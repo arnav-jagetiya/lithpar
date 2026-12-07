@@ -44,16 +44,25 @@ fi
 
 SSL_DIR="${REPO_ROOT}/nginx/ssl-e2e"
 if [[ ! -f "${SSL_DIR}/cert.pem" || ! -f "${SSL_DIR}/key.pem" ]]; then
-  TARGET_DIR="${SSL_DIR}" "${REPO_ROOT}/scripts/generate-dev-certs.sh" --force
+  SSL_DIR="${SSL_DIR}" "${REPO_ROOT}/scripts/generate-dev-certs.sh" --force
 fi
 
 COMPOSE_CMD=(docker compose -p stockguard-e2e -f docker-compose.prod.yml -f docker-compose.e2e.yml --env-file "${ENV_FILE}")
 
 cleanup() {
+  local exit_code=$?
+  cd "${REPO_ROOT}"
+  if [[ "${exit_code}" -ne 0 ]]; then
+    echo "Collecting disposable stack failure diagnostics..."
+    "${COMPOSE_CMD[@]}" ps -a || true
+    "${COMPOSE_CMD[@]}" logs --no-color --tail=200 nginx || true
+    docker inspect --format '{{json .State.Health}}' stockguard-e2e-web || true
+  fi
   if [[ "${KEEP_STACK}" -eq 0 ]]; then
     echo "Tearing down disposable stockguard-e2e containers and volumes..."
     "${COMPOSE_CMD[@]}" down -v --remove-orphans || true
   fi
+  return "${exit_code}"
 }
 trap cleanup EXIT
 
