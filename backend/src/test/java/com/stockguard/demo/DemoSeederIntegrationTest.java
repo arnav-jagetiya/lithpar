@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -201,7 +202,7 @@ class DemoSeederIntegrationTest {
         }
 
         // 6. Orders and Reservations
-        List<Order> orders = orderRepository.listOrders(orgId, null);
+        List<Order> orders = orderRepository.listOrders(orgId, null, PageRequest.of(0, 200));
         assertThat(orders).hasSize(22);
 
         Set<OrderStatus> observedOrderStatuses = new HashSet<>();

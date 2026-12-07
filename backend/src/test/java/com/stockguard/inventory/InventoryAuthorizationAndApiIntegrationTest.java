@@ -38,8 +38,11 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -311,9 +314,75 @@ class InventoryAuthorizationAndApiIntegrationTest {
     @Test
     @DisplayName("Missing X-Organization-Id header returns 400 Bad Request")
     void missingOrganizationHeaderFailsClosed() throws Exception {
+        // 1. Missing X-Organization-Id fails closed
         mockMvc.perform(get("/api/products")
                         .header("Authorization", "Bearer " + adminJwt))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Missing mandatory organization header 'X-Organization-Id'"));
+    }
+
+    @Test
+    @DisplayName("GET /api/inventory/transactions enforces default, min/max limit bounds, invalid limit 400, and deterministic ordering")
+    void listTransactionsPaginationBoundsAndOrdering() throws Exception {
+        Timestamp tiedTimestamp = Timestamp.from(Instant.now());
+        List<Object[]> batchParams = new ArrayList<>();
+        for (int i = 0; i < 205; i++) {
+            batchParams.add(new Object[]{
+                    UUID.randomUUID(),
+                    orgId,
+                    "RECEIPT",
+                    "MANUAL",
+                    UUID.randomUUID(),
+                    "Batch tx " + i,
+                    operatorUserId,
+                    tiedTimestamp
+            });
+        }
+        jdbcTemplate.batchUpdate(
+                "INSERT INTO inventory_transactions (id, organization_id, transaction_type, reference_type, reference_id, notes, actor_user_id, created_at) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                batchParams
+        );
+
+        String cappedBody = mockMvc.perform(get("/api/inventory/transactions?limit=500")
+                        .header("Authorization", "Bearer " + viewerJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(200))
+                .andReturn().getResponse().getContentAsString();
+
+        String maximumBody = mockMvc.perform(get("/api/inventory/transactions?limit=200")
+                        .header("Authorization", "Bearer " + viewerJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(200))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(maximumBody).isEqualTo(cappedBody);
+
+        List<String> expectedIds = jdbcTemplate.queryForList(
+                "SELECT id::text FROM inventory_transactions WHERE organization_id = ? ORDER BY created_at DESC, id ASC LIMIT 200",
+                String.class,
+                orgId
+        );
+        assertThat(objectMapper.readTree(cappedBody).findValuesAsText("id")).isEqualTo(expectedIds);
+
+        mockMvc.perform(get("/api/inventory/transactions")
+                        .header("Authorization", "Bearer " + viewerJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(50));
+
+        for (String minimumLimit : new String[]{"0", "-5", "1"}) {
+            mockMvc.perform(get("/api/inventory/transactions?limit=" + minimumLimit)
+                            .header("Authorization", "Bearer " + viewerJwt)
+                            .header("X-Organization-Id", orgId.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1));
+        }
+
+        mockMvc.perform(get("/api/inventory/transactions?limit=invalid")
+                        .header("Authorization", "Bearer " + viewerJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isBadRequest());
     }
 }

@@ -1,5 +1,42 @@
-import React, { useId, useEffect } from 'react';
+import React, { useId, useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
+const dialogStack: HTMLElement[] = [];
+let previousBodyOverflow = '';
+
+function isElementUnavailable(element: HTMLElement, dialog: HTMLElement): boolean {
+  if (element.matches(':disabled')) return true;
+  let current: HTMLElement | null = element;
+  while (current && current !== dialog) {
+    if (
+      current.hasAttribute('hidden') ||
+      current.hasAttribute('inert') ||
+      current.getAttribute('aria-hidden') === 'true'
+    ) {
+      return true;
+    }
+    const style = window.getComputedStyle(current);
+    if (style.display === 'none' || style.visibility === 'hidden') {
+      return true;
+    }
+    current = current.parentElement;
+  }
+  return false;
+}
+
+function getFocusableElements(dialog: HTMLElement): HTMLElement[] {
+  return Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+    .filter((element) => !isElementUnavailable(element, dialog));
+}
 
 export interface ModalProps {
   isOpen: boolean;
@@ -22,20 +59,80 @@ export const Modal: React.FC<ModalProps> = ({
 }) => {
   const titleId = useId();
   const descriptionId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!isOpen || !dialogRef.current) return;
+
+    const dialog = dialogRef.current;
+    const returnFocusTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogStack.push(dialog);
+    if (dialogStack.length === 1) previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const focusInitialElement = () => {
+      const requestedTarget = dialog.querySelector<HTMLElement>('[data-modal-initial-focus]');
+      const initialTarget =
+        requestedTarget && !isElementUnavailable(requestedTarget, dialog)
+          ? requestedTarget
+          : getFocusableElements(dialog)[0] || dialog;
+      initialTarget.focus();
     };
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-      window.addEventListener('keydown', handleKeyDown);
-    }
+    focusInitialElement();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (dialogStack.at(-1) !== dialog) return;
+
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onCloseRef.current();
+        return;
+      }
+
+      if (event.key !== 'Tab') return;
+      const focusableElements = getFocusableElements(dialog);
+      if (focusableElements.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+
+      const first = focusableElements[0];
+      const last = focusableElements[focusableElements.length - 1];
+      const activeElement = document.activeElement;
+      if (event.shiftKey && (activeElement === first || activeElement === dialog || !dialog.contains(activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (activeElement === last || !dialog.contains(activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    const handleFocusIn = (event: FocusEvent) => {
+      if (dialogStack.at(-1) === dialog && !dialog.contains(event.target as Node)) {
+        focusInitialElement();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    document.addEventListener('focusin', handleFocusIn);
     return () => {
-      document.body.style.overflow = 'unset';
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
+      document.removeEventListener('focusin', handleFocusIn);
+      const stackIndex = dialogStack.lastIndexOf(dialog);
+      const wasTopmost = stackIndex === dialogStack.length - 1;
+      if (stackIndex >= 0) dialogStack.splice(stackIndex, 1);
+      if (dialogStack.length === 0) document.body.style.overflow = previousBodyOverflow;
+      if (wasTopmost && returnFocusTo?.isConnected) returnFocusTo.focus();
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -56,11 +153,13 @@ export const Modal: React.FC<ModalProps> = ({
         aria-hidden="true"
       />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
-        className={`relative w-full ${maxWidthStyles[activeWidth]} bg-[var(--bg-surface)] border border-[var(--border-default)] text-[var(--text-primary)] rounded-2xl shadow-2xl p-6 z-10 animate-in zoom-in-95 duration-150`}
+        tabIndex={-1}
+        className={`relative w-full ${maxWidthStyles[activeWidth]} bg-[var(--bg-surface)] border border-[var(--border-default)] text-[var(--text-primary)] rounded-2xl shadow-2xl p-6 z-10 animate-in zoom-in-95 duration-150 focus:outline-none`}
       >
         <div className="flex items-center justify-between pb-4 border-b border-[var(--border-default)]">
           <div>

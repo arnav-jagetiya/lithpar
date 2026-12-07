@@ -26,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -73,11 +74,13 @@ public class TransferService {
         );
     }
 
+    @Transactional(readOnly = true)
     public TransferResponse getTransfer(UUID organizationId, UUID transferId) {
         return jdbcInventoryOperations.findTransferById(organizationId, transferId)
                 .orElseThrow(() -> new ResourceNotFoundException("Transfer not found: " + transferId));
     }
 
+    @Transactional(readOnly = true)
     public List<TransferResponse> listTransfers(UUID organizationId, UUID warehouseId, int limit) {
         int boundedLimit = Math.max(1, Math.min(limit, 200));
         return jdbcInventoryOperations.listRecentTransfers(organizationId, warehouseId, boundedLimit);

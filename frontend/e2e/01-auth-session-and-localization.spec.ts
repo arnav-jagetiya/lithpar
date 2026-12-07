@@ -19,12 +19,12 @@ test.describe('Authentication, Session Security & Tenant Localization', () => {
     await expect(themeTrayTrigger).toBeVisible();
 
     await themeTrayTrigger.click();
-    await page.getByRole('menuitem', { name: /Warm Mineral \(Light\)/i }).click();
+    await page.getByRole('menuitemradio', { name: /Warm Mineral \(Light\)/i }).click();
     await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
     await expect(canvas).toBeVisible();
 
     await themeTrayTrigger.click();
-    await page.getByRole('menuitem', { name: /Midnight Mineral \(Dark\)/i }).click();
+    await page.getByRole('menuitemradio', { name: /Midnight Mineral \(Dark\)/i }).click();
     await expect(page.locator('html')).toHaveClass(/\bdark\b/);
     await expect(canvas).toBeVisible();
 
@@ -40,6 +40,27 @@ test.describe('Authentication, Session Security & Tenant Localization', () => {
     // Unauthenticated /app/dashboard redirects to /login
     await page.goto('/app/dashboard');
     await expect(page).toHaveURL(/\/login/);
+
+    // Keyboard navigation on ThemeTray in real Chromium: Escape -> trigger, Tab -> next control, Shift+Tab -> previous control
+    const loginTrigger = page.getByTestId('theme-tray-trigger');
+    await loginTrigger.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(loginTrigger).toBeFocused();
+
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(page.getByRole('button', { name: /explore as demo visitor/i })).toBeFocused();
+
+    await loginTrigger.click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(page.getByRole('link', { name: /back to platform overview/i })).toBeFocused();
 
     // Invalid password displays explicit error alert
     await page.locator('input[type="email"]').fill(state.users.admin.email);

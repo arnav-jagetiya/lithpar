@@ -383,22 +383,34 @@ class OrderCoreIntegrationTest {
     @DisplayName("Order retrieval and filtering by status and limit")
     void listAndFilterOrders() {
         CreateOrderRequest req1 = new CreateOrderRequest("CUST-1", null, "USD", List.of(new OrderItemRequest(product1.getId(), 1L, new BigDecimal("10.0000"))));
-        CreateOrderRequest req2 = new CreateOrderRequest("CUST-2", null, "USD", List.of(new OrderItemRequest(product2.getId(), 2L, new BigDecimal("20.0000"))));
+        CreateOrderRequest req2 = new CreateOrderRequest(
+                "CUST-2",
+                null,
+                "USD",
+                List.of(
+                        new OrderItemRequest(product1.getId(), 1L, new BigDecimal("10.0000")),
+                        new OrderItemRequest(product2.getId(), 2L, new BigDecimal("20.0000"))
+                )
+        );
 
         OrderResponse o1 = orderService.createOrder(orgId, actorUserId, req1, com.stockguard.testutil.TestIdempotency.nextKey());
         OrderResponse o2 = orderService.createOrder(orgId, actorUserId, req2, com.stockguard.testutil.TestIdempotency.nextKey());
 
         List<OrderResponse> all = orderService.listOrders(orgId, null, 50);
         assertThat(all).hasSize(2);
+        assertThat(all).extracting(OrderResponse::id).containsExactly(o2.id(), o1.id());
+        assertThat(all).extracting(OrderResponse::itemCount).containsExactly(2, 1);
 
-        List<OrderResponse> pendingOnly = orderService.listOrders(orgId, OrderStatus.PENDING, 50);
-        assertThat(pendingOnly).hasSize(2);
+        List<OrderResponse> pendingOnly = orderService.listOrders(orgId, OrderStatus.PENDING, 1);
+        assertThat(pendingOnly).hasSize(1);
+        assertThat(pendingOnly.getFirst().id()).isEqualTo(o2.id());
 
         List<OrderResponse> confirmedOnly = orderService.listOrders(orgId, OrderStatus.CONFIRMED, 50);
         assertThat(confirmedOnly).isEmpty();
 
-        List<OrderResponse> limited = orderService.listOrders(orgId, null, 1);
-        assertThat(limited).hasSize(1);
+        assertThat(orderService.listOrders(orgId, null, 1)).hasSize(1);
+        assertThat(orderService.listOrders(orgId, null, 0)).hasSize(1);
+        assertThat(orderService.listOrders(orgId, null, -10)).hasSize(1);
     }
 
     @Test

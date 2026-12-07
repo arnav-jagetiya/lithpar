@@ -65,4 +65,13 @@ fi
 "${COMPOSE_CMD[@]}" "${UP_ARGS[@]}"
 
 cd "${REPO_ROOT}/frontend"
+set +e
 npx playwright test --config=playwright.config.ts "${PW_ARGS[@]}"
+TEST_EXIT=$?
+set -e
+
+if [[ -f "test-results/e2e-results.json" ]]; then
+  node e2e/support/sanitize-e2e-report.mjs test-results/e2e-results.json test-results/e2e-summary.json || true
+fi
+
+exit "${TEST_EXIT}"

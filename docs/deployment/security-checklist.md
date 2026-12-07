@@ -1,4 +1,4 @@
-# STOCKGUARD — Production Security Checklist & Hardening Verification
+# LITHPAR — Production Security Checklist & Hardening Verification
 
 **Document Version:** 1.0.0  
 **Status:** Mandatory Pre-Deployment Gate  
@@ -19,7 +19,7 @@ Every item in this checklist must be verified before declaring production readin
 - [x] **Demo Seeder Disabled:** `STOCKGUARD_DEMO_SEED_ENABLED=false` is enforced in production profile.
 - [x] **Secure Cookie Flags:** Refresh token cookie has `HttpOnly=true`, `Secure=true`, `SameSite=Strict`, `Path=/api/auth`.
 - [x] **Token Family Reuse Detection:** Refresh token reuse detection invalidates the entire session family and logs a security event.
-- [x] **Rate Limiting Active:** Rate limiting is enforced on `/api/auth/login` (5/min), `/api/auth/refresh` (20/min), and `/api/auth/demo-login` (10/min).
+- [x] **Rate Limiting Active:** Defense-in-depth rate limiting is enforced both at the Nginx edge (`limit_req` on auth routes + `client_max_body_size 1m`) and in Spring Boot (`RateLimitingFilter` defaults: 5/min `/api/auth/login`, 20/min `/api/auth/refresh`, 10/min `/api/auth/demo-login`). Note: `RateLimitingFilter` uses single-instance JVM memory; multi-replica production deployments require shared external state (see [private-beta-architecture.md](private-beta-architecture.md)).
 - [x] **Public Demo Mode Safeguards:** Controlled via `STOCKGUARD_PUBLIC_DEMO_ENABLED` (default false in prod); demo visitor has an unguessable BCrypt password hash; server-side `DemoModeMutationGuardFilter` blocks all mutation HTTP methods (`POST`, `PUT`, `PATCH`, `DELETE`) with `DEMO_MODE_MUTATION_PROHIBITED`.
 - [x] **Prometheus Scraper Authentication:** Injected securely via Docker Compose secret and read from `/etc/prometheus/scraper_password` (`password_file`), avoiding unexpanded YAML variables.
 - [x] **Database Restore Script Safety:** `scripts/restore-db.sh` and `scripts/restore-db.ps1` require a mandatory database parameter with strict regex validation, and block accidental overwrites of existing production databases without explicit `--force` / `-Force` confirmation.
@@ -29,9 +29,9 @@ Every item in this checklist must be verified before declaring production readin
 
 ---
 
-## 2. OWASP Top 10 Mitigations in StockGuard
+## 2. OWASP Top 10 Mitigations in LITHPAR
 
-| OWASP Vulnerability | STOCKGUARD Defensive Measure |
+| OWASP Vulnerability | LITHPAR Defensive Measure |
 | :--- | :--- |
 | **A01: Broken Access Control** | Organization-scoped multi-tenancy enforced at JPA repository and database query levels; RBAC permissions evaluated on every endpoint; `/actuator` blocked at reverse proxy. |
 | **A02: Cryptographic Failures** | TLS 1.2/1.3 only; HMAC-SHA256 JWT signatures with >= 256-bit secrets; BCrypt password hashing (cost 12); SHA-256 peppered refresh token hashing. |

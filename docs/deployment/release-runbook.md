@@ -1,4 +1,4 @@
-# STOCKGUARD — Production Release Runbook
+# LITHPAR — Production Release Runbook
 
 **Document Version:** 1.0.0  
 **Status:** Authoritative Operational Procedure  
@@ -97,7 +97,7 @@ Before triggering any production release, execute local verification checks:
    ```
 
 4. **Verify Frontend Application Ingress:**
-   Navigate to `https://app.stockguard.com/` in a browser. Confirm login page renders, authenticates, and displays the Mineral & Signal operations console.
+   Navigate to `https://<your-domain>/` in a browser. Confirm login page renders, authenticates, and displays the LITHPAR operations console.
 
 ---
 

@@ -1,4 +1,4 @@
-# STOCKGUARD — M8-D Playwright End-to-End Acceptance Guide
+# LITHPAR — Playwright End-to-End Acceptance Guide
 
 **Document Version:** 1.0.0  
 **Scope:** End-to-End Browser & Persisted Stack Acceptance (`frontend/e2e/`)
@@ -17,7 +17,7 @@ The M8-D Playwright suite validates real user workflows end-to-end across **Ngin
   - Fast background reservation expiration sweep: `STOCKGUARD_RESERVATION_EXPIRATION_FIXED_DELAY_MS=2000`
   - Security parity preserved: `STOCKGUARD_REGISTRATION_ENABLED=false`, `STOCKGUARD_PUBLIC_DEMO_ENABLED=false`
 - **Playwright Config (`frontend/playwright.config.ts`) & DB Safety Guard (`frontend/e2e/support/env.ts`, `db-helper.ts`):**
-  - Refuses execution against production domains (`app.stockguard.com`, `stockguard.com`) or standard `:80`/`:443` host ports.
+  - Refuses execution against production domains (`app.stockguard.com`, `stockguard.com`, `app.lithpar.com`, `lithpar.com`) or standard `:80`/`:443` host ports.
   - Enforces a **strict allowlist** for PostgreSQL container execution (`stockguard-e2e-postgres` only, or `stockguard-staging-postgres` strictly when `E2E_ALLOW_STAGING=1`), rejecting production (`stockguard-postgres`) and unknown container names inside both `resolvePgContainer()` and `runPsql()`.
   - Serializes specs (`workers: 1`) for deterministic database and tenant state isolation.
   - Captures screenshots (`only-on-failure`), Playwright traces (`retain-on-failure`), and JSON/HTML reports under gitignored `frontend/test-results/` and `frontend/playwright-report/`.
@@ -96,12 +96,9 @@ npx playwright test e2e/05-orders-reservations-and-expiration.spec.ts --config=p
 - Playwright records `trace: 'retain-on-failure'` and `screenshot: 'only-on-failure'`, meaning authentication specs (`01`, `02`) can record login form inputs and `/api/auth/login` request payloads inside `trace.zip` when a failure occurs.
 - By design, M8-D keeps every secret strictly disposable: `.env.e2e` bootstrap admin passwords are generated per environment by `scripts/run-e2e.*`, and `VIEWER`/`OPERATOR`/`MANAGER`/`Org B ADMIN` credentials are randomly generated per `runId` against an isolated ephemeral `stockguard-e2e-postgres` volume destroyed by `down -v`.
 - `frontend/test-results/`, `frontend/playwright-report/`, `frontend/.e2e-runtime/`, `.env.e2e`, and `nginx/ssl-e2e/` remain strictly gitignored (`frontend/.gitignore` and `.gitignore`).
-- M8-D intentionally avoids adding CI artifact uploads (`actions/upload-artifact`) for `trace.zip` so disposable auth payloads or cookies are never exported by default; any future CI upload should remain `if: failure()`, short-retention (e.g., `1–3` days), and restricted to private repository runners.
+- CI never uploads `trace.zip`, screenshots, or raw `e2e-results.json`; the runner strips error stacks, snippets, stdout/stderr, and attachment paths via `frontend/e2e/support/sanitize-e2e-report.mjs` into `frontend/test-results/e2e-summary.json`, which contains only non-sensitive test names, statuses, durations, retry counts, and generic failure classifications (`AssertionError`, `TimeoutError`, `HttpOrNetworkError`, `NavigationError`, `ExecutionError`).
 
-### Proposed Future Blocking CI E2E Job (Design Note)
+### Gated CI E2E Integration (`.github/workflows/ci.yml`)
 
-`.github/workflows/ci.yml` currently validates `npm run typecheck:e2e`, `docker-compose.prod.yml`, `docker-compose.staging.yml`, and `docker-compose.e2e.yml` without booting the 5-container stack or uploading Playwright artifacts. When ready to promote full-stack browser acceptance to a release/PR gate:
-
-- **Job topology:** Add an `e2e-acceptance` job with `needs: [backend, frontend]` after Docker images (`stockguard/backend:latest`, `stockguard/frontend:latest`) are built or loaded via `docker/build-push-action` (`load: true`).
-- **Browser & execution:** Run `PLAYWRIGHT_CHROMIUM_USE_BUNDLED=1 npx playwright install --with-deps chromium` inside `frontend/`, generate fresh ephemeral `.env.e2e` credentials, and execute `./scripts/run-e2e.sh --no-build`.
-- **Trade-offs:** Adds ~3–4 minutes per CI workflow (image export/import + PostgreSQL cold-start + 10 sequential specs), so gating pull requests targeting `main` / release tags rather than every feature-branch push keeps developer iteration fast.
+- Every push/PR to `main` validates `npm run typecheck:e2e` along with `docker-compose.prod.yml`, `docker-compose.staging.yml`, and `docker-compose.e2e.yml` config parsing (`backend`, `frontend`, and `docker` jobs).
+- Full 5-container Playwright execution runs via the gated `e2e` job (`needs: [backend, frontend, docker]`) on `workflow_dispatch` or release tags (`v*`): it builds and loads local Docker images, installs bundled Playwright Chromium (`PLAYWRIGHT_CHROMIUM_USE_BUNDLED=1`), generates fresh ephemeral `.env.e2e` and self-signed TLS certs, and executes `PLAYWRIGHT_CHROMIUM_USE_BUNDLED=1 bash ./scripts/run-e2e.sh --no-build` with `trap cleanup EXIT` guaranteeing `docker compose ... down -v --remove-orphans`.

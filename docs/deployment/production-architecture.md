@@ -1,14 +1,14 @@
-# STOCKGUARD — Production Architecture Specification
+# LITHPAR — Production Architecture Specification
 
-**Document Version:** 1.0.0  
-**Status:** Authoritative  
-**Target Platform:** Linux / Docker Compose / PostgreSQL 16 / Java 21 / React 18  
+**Document Version:** 1.1.0
+**Status:** Authoritative
+**Target Platform:** Linux / Docker Compose / PostgreSQL 16 / Java 21 (Spring Boot 4.1.2) / React 19
 
 ---
 
 ## 1. Architectural Overview
 
-STOCKGUARD is designed as a **hardened modular monolith** following the **Mineral & Signal** operational design language. The system avoids unnecessary microservice complexity, distributed caching layers, and asynchronous event buses in favor of PostgreSQL 16 ACID transactions, row-level locking (`SELECT ... FOR UPDATE`), serializable snapshot isolation where required, and deterministic double-entry ledger bookkeeping.
+LITHPAR (internal platform core: `STOCKGUARD`) is designed as a **hardened modular monolith** following the **Strata Monolith (Evolved Mineral & Signal)** operational design language. The system avoids unnecessary microservice complexity, distributed caching layers, and asynchronous event buses in favor of PostgreSQL 16 ACID transactions, row-level locking (`SELECT ... FOR UPDATE`), serializable snapshot isolation where required, and deterministic double-entry ledger bookkeeping.
 
 ```mermaid
 flowchart TD
@@ -20,7 +20,7 @@ flowchart TD
         NginxProxy["Nginx Reverse Proxy & Static SPA Server\n(stockguard-web: 80, 443)\nTLS Termination | HSTS | CSP | Static Assets"]
     end
 
-    subgraph AppContainer["Spring Boot 3 Modular Monolith (stockguard-app)"]
+    subgraph AppContainer["Spring Boot 4 Modular Monolith (stockguard-app)"]
         ApiPort["Port 8080: Core REST API\n/api/auth, /api/inventory, /api/orders..."]
         MgmtPort["Port 8081: Isolated Management Server\n/actuator/health, /actuator/prometheus"]
     end

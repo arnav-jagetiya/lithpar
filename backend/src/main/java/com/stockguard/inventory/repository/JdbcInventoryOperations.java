@@ -282,11 +282,12 @@ public class JdbcInventoryOperations {
     }
 
     public List<InventoryTransactionResponse> listRecentTransactions(UUID organizationId, int limit) {
+        int boundedLimit = Math.max(1, Math.min(limit, 200));
         String sql = """
                 SELECT id, organization_id, transaction_type, reference_type, reference_id, notes, actor_user_id, created_at
                 FROM inventory_transactions
                 WHERE organization_id = ?
-                ORDER BY created_at DESC
+                ORDER BY created_at DESC, id ASC
                 LIMIT ?;
                 """;
 
@@ -304,7 +305,7 @@ public class JdbcInventoryOperations {
                     rs.getTimestamp("created_at").toInstant(),
                     entries
             );
-        }, organizationId, limit);
+        }, organizationId, boundedLimit);
     }
 
     /**
@@ -627,6 +628,7 @@ public class JdbcInventoryOperations {
      * Lists recent transfers for an organization, optionally filtered by warehouse.
      */
     public List<TransferResponse> listRecentTransfers(UUID organizationId, UUID warehouseId, int limit) {
+        int boundedLimit = Math.max(1, Math.min(limit, 200));
         String sql;
         List<Object> params = new ArrayList<>();
         params.add(organizationId);
@@ -644,12 +646,12 @@ public class JdbcInventoryOperations {
                     FROM transfers t
                     WHERE t.organization_id = ?
                       AND (t.source_warehouse_id = ? OR t.destination_warehouse_id = ?)
-                    ORDER BY t.created_at DESC
+                    ORDER BY t.created_at DESC, t.id ASC
                     LIMIT ?;
                     """;
             params.add(warehouseId);
             params.add(warehouseId);
-            params.add(limit);
+            params.add(boundedLimit);
         } else {
             sql = """
                     SELECT t.id, t.organization_id, t.source_warehouse_id, t.destination_warehouse_id,
@@ -662,10 +664,10 @@ public class JdbcInventoryOperations {
                             LIMIT 1) AS transaction_id
                     FROM transfers t
                     WHERE t.organization_id = ?
-                    ORDER BY t.created_at DESC
+                    ORDER BY t.created_at DESC, t.id ASC
                     LIMIT ?;
                     """;
-            params.add(limit);
+            params.add(boundedLimit);
         }
 
         return jdbcTemplate.query(sql, (rs, rowNum) -> {

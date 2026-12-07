@@ -9,7 +9,7 @@ const baseUrl = (process.env.E2E_BASE_URL || defaultBaseUrl).replace(/\/+$/, '')
 
 // Fail closed against accidental production targeting.
 const parsedTarget = new URL(baseUrl);
-const forbiddenHosts = new Set(['app.stockguard.com', 'stockguard.com']);
+const forbiddenHosts = new Set(['app.stockguard.com', 'stockguard.com', 'app.lithpar.com', 'lithpar.com']);
 const isStandardProdPort =
   (parsedTarget.protocol === 'https:' && (parsedTarget.port === '' || parsedTarget.port === '443')) ||
   (parsedTarget.protocol === 'http:' && (parsedTarget.port === '' || parsedTarget.port === '80'));

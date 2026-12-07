@@ -1,16 +1,28 @@
 # ==============================================================================
-# STOCKGUARD — Continuous Integration & Quality Verification Pipeline
+# LITHPAR (core: STOCKGUARD) — Continuous Integration & Verification Pipeline
 # ==============================================================================
 
 name: CI Pipeline
+
+permissions:
+  contents: read
 
 on:
   push:
     branches:
       - main
+    tags:
+      - "v*"
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      run_e2e:
+        description: "Run isolated Docker + Playwright E2E acceptance suite"
+        required: false
+        default: true
+        type: boolean
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -123,3 +135,64 @@ jobs:
           PROMETHEUS_SCRAPER_SECRET: ci_test_scraper_secret
           ALERTMANAGER_CRITICAL_WEBHOOK_URL: https://ci-placeholder.invalid/critical
           ALERTMANAGER_WARNING_WEBHOOK_URL: https://ci-placeholder.invalid/warning
+
+  # ----------------------------------------------------------------------------
+  # 4. Disposable Full-Stack Playwright E2E Gate (Release Tags & Manual Dispatch)
+  # ----------------------------------------------------------------------------
+  e2e:
+    name: Disposable Playwright E2E Suite
+    needs: [backend, frontend, docker]
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.run_e2e != false) ||
+      startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Frontend Dependencies & Playwright Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          PLAYWRIGHT_CHROMIUM_USE_BUNDLED=1 npx playwright install --with-deps chromium
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build Local Backend Image for Disposable E2E
+        uses: docker/build-push-action@v7
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          load: true
+          push: false
+          tags: stockguard/backend:latest
+
+      - name: Build Local Frontend Image for Disposable E2E
+        uses: docker/build-push-action@v7
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          load: true
+          push: false
+          tags: stockguard/frontend:latest
+
+      - name: Execute Isolated Playwright Acceptance Suite
+        run: PLAYWRIGHT_CHROMIUM_USE_BUNDLED=1 bash ./scripts/run-e2e.sh --no-build
+
+      - name: Upload Sanitized E2E Result Summary on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results-summary
+          path: frontend/test-results/e2e-summary.json
+          if-no-files-found: ignore
+          retention-days: 3

@@ -191,7 +191,8 @@ public class InventoryService {
 
     @Transactional(readOnly = true)
     public List<InventoryTransactionResponse> listTransactions(UUID organizationId, int limit) {
-        return jdbcInventoryOperations.listRecentTransactions(organizationId, limit);
+        int boundedLimit = Math.max(1, Math.min(limit, 200));
+        return jdbcInventoryOperations.listRecentTransactions(organizationId, boundedLimit);
     }
 
     @Transactional(readOnly = true)

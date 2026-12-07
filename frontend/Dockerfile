@@ -32,8 +32,9 @@ RUN rm -rf ./*
 # Copy compiled SPA static artifacts from builder stage
 COPY --from=builder /app/dist ./
 
-# Copy custom Nginx configuration, shared security headers, and entrypoint
+# Copy custom Nginx configuration, shared proxy/security headers, and entrypoint
 COPY nginx.conf /etc/nginx/nginx.conf
+COPY nginx-proxy-params.conf /etc/nginx/nginx-proxy-params.conf
 COPY nginx-security-headers.conf /etc/nginx/nginx-security-headers.conf
 COPY entrypoint.sh /docker-entrypoint-custom.sh
 RUN chmod +x /docker-entrypoint-custom.sh

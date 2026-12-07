@@ -338,7 +338,7 @@ class OrderAuthorizationAndApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("GET /api/orders with limit=500 is capped at 200 items")
+    @DisplayName("GET /api/orders enforces defaults, bounds, filtering, and stable ordering")
     void listOrdersPaginationCappedAt200() throws Exception {
         // Fast batch insert 205 orders into the database for orgId
         List<Object[]> batchParams = new ArrayList<>();
@@ -358,11 +358,58 @@ class OrderAuthorizationAndApiIntegrationTest {
                 batchParams
         );
 
-        mockMvc.perform(get("/api/orders?limit=500")
+        String cappedBody = mockMvc.perform(get("/api/orders?limit=500")
                         .header("Authorization", "Bearer " + adminJwt)
                         .header("X-Organization-Id", orgId.toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(200));
+                .andExpect(jsonPath("$.length()").value(200))
+                .andReturn().getResponse().getContentAsString();
+
+        String maximumBody = mockMvc.perform(get("/api/orders?limit=200")
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(200))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(maximumBody).isEqualTo(cappedBody);
+
+        List<String> expectedIds = jdbcTemplate.queryForList(
+                "SELECT id::text FROM orders WHERE organization_id = ? ORDER BY created_at DESC, id ASC LIMIT 200",
+                String.class,
+                orgId
+        );
+        assertThat(objectMapper.readTree(cappedBody).findValuesAsText("id")).isEqualTo(expectedIds);
+
+        mockMvc.perform(get("/api/orders")
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(50));
+
+        for (String minimumLimit : new String[]{"0", "-10", "1"}) {
+            mockMvc.perform(get("/api/orders?limit=" + minimumLimit)
+                            .header("Authorization", "Bearer " + adminJwt)
+                            .header("X-Organization-Id", orgId.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1));
+        }
+
+        mockMvc.perform(get("/api/orders?limit=7&status=PENDING")
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(7));
+
+        mockMvc.perform(get("/api/orders?limit=7&status=CONFIRMED")
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        mockMvc.perform(get("/api/orders?limit=invalid")
+                        .header("Authorization", "Bearer " + adminJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

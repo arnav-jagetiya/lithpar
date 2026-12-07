@@ -75,6 +75,9 @@ try {
         $pwCmd = @("npx", "playwright", "test", "--config=playwright.config.ts") + $PlaywrightArgs
         & cmd /c ($pwCmd -join " ")
         $testExit = $LASTEXITCODE
+        if (Test-Path "test-results\e2e-results.json") {
+            & node "e2e\support\sanitize-e2e-report.mjs" "test-results\e2e-results.json" "test-results\e2e-summary.json"
+        }
     } finally {
         Pop-Location
     }

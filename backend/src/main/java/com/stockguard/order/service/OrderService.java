@@ -34,9 +34,11 @@ import com.stockguard.shared.validation.NumericQuantityValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -341,6 +343,7 @@ public class OrderService {
         return OperationOutcome.created(created, orderId);
     }
 
+    @Transactional(readOnly = true)
     public OrderDetailResponse getOrder(UUID organizationId, UUID orderId) {
         Order order = orderRepository.findByIdAndOrganizationId(orderId, organizationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
@@ -353,19 +356,29 @@ public class OrderService {
         return OrderDetailResponse.fromDomain(order, itemResponses);
     }
 
+    @Transactional(readOnly = true)
     public List<OrderResponse> listOrders(UUID organizationId, OrderStatus status, int limit) {
         if (status == OrderStatus.FULFILLING) {
             throw new InvalidOperationException("Order status FULFILLING is deprecated and unsupported for filtering");
         }
         int boundedLimit = Math.max(1, Math.min(limit, 200));
-        List<Order> orders = orderRepository.listOrders(organizationId, status);
+        List<Order> orders = orderRepository.listOrders(
+                organizationId,
+                status,
+                PageRequest.of(0, boundedLimit)
+        );
+        if (orders.isEmpty()) {
+            return List.of();
+        }
+
+        List<UUID> orderIds = orders.stream().map(Order::getId).toList();
+        Map<UUID, Integer> itemCountsByOrderId = new HashMap<>();
+        for (Object[] row : orderItemRepository.countItemsByOrganizationIdAndOrderIds(organizationId, orderIds)) {
+            itemCountsByOrderId.put((UUID) row[0], ((Number) row[1]).intValue());
+        }
 
         return orders.stream()
-                .limit(boundedLimit)
-                .map(o -> {
-                    int itemCount = orderItemRepository.countByOrganizationIdAndOrderId(organizationId, o.getId());
-                    return OrderResponse.fromDomain(o, itemCount);
-                })
+                .map(o -> OrderResponse.fromDomain(o, itemCountsByOrderId.getOrDefault(o.getId(), 0)))
                 .toList();
     }
 

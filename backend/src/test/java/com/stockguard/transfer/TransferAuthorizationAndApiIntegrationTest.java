@@ -37,8 +37,10 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -529,5 +531,76 @@ class TransferAuthorizationAndApiIntegrationTest {
                 .orElseThrow().getOnHandDecimal()).isEqualByComparingTo("7");
         assertThat(balanceRepository.findByOrganizationIdAndProductIdAndWarehouseId(orgId, fracProd.getId(), warehouse2.getId())
                 .orElseThrow().getOnHandDecimal()).isEqualByComparingTo("3.5");
+    }
+
+    @Test
+    @DisplayName("GET /api/transfers enforces default, min/max limit bounds, warehouse filter, invalid limit 400, and deterministic ordering")
+    void listTransfersPaginationBoundsAndOrdering() throws Exception {
+        Timestamp tiedTimestamp = Timestamp.from(Instant.now());
+        List<Object[]> batchParams = new ArrayList<>();
+        for (int i = 0; i < 205; i++) {
+            batchParams.add(new Object[]{
+                    UUID.randomUUID(),
+                    orgId,
+                    warehouse1.getId(),
+                    warehouse2.getId(),
+                    "Batch transfer " + i,
+                    operatorUserId,
+                    tiedTimestamp,
+                    tiedTimestamp
+            });
+        }
+        jdbcTemplate.batchUpdate(
+                "INSERT INTO transfers (id, organization_id, source_warehouse_id, destination_warehouse_id, notes, actor_user_id, completed_at, created_at) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                batchParams
+        );
+
+        String cappedBody = mockMvc.perform(get("/api/transfers?limit=500")
+                        .header("Authorization", "Bearer " + viewerJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(200))
+                .andReturn().getResponse().getContentAsString();
+
+        String maximumBody = mockMvc.perform(get("/api/transfers?limit=200")
+                        .header("Authorization", "Bearer " + viewerJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(200))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(maximumBody).isEqualTo(cappedBody);
+
+        List<String> expectedIds = jdbcTemplate.queryForList(
+                "SELECT id::text FROM transfers WHERE organization_id = ? ORDER BY created_at DESC, id ASC LIMIT 200",
+                String.class,
+                orgId
+        );
+        assertThat(objectMapper.readTree(cappedBody).findValuesAsText("id")).isEqualTo(expectedIds);
+
+        mockMvc.perform(get("/api/transfers")
+                        .header("Authorization", "Bearer " + viewerJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(50));
+
+        for (String minimumLimit : new String[]{"0", "-5", "1"}) {
+            mockMvc.perform(get("/api/transfers?limit=" + minimumLimit)
+                            .header("Authorization", "Bearer " + viewerJwt)
+                            .header("X-Organization-Id", orgId.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1));
+        }
+
+        mockMvc.perform(get("/api/transfers?warehouseId=" + warehouse1.getId() + "&limit=7")
+                        .header("Authorization", "Bearer " + viewerJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(7));
+
+        mockMvc.perform(get("/api/transfers?limit=invalid")
+                        .header("Authorization", "Bearer " + viewerJwt)
+                        .header("X-Organization-Id", orgId.toString()))
+                .andExpect(status().isBadRequest());
     }
 }

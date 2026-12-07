@@ -55,10 +55,10 @@ src/main/java/com/stockguard/
 
 ### Technology Stack
 * **Backend:** Java 21, Spring Boot 4.1.2, Spring Security, Spring Data JPA, Spring JDBC (for row-level locking), Flyway, JJWT 0.12.6, Micrometer Prometheus.
-* **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Three.js (WebGL 3D visualizer), Lucide React.
+* **Frontend:** React 19.3, TypeScript, Vite 8.3, Tailwind CSS v4, React Router DOM 7.18, Three.js 0.187 (WebGL 3D visualizer), Motion, GSAP, Lucide React.
 * **Database:** PostgreSQL 16 with separate schema migration (`stockguard_owner`) and runtime application (`stockguard_app`) roles.
-* **Ingress & TLS:** Nginx reverse proxy providing TLS termination, static SPA hosting, and security headers.
-* **Observability:** Prometheus metric scrapers polling `/actuator/prometheus` via HTTP Basic Auth.
+* **Ingress & TLS:** Nginx (`nginx:1.27-alpine`) reverse proxy providing TLS 1.2/1.3 termination, static SPA hosting, HSTS/CSP security headers, `1 MiB` request body cap, and edge authentication rate limits.
+* **Observability & Alerting:** Prometheus (`v2.51.0`) scraping `/actuator/prometheus` over HTTP Basic Auth and internal `stockguard-monitoring`, paired with Alertmanager (`v0.27.0`) webhook routing.
 
 ---
 
@@ -199,47 +199,38 @@ docker compose -f docker-compose.prod.yml up -d --build
 ```
 
 ### Database Backup and Restore
-* **Backup:** `scripts/backup-db.sh` or `scripts/backup-db.ps1` takes a logical snapshot using `pg_dump -Fc` and computes a SHA-256 checksum:
-  ```bash
-  ./scripts/backup-db.sh [CONTAINER_NAME] [OUTPUT_DIR]
-  ```
-* **Restore:** `scripts/restore-db.sh` or `scripts/restore-db.ps1` validates the container and archive before restoring into the target database:
-  ```bash
-  ./scripts/restore-db.sh [BACKUP_FILE] [CONTAINER_NAME]
-  ```
+* **Backup:** `scripts/backup-db.sh` or `scripts/backup-db.ps1` takes a logical snapshot using `pg_dump -Fc` and computes a SHA-256 checksum sidecar (`.sha256`).
+* **Restore & DR Verification:** `scripts/restore-db.sh` or `scripts/restore-db.ps1` validates container identity, SHA-256 integrity, and destructive targets (`--verify-only`, `--dr-test`, `--force`) before transactional restore; see [docs/deployment/database-backup-and-restore.md](docs/deployment/database-backup-and-restore.md) and [docs/deployment/disaster-recovery.md](docs/deployment/disaster-recovery.md).
 
 ---
 
-## Testing
+## Testing & API Documentation
 
-* **Backend test suite (JUnit 5 + Testcontainers):**
-  Runs 520 tests covering unit tests, security filters, concurrent locking, and database migrations against PostgreSQL containers:
+* **Backend verification (JUnit 5 + Testcontainers + OpenAPI drift):**
   ```bash
   cd backend
-  ./mvnw clean verify
+  ./mvnw clean verify -B
   ```
-  *(On Windows, run `mvnw.cmd clean verify`).*
+  *(On Windows, run `mvnw.cmd clean verify -B`.)*
 
-* **Frontend test suite (Vitest + React Testing Library):**
-  Runs 40 unit and component tests:
+* **Frontend lint, E2E typecheck, unit tests (Vitest + Testing Library), and production build:**
   ```bash
   cd frontend
+  npx oxlint
+  npm run typecheck:e2e
   npm test
-  ```
-
-* **Frontend production build:**
-  Compiles TypeScript and bundles client assets with Vite:
-  ```bash
-  cd frontend
   npm run build
   ```
 
-* **Browser acceptance tests (Puppeteer):**
-  Runs automated end-to-end user journeys against a running staging instance:
+* **End-to-end Playwright suite (disposable 5-container stack):**
+  Boots isolated `stockguard-e2e` (`https://localhost:8444`) and always tears down containers and volumes cleanly (`down -v`):
   ```bash
-  cd frontend
-  node scripts/m13-browser-acceptance.mjs
+  ./scripts/run-e2e.sh         # Linux / macOS / CI
   ```
+  ```powershell
+  .\scripts\run-e2e.ps1        # Windows PowerShell
+  ```
+  See [docs/deployment/e2e-acceptance.md](docs/deployment/e2e-acceptance.md) for coverage details and [docs/api/README.md](docs/api/README.md) / [docs/api/openapi.yaml](docs/api/openapi.yaml) for the REST API contract.
 
 ---
 
@@ -249,15 +240,16 @@ docker compose -f docker-compose.prod.yml up -d --build
 * **Session and cookie security:** Access tokens expire in 15 minutes. Refresh tokens are stored in `HttpOnly`, `SameSite=Strict`, `Secure` cookies with the `__Secure-` prefix in production and staging.
 * **Scraper authentication:** Prometheus metrics (`/actuator/prometheus`) require HTTP Basic Auth credentials over an internal Docker network. The security filter returns fresh `UserDetails` instances per request to prevent Spring Security from wiping credentials in memory.
 * **Audit trail:** Sensitive operations (logins, role changes, inventory adjustments, and reconciliation sweeps) record structured events in `audit_logs`.
-* **Rate limiting:** Authentication endpoints restrict login attempts per IP to limit brute-force attempts.
+* **Rate limiting & edge defense:** Nginx enforces coarse edge request throttling (`429`) and `1 MiB` payload caps on authentication endpoints before proxying to Spring Boot's trusted-proxy-aware `RateLimitingFilter` (`X-Forwarded-For` overwritten by edge Nginx; single-instance JVM memory requires shared Redis/gateway enforcement before horizontal scaling).
+* **Deployment & progressive launch:** See [docs/deployment/private-beta-architecture.md](docs/deployment/private-beta-architecture.md) for the portfolio-demo and private-beta architecture, security posture, and operational roadmap.
 
 ---
 
 ## Current Limitations
 
 * **Deadlock mitigation:** Canonical lock ordering (`product_id ASC, warehouse_id ASC`) prevents deadlocks within its lock domain. It does not eliminate deadlocks system-wide. Transient database failures are handled via application-level retries.
-* **Single-instance PostgreSQL:** Designed for a single PostgreSQL primary. Does not currently support distributed partitioning or read replicas.
-* **Staging certificates:** Local staging uses self-signed TLS certificates. Production requires certificates signed by a trusted certificate authority.
+* **Single-instance PostgreSQL & JVM rate limits:** Designed for a single PostgreSQL primary and single-replica rate-limit state; horizontal scaling requires shared external rate-limit state and managed failover.
+* **Staging certificates:** Local staging and E2E use self-signed TLS certificates. Production requires certificates signed by a trusted certificate authority.
 * **Demonstration mode:** Public demo mode is designed for portfolio walkthroughs and local evaluation. It is not an enterprise multi-tenant customer onboarding flow and is disabled by default in staging and production.
 
 ---
@@ -265,53 +257,60 @@ docker compose -f docker-compose.prod.yml up -d --build
 ## Repository Structure
 
 ```
-stockguard/
+lithpar/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                    # GitHub Actions CI workflow
+│       └── ci.yml                       # GitHub Actions CI & gated Playwright E2E workflow
 ├── backend/
-│   ├── Dockerfile                    # Multi-stage production container build (Java 21 Alpine)
+│   ├── Dockerfile                       # Multi-stage production container build (Java 21 Alpine)
 │   ├── init-db/
-│   │   └── 01-init-roles.sh          # PostgreSQL dual-role privilege initialization
-│   ├── mvnw / mvnw.cmd / .mvn/       # Maven build wrapper
-│   ├── pom.xml                       # Maven build descriptor (Java 21, Spring Boot 4.1.2)
-│   └── src/                          # Application source and test suites
-├── docs/                             # Architecture Decision Records (ADRs), database design, runbooks
-│   ├── architecture/                 # System architecture overview & ADRs 001-014
-│   ├── database/                     # Data dictionary, schema specification, transaction design
-│   ├── deployment/                   # Runbooks, security checklist, and configuration
-│   └── screenshots/                  # Verified product visual acceptance captures (M13)
-│       └── m13/                      # High-resolution screenshots of 10 modules & viewports
+│   │   └── 01-init-roles.sh             # PostgreSQL dual-role privilege initialization
+│   ├── mvnw / mvnw.cmd / .mvn/          # Maven build wrapper
+│   ├── pom.xml                          # Maven build descriptor (Java 21, Spring Boot 4.1.2)
+│   └── src/                             # Application source (com.stockguard.*) and test suites
+├── docs/
+│   ├── api/                             # OpenAPI specification (openapi.yaml) & contract guide
+│   ├── architecture/                    # System architecture & ADRs
+│   ├── database/                        # Data dictionary, schema spec & transaction design
+│   ├── deployment/                      # Prod/beta architecture, monitoring, E2E & DR runbooks
+│   ├── design/                          # LITHPAR identity, typography & accessibility specs
+│   ├── project-bible/                   # Product overview, requirements & domain invariants
+│   ├── screenshots/m13/                 # Visual reference captures
+│   └── security/                        # RBAC permission matrix & security architecture
 ├── frontend/
-│   ├── Dockerfile                    # Multi-stage production container build (Vite + Nginx Alpine)
-│   ├── entrypoint.sh                 # Fail-closed TLS verification entrypoint
-│   ├── nginx.conf                    # Nginx reverse proxy, security headers & SPA routing
-│   ├── package.json                  # React 19, Vite 8, Tailwind CSS v4, Three.js 0.187
-│   ├── scripts/                      # Active browser test runners
-│   │   └── m13-browser-acceptance.mjs # Browser acceptance suite
-│   └── src/                          # React SPA, 3D Warehouse canvas, pages, components
+│   ├── Dockerfile                       # Multi-stage production build (Vite + Nginx Alpine)
+│   ├── e2e/                             # Playwright end-to-end acceptance specifications
+│   ├── entrypoint.sh                    # Fail-closed TLS verification entrypoint
+│   ├── nginx.conf                       # Nginx reverse proxy, edge rate limits & SPA routing
+│   ├── nginx-proxy-params.conf          # Shared proxy headers & timeouts
+│   ├── nginx-security-headers.conf      # HSTS, CSP & security headers
+│   ├── package.json                     # React 19.3, Vite 8.3, Tailwind CSS 4.3, Three.js 0.187
+│   ├── playwright.config.ts             # Isolated Playwright config with prod host safeguards
+│   └── src/                             # React SPA, 3D Warehouse canvas, pages, components
 ├── nginx/
-│   ├── README.md                     # Gateway architecture documentation
-│   └── ssl/                          # Mount point for production TLS certificates
+│   ├── README.md                        # Gateway architecture documentation
+│   └── ssl/                             # Mount point for production TLS certificates
 ├── prometheus/
-│   ├── alerts.yml                    # SLI alerting rules and Prometheus thresholds
-│   ├── prometheus.env.example        # Environment variable template for Prometheus
-│   └── prometheus.yml                # Scrape configuration for Spring Boot actuator metrics
+│   ├── alertmanager.yml                 # Severity webhook routing & inhibition rules
+│   ├── alerts.yml                       # SLI alerting rules and Prometheus thresholds
+│   ├── prometheus.env.example           # Environment variable template for Prometheus
+│   └── prometheus.yml                   # Scrape configuration for Spring Boot actuator metrics
 ├── scripts/
-│   ├── backup-db.sh / .ps1           # Non-destructive database backup utility
-│   ├── generate-dev-certs.sh / .ps1  # Development self-signed TLS cert generator
-│   └── restore-db.sh / .ps1          # Database restore utility with safety pre-checks
-├── .dockerignore                     # Docker build ignore specification
-├── .env.example                      # Production environment variable template
-├── .env.staging.example              # Staging environment variable template
-├── .gitattributes                    # Line ending and binary attribute configuration
-├── .gitignore                        # Git ignore specification
-├── CODE_OF_CONDUCT.md                # Community standards and code of conduct
-├── docker-compose.prod.yml           # Production multi-container topology (3-network isolation)
-├── docker-compose.staging.yml        # Isolated staging multi-container topology overlay
-├── LICENSE                           # MIT License
-├── README.md                         # Primary project documentation
-└── SECURITY.md                       # Security policy and vulnerability disclosure protocol
+│   ├── backup-db.sh / .ps1              # Non-destructive database backup utility (.dump + .sha256)
+│   ├── generate-dev-certs.sh / .ps1     # Development self-signed TLS cert generator
+│   ├── restore-db.sh / .ps1             # Database restore utility with anti-bypass safety guards
+│   ├── run-e2e.sh / .ps1                # Disposable 5-container Playwright E2E runner
+│   └── verify-dr.ps1                    # Automated source-to-target DR roundtrip verifier
+├── .dockerignore
+├── .env.example / .env.staging.example / .env.e2e.example
+├── .gitattributes / .gitignore
+├── CODE_OF_CONDUCT.md
+├── docker-compose.prod.yml              # Production multi-container topology (3-network isolation)
+├── docker-compose.staging.yml           # Isolated staging multi-container topology overlay
+├── docker-compose.e2e.yml               # Disposable E2E multi-container topology overlay
+├── LICENSE                              # MIT License
+├── README.md                            # Primary project documentation
+└── SECURITY.md                          # Security policy and vulnerability disclosure protocol
 ```
 
 ---
