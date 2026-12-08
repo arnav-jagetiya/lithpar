@@ -15,11 +15,16 @@ CERT_FILE="${SSL_DIR}/cert.pem"
 KEY_FILE="${SSL_DIR}/key.pem"
 DAYS_VALID=365
 FORCE=false
+REUSE_VALID=false
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --force|-f)
             FORCE=true
+            shift
+            ;;
+        --reuse-valid)
+            REUSE_VALID=true
             shift
             ;;
         --target-dir|-t)
@@ -35,7 +40,7 @@ while [ $# -gt 0 ]; do
             shift
             ;;
         --help|-h)
-            echo "Usage: $0 [--force] [--target-dir PATH]"
+            echo "Usage: $0 [--force] [--reuse-valid] [--target-dir PATH]"
             echo "Generates local self-signed TLS certificates in ${SSL_DIR}."
             exit 0
             ;;
@@ -49,6 +54,27 @@ done
 if ! command -v openssl >/dev/null 2>&1; then
     echo "ERROR: 'openssl' command is required but not installed or not in PATH." >&2
     exit 1
+fi
+
+certificate_pair_is_valid() {
+    local cert_public_key
+    local key_public_key
+
+    [ -f "${CERT_FILE}" ] && [ -f "${KEY_FILE}" ] || return 1
+    openssl x509 -in "${CERT_FILE}" -noout -checkend 0 >/dev/null 2>&1 || return 1
+    openssl pkey -in "${KEY_FILE}" -noout >/dev/null 2>&1 || return 1
+
+    cert_public_key="$(openssl x509 -in "${CERT_FILE}" -noout -pubkey 2>/dev/null)" || return 1
+    key_public_key="$(openssl pkey -in "${KEY_FILE}" -pubout 2>/dev/null)" || return 1
+    [ "${cert_public_key}" = "${key_public_key}" ] || return 1
+
+    openssl verify -CAfile "${CERT_FILE}" -purpose sslserver \
+        -verify_hostname localhost "${CERT_FILE}" >/dev/null 2>&1
+}
+
+if [ "${REUSE_VALID}" = "true" ] && certificate_pair_is_valid; then
+    echo "Existing development TLS certificate is valid and matches the private key; reusing."
+    exit 0
 fi
 
 mkdir -p "${SSL_DIR}"

@@ -43,11 +43,15 @@ if [[ ! -f "${ENV_FILE}" ]]; then
 fi
 
 SSL_DIR="${REPO_ROOT}/nginx/ssl-e2e"
-if [[ ! -f "${SSL_DIR}/cert.pem" || ! -f "${SSL_DIR}/key.pem" ]]; then
-  SSL_DIR="${SSL_DIR}" "${REPO_ROOT}/scripts/generate-dev-certs.sh" --force
-fi
+SSL_DIR="${SSL_DIR}" "${REPO_ROOT}/scripts/generate-dev-certs.sh" --force --reuse-valid
 
 COMPOSE_CMD=(docker compose -p stockguard-e2e -f docker-compose.prod.yml -f docker-compose.e2e.yml --env-file "${ENV_FILE}")
+
+sanitize_nginx_logs() {
+  sed -E \
+    -e '/\|[[:space:]]*[^[:space:]]+[[:space:]]+-[[:space:]]+[^[:space:]]+[[:space:]]+\[/ s/"[^"]*"/"[redacted]"/g' \
+    -e 's/((request|upstream|referrer|host|header): )"[^"]*"/\1"[redacted]"/g'
+}
 
 cleanup() {
   local exit_code=$?
@@ -55,7 +59,7 @@ cleanup() {
   if [[ "${exit_code}" -ne 0 ]]; then
     echo "Collecting disposable stack failure diagnostics..."
     "${COMPOSE_CMD[@]}" ps -a || true
-    "${COMPOSE_CMD[@]}" logs --no-color --tail=200 nginx || true
+    "${COMPOSE_CMD[@]}" logs --no-color --tail=200 nginx 2>&1 | sanitize_nginx_logs || true
     docker inspect --format '{{json .State.Health}}' stockguard-e2e-web || true
   fi
   if [[ "${KEEP_STACK}" -eq 0 ]]; then
