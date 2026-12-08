@@ -55,12 +55,18 @@ sanitize_nginx_logs() {
 
 cleanup() {
   local exit_code=$?
+  local web_container_id
   cd "${REPO_ROOT}"
   if [[ "${exit_code}" -ne 0 ]]; then
     echo "Collecting disposable stack failure diagnostics..."
     "${COMPOSE_CMD[@]}" ps -a || true
     "${COMPOSE_CMD[@]}" logs --no-color --tail=200 nginx 2>&1 | sanitize_nginx_logs || true
-    docker inspect --format '{{json .State.Health}}' stockguard-e2e-web || true
+    web_container_id="$("${COMPOSE_CMD[@]}" ps -a -q nginx)" || true
+    if [[ -n "${web_container_id}" ]]; then
+      docker inspect --format '{{json .State.Health}}' "${web_container_id}" || true
+    else
+      echo "No nginx container found for the current Compose project; skipping health inspection."
+    fi
   fi
   if [[ "${KEEP_STACK}" -eq 0 ]]; then
     echo "Tearing down disposable stockguard-e2e containers and volumes..."
