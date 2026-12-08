@@ -47,12 +47,6 @@ SSL_DIR="${SSL_DIR}" "${REPO_ROOT}/scripts/generate-dev-certs.sh" --force --reus
 
 COMPOSE_CMD=(docker compose -p stockguard-e2e -f docker-compose.prod.yml -f docker-compose.e2e.yml --env-file "${ENV_FILE}")
 
-sanitize_nginx_logs() {
-  sed -E \
-    -e '/\|[[:space:]]*[^[:space:]]+[[:space:]]+-[[:space:]]+[^[:space:]]+[[:space:]]+\[/ s/"[^"]*"/"[redacted]"/g' \
-    -e 's/((request|upstream|referrer|host|header): )"[^"]*"/\1"[redacted]"/g'
-}
-
 cleanup() {
   local exit_code=$?
   local web_container_id
@@ -60,10 +54,9 @@ cleanup() {
   if [[ "${exit_code}" -ne 0 ]]; then
     echo "Collecting disposable stack failure diagnostics..."
     "${COMPOSE_CMD[@]}" ps -a || true
-    "${COMPOSE_CMD[@]}" logs --no-color --tail=200 nginx 2>&1 | sanitize_nginx_logs || true
     web_container_id="$("${COMPOSE_CMD[@]}" ps -a -q nginx)" || true
     if [[ -n "${web_container_id}" ]]; then
-      docker inspect --format '{{json .State.Health}}' "${web_container_id}" || true
+      docker inspect --format 'Nginx container health: {{.State.Health.Status}}' "${web_container_id}" || true
     else
       echo "No nginx container found for the current Compose project; skipping health inspection."
     fi
