@@ -1,7 +1,6 @@
 # StockGuard — System Architecture
 
-> [!NOTE]
-> **Superseded by Engineering Blueprint (v1.1):** The preliminary Milestone 1–6 design notes below have been implemented through Flyway migrations `V1`–`V4` and consolidated into the authoritative v1.1 implementation reference: **[ENGINEERING_BLUEPRINT.md](ENGINEERING_BLUEPRINT.md)**. Refer to `ENGINEERING_BLUEPRINT.md` and `ADR-003` / `ADR-005` / `ADR-007` / `ADR-015`–`ADR-017` for current architecture, locking, quantity precision, idempotency, invitations, and procurement contracts.
+> **Historical/superseded design record:** This document preserves preliminary design decisions and historical context. Statements that implementation has not started or that R1A questions remain unresolved are historical, not current project status. For the authoritative current state, see the [Engineering Blueprint](ENGINEERING_BLUEPRINT.md), [accepted ADRs](adr/), [R1A backlog](../plans/r1a/R1A_TASK_BACKLOG.md), and [R1A verification matrix](../plans/r1a/R1A_VERIFICATION_MATRIX.md). Deferred R1B/R2/R3 scope remains unchanged.
 
 > [!IMPORTANT]
 > Historical Milestone 1 preamble preserved below for repository continuity.

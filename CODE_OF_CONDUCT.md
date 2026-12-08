@@ -2,7 +2,7 @@
 
 ## 1. Purpose & Values
 
-STOCKGUARD is committed to providing a respectful, welcoming, and collaborative environment for all contributors, maintainers, and community members. We value open collaboration, thoughtful technical discussion, constructive feedback, and mutual respect across all project spaces, including issues, pull requests, and discussions.
+LITHPAR is committed to providing a respectful, welcoming, and collaborative environment for all contributors, maintainers, and community members. We value open collaboration, thoughtful technical discussion, constructive feedback, and mutual respect across all project spaces, including issues, pull requests, and discussions.
 
 ## 2. Expected Standards of Conduct
 
@@ -15,7 +15,7 @@ Contributors and participants are expected to uphold the following positive stan
 
 ## 3. Unacceptable Behavior
 
-The following behaviors are strictly prohibited within the STOCKGUARD project and its related communication channels:
+The following behaviors are strictly prohibited within the LITHPAR project and its related communication channels:
 
 - Harassment, intimidation, trolling, or derogatory commentary directed at individuals or groups.
 - Personal attacks, insulting language, or discriminatory remarks regarding personal characteristics.
@@ -32,7 +32,7 @@ Maintainers will handle all reported concerns fairly, objectively, and in good f
 
 ## 5. Scope
 
-This Code of Conduct applies within all official STOCKGUARD project spaces on GitHub (including code reviews, issues, discussions, and pull requests) and when representing the project in external public or community forums.
+This Code of Conduct applies within all official LITHPAR project spaces on GitHub (including code reviews, issues, discussions, and pull requests) and when representing the project in external public or community forums.
 
 ## 6. Reporting & Enforcement
 

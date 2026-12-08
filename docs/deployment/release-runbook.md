@@ -82,7 +82,7 @@ Before triggering any production release, execute local verification checks:
    ```bash
    docker compose -f docker-compose.prod.yml ps
    ```
-   *All 4 containers (`stockguard-postgres`, `stockguard-app`, `stockguard-web`, `stockguard-prometheus`) must report `healthy` or `running`.*
+   *All five Compose services—`postgres`, `stockguard-app`, `nginx` (container `stockguard-web`), `prometheus`, and `alertmanager` (container `stockguard-alertmanager`)—must report `healthy`. `health: starting` may appear temporarily during the configured startup period, but every service must reach `healthy` before release verification is considered successful.*
 
 2. **Verify Public Nginx Health Probe:**
    ```bash
@@ -114,8 +114,14 @@ If critical regressions or health check failures occur:
    docker compose -f docker-compose.prod.yml up -d --build
    ```
 3. **If Database Rollback is Required:**
-   Execute [scripts/restore-db.sh](../../scripts/restore-db.sh) with the pre-release snapshot:
+   Use only the verified pre-release snapshot. The existing [scripts/restore-db.sh](../../scripts/restore-db.sh) validates archive and target identifiers, verifies the sidecar checksum and archive readability, and applies protected-target checks. Interactive restoration to a protected active/persistent target requires the literal confirmation `OVERWRITE`; noninteractive use requires explicit `--force` after independent operator review. The script rejects restoration while any client sessions remain connected to the target database.
+
+   Stop `stockguard-app` and disconnect every other client connected to the target database, including `psql` and database administration tools. The restore script aborts if any target-database session remains. Verify the archive without changing the database, and then run the restore interactively with `--clean` to replace existing objects while retaining the confirmation prompt:
    ```bash
-   ./scripts/restore-db.sh ./backups/stockguard_backup_PRE_RELEASE.dump stockguard
-   docker compose -f docker-compose.prod.yml restart stockguard-app
+   docker compose -f docker-compose.prod.yml stop stockguard-app
+   ./scripts/restore-db.sh ./backups/stockguard_backup_PRE_RELEASE.dump stockguard --verify-only
+   ./scripts/restore-db.sh ./backups/stockguard_backup_PRE_RELEASE.dump stockguard --clean
+   # At the protected-target prompt, type OVERWRITE only after confirming the archive and target.
+   docker compose -f docker-compose.prod.yml start stockguard-app
    ```
+   Do not use `--force` to bypass archive, target, or operator review. The `pg_restore` phase uses `--single-transaction --exit-on-error`, making that phase transactional; the surrounding application rollback and post-restore role/grant normalization are not one atomic operation.
