@@ -43,17 +43,36 @@ if [[ ! -f "${ENV_FILE}" ]]; then
 fi
 
 SSL_DIR="${REPO_ROOT}/nginx/ssl-e2e"
-if [[ ! -f "${SSL_DIR}/cert.pem" || ! -f "${SSL_DIR}/key.pem" ]]; then
-  TARGET_DIR="${SSL_DIR}" "${REPO_ROOT}/scripts/generate-dev-certs.sh" --force
-fi
+SSL_DIR="${SSL_DIR}" "${REPO_ROOT}/scripts/generate-dev-certs.sh" --force --reuse-valid
 
 COMPOSE_CMD=(docker compose -p stockguard-e2e -f docker-compose.prod.yml -f docker-compose.e2e.yml --env-file "${ENV_FILE}")
 
+sanitize_nginx_logs() {
+  sed -E \
+    -e '/\|[[:space:]]*[^[:space:]]+[[:space:]]+-[[:space:]]+[^[:space:]]+[[:space:]]+\[/ s/"[^"]*"/"[redacted]"/g' \
+    -e 's/((request|upstream|referrer|host|header): )"[^"]*"/\1"[redacted]"/g'
+}
+
 cleanup() {
+  local exit_code=$?
+  local web_container_id
+  cd "${REPO_ROOT}"
+  if [[ "${exit_code}" -ne 0 ]]; then
+    echo "Collecting disposable stack failure diagnostics..."
+    "${COMPOSE_CMD[@]}" ps -a || true
+    "${COMPOSE_CMD[@]}" logs --no-color --tail=200 nginx 2>&1 | sanitize_nginx_logs || true
+    web_container_id="$("${COMPOSE_CMD[@]}" ps -a -q nginx)" || true
+    if [[ -n "${web_container_id}" ]]; then
+      docker inspect --format '{{json .State.Health}}' "${web_container_id}" || true
+    else
+      echo "No nginx container found for the current Compose project; skipping health inspection."
+    fi
+  fi
   if [[ "${KEEP_STACK}" -eq 0 ]]; then
     echo "Tearing down disposable stockguard-e2e containers and volumes..."
     "${COMPOSE_CMD[@]}" down -v --remove-orphans || true
   fi
+  return "${exit_code}"
 }
 trap cleanup EXIT
 
