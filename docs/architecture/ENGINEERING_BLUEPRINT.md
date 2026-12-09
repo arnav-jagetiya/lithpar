@@ -11,7 +11,7 @@
 | **Authoritative ADRs** | [ADR-001](adr/ADR-001-modular-monolith.md)–[ADR-014](adr/ADR-014-observability-prometheus-metrics-and-security.md) *(with v1.1 Amendments on ADR-003, ADR-005, ADR-007)*; [ADR-015](adr/ADR-015-decimal-quantities-uom-currency-timezone.md), [ADR-016](adr/ADR-016-invitations-and-transactional-email-outbox.md), [ADR-017](adr/ADR-017-procurement-receiving-and-receipt-corrections.md) |
 
 > [!IMPORTANT]
-> **Implementation Boundary:** Sections clearly separate **Existing Verified Baseline (`V1`–`V4` at HEAD `0a3f8c4d...`)** from **Planned R1A / R1B / R2 / R3 Architecture**. Nothing in `V5+` (decimal quantity migration, mandatory idempotency tombstones, manual reservation release, invitations/outbox, or procurement/receiving) is implemented in source code yet.
+> **Implementation Boundary:** Sections describing the **Existing Verified Baseline (`V1`–`V4` at HEAD `0a3f8c4d...`)** preserve that historical baseline; statements that no `V5+` work is implemented are historical, not current status. Current source includes implemented R1A work, including `R1A-M1-01` and the `V5`/`V5_1` decimal quantity migrations. For item-by-item current and deferred R1A/R1B/R2/R3 status, use the [R1A backlog](../plans/r1a/R1A_TASK_BACKLOG.md); for milestone gates and acceptance-test evidence requirements, use the [R1A verification matrix](../plans/r1a/R1A_VERIFICATION_MATRIX.md).
 
 ---
 
@@ -299,7 +299,7 @@ Locks strictly descend tiers (`Tier 1 Idempotency → Tier 2 Order/Resv → Tier
 - **Health Checks, Workers & Observability:**
   - Liveness/readiness probes served on `/actuator/health/liveness` & `/actuator/health/readiness` (`application.yml:289-299`).
   - Background workers (`ReservationExpirationWorker`, `ScheduledReconciliationWorker`, plus planned `EmailOutboxWorker`, `IdempotencyCleanupWorker`) run `@Profile("!test")` with graceful `ContextClosedEvent` flags and PostgreSQL `SKIP LOCKED` / advisory locks.
-  - **Verified Metric Alignment Gap:** `StockGuardMetrics.java:70-250` registers Micrometer meters such as `stockguard.reconciliation.discrepancies.active`, `stockguard.reconciliation.discrepancies.detected`, `stockguard.reservations.expired.total` (`status=failure`), and `stockguard.db.deadlock.retries.total`, whereas `prometheus/alerts.yml` & `docs/deployment/monitoring-and-alerting.md` still reference outdated names (`stockguard_reconciliation_discrepant_balances_total`, `stockguard_reservation_expiration_failures_total`). Align `alerts.yml` during R1A release verification and add R1B outbox dead-letter counters.
+  - **Verified Metric Alignment:** `backend/src/main/java/com/stockguard/infrastructure/metrics/StockGuardMetrics.java` registers `stockguard.reconciliation.discrepancies.active` and `stockguard.reservations.expired.total`; `prometheus/alerts.yml` uses their corresponding Prometheus names, and `backend/src/test/java/com/stockguard/infrastructure/ObservabilitySecurityIntegrationTest.java` verifies that the secured scrape output exposes both aligned metrics.
 - **Backup, Recovery & Operational Honesty:** `scripts/backup-db.{sh,ps1}` (`pg_dump -Fc`) and guarded `scripts/restore-db.{sh,ps1}` exist in repository alongside sample backup file `backups/stockguard_backup_20261119_154157.dump` and local staging certs. Repository evidence confirms containerized staging/prod recipes are authored, **not** that a live remote cloud cluster or Alertmanager endpoint is currently provisioned or running.
 
 ---

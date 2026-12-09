@@ -2,13 +2,13 @@
 
 ## 1. Project Security Scope
 
-This security policy applies strictly to the source code, database migration assets, backend Spring Boot service, frontend React application, and production container deployment definitions housed within this repository (stockguard).
+This security policy applies strictly to the source code, database migration assets, backend Spring Boot service, frontend React application, and production container deployment definitions housed within this repository (lithpar).
 
 External services, upstream dependencies, host operating systems, and infrastructure components (such as Docker daemon and PostgreSQL server binaries) are managed under their respective upstream security advisories.
 
 ## 2. Supported Versions
 
-STOCKGUARD is actively maintained as an open-source development project. Security considerations and bug fixes are applied to the active branch:
+LITHPAR is actively maintained as an open-source development project. Security considerations and bug fixes are applied to the active branch:
 
 | Version | Status |
 | :--- | :--- |
@@ -24,7 +24,7 @@ If you discover a security vulnerability or potential invariant breach, please r
 ### Preferred Reporting Route: GitHub Private Vulnerability Reporting
 
 1. Navigate to the repository's **Security** tab on GitHub:
-   https://github.com/arnav-jagetiya/stockguard/security
+   https://github.com/arnav-jagetiya/lithpar/security
 2. Under **Vulnerability reporting**, click **Report a vulnerability**.
 3. Provide the details outlined in the reporting guidelines below.
 
@@ -56,4 +56,4 @@ All reproduction steps and payloads must use synthetic test fixtures (e.g., the 
 
 - **Review Process:** Reports submitted through GitHub Private Vulnerability Reporting are reviewed in good faith by the project maintainer.
 - **Responsible Disclosure:** We ask researchers and reporters to adhere to coordinated vulnerability disclosure principles and refrain from public disclosure until the maintainer has had a reasonable opportunity to investigate, triage, and implement a remediation.
-- **Commitments & Capacity:** STOCKGUARD is maintained as an independent open-source project without a dedicated 24/7 security operations center or guaranteed response Service Level Agreements (SLAs). Issues are evaluated and addressed on a best-effort basis according to severity and maintainer availability.
+- **Commitments & Capacity:** LITHPAR is maintained as an independent open-source project without a dedicated 24/7 security operations center or guaranteed response Service Level Agreements (SLAs). Issues are evaluated and addressed on a best-effort basis according to severity and maintainer availability.

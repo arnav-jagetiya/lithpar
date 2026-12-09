@@ -1,5 +1,7 @@
 # STOCKGUARD — Security Architecture & Authentication Design
 
+> **Historical/superseded design record:** This document preserves preliminary design decisions and historical context. Statements that implementation has not started or that R1A questions remain unresolved are historical, not current project status. For the authoritative current state, see the [Engineering Blueprint](../architecture/ENGINEERING_BLUEPRINT.md), [accepted ADRs](../architecture/adr/), [R1A backlog](../plans/r1a/R1A_TASK_BACKLOG.md), and [R1A verification matrix](../plans/r1a/R1A_VERIFICATION_MATRIX.md). Deferred R1B/R2/R3 scope remains unchanged.
+
 > **Document Status:** PROPOSED ARCHITECTURE FOR MILESTONE 3 (FINAL TECHNICAL SIGN-OFF REVISIONS)
 > **Target Release:** Milestone 3 (Identity, Authentication & Organization Access Foundation)
 > **Authoritative References:** [ADR-001](../architecture/adr/ADR-001-modular-monolith.md), [ADR-002](../architecture/adr/ADR-002-postgresql-source-of-truth.md), [ADR-010](../architecture/adr/ADR-010-authentication-and-session-management.md), [ADR-011](../architecture/adr/ADR-011-authorization-and-organization-access-control.md)
