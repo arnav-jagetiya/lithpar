@@ -11,7 +11,7 @@
 | **Authoritative ADRs** | [ADR-001](adr/ADR-001-modular-monolith.md)–[ADR-014](adr/ADR-014-observability-prometheus-metrics-and-security.md) *(with v1.1 Amendments on ADR-003, ADR-005, ADR-007)*; [ADR-015](adr/ADR-015-decimal-quantities-uom-currency-timezone.md), [ADR-016](adr/ADR-016-invitations-and-transactional-email-outbox.md), [ADR-017](adr/ADR-017-procurement-receiving-and-receipt-corrections.md) |
 
 > [!IMPORTANT]
-> **Implementation Boundary:** Sections clearly separate **Existing Verified Baseline (`V1`–`V4` at HEAD `0a3f8c4d...`)** from **Planned R1A / R1B / R2 / R3 Architecture**. Nothing in `V5+` (decimal quantity migration, mandatory idempotency tombstones, manual reservation release, invitations/outbox, or procurement/receiving) is implemented in source code yet.
+> **Implementation Boundary:** Sections describing the **Existing Verified Baseline (`V1`–`V4` at HEAD `0a3f8c4d...`)** preserve that historical baseline; statements that no `V5+` work is implemented are historical, not current status. Current source includes implemented R1A work, including `R1A-M1-01` and the `V5`/`V5_1` decimal quantity migrations. For item-by-item current and deferred R1A/R1B/R2/R3 status, use the [R1A backlog](../plans/r1a/R1A_TASK_BACKLOG.md); for milestone gates and acceptance-test evidence requirements, use the [R1A verification matrix](../plans/r1a/R1A_VERIFICATION_MATRIX.md).
 
 ---
 
