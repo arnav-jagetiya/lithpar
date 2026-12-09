@@ -103,10 +103,10 @@ Before triggering any production release, execute local verification checks:
 
 ## 5. Immediate Rollback Procedure
 
-If critical regressions or health check failures occur, run all commands below in the same Bash session from the repository root. That session retains the rollback choice, any required verified archive path, the securely created restore-script path, and the nonsecret database identifiers read from the running PostgreSQL container. No password or secret is printed.
+If critical regressions or health check failures occur, run all commands below in the same Bash session from the repository root. That session retains the rollback choice, any required verified archive path, the securely created restore-script path, and the nonsecret database identifiers read from the running containers. No password or secret is printed.
 
 1. **Resolve Inputs and Preserve Known-Good Restore Tooling:**
-   Enter the actual previous release tag and state whether database rollback is required. An application-only rollback does not require an archive or sidecar. For database rollback, enter the actual pre-release archive path when prompted; the archive and its `.sha256` sidecar must already exist. Resolve the database and role names from the running container so custom production names are passed to the restore script instead of relying on the operator's shell or `.env` being exported.
+   Enter the actual previous release tag and state whether database rollback is required. An application-only rollback does not require an archive or sidecar. For database rollback, enter the actual pre-release archive path when prompted; the archive and its `.sha256` sidecar must already exist. Resolve the database and role names from the running container so custom production names are passed to the restore script instead of relying on the operator's shell or `.env` being exported. Also read the running application's `SPRING_DATASOURCE_URL` and `FLYWAY_URL`; if either names a database other than `POSTGRES_DB`, the procedure stops, because restoring a database the application does not use would leave it serving the un-rolled-back data.
 
    The selected application tag may predate the restore safeguards. Extract `restore-db.sh` from commit `3598c6d3c82ba90b577877b7098ce760da93cd5f` before checkout, or use a later independently reviewed version. This version supports `--verify-only` and `--clean` and enforces SHA-256 sidecar and active-session checks. `mktemp` creates a private, unpredictable path; retain `RESTORE_SCRIPT` for the entire rollback. Do not use an older restore script supplied by the reverted tag.
    ```bash
@@ -129,19 +129,31 @@ If critical regressions or health check failures occur, run all commands below i
    test -n "$PREVIOUS_TAG" &&
    if [ "$DATABASE_ROLLBACK" = "y" ]; then
      test -s "$PRE_RELEASE_BACKUP" &&
-     test -f "${PRE_RELEASE_BACKUP}.sha256"
+     test -f "${PRE_RELEASE_BACKUP}.sha256" &&
+     POSTGRES_DB="$(docker compose -f docker-compose.prod.yml exec -T postgres printenv POSTGRES_DB)" &&
+     POSTGRES_USER="$(docker compose -f docker-compose.prod.yml exec -T postgres printenv POSTGRES_USER)" &&
+     OWNER_DB_USER="$(docker compose -f docker-compose.prod.yml exec -T postgres printenv OWNER_DB_USER)" &&
+     APP_DB_USER="$(docker compose -f docker-compose.prod.yml exec -T postgres printenv APP_DB_USER)" &&
+     export POSTGRES_DB POSTGRES_USER OWNER_DB_USER APP_DB_USER &&
+     DATASOURCE_URL="$(docker compose -f docker-compose.prod.yml exec -T stockguard-app printenv SPRING_DATASOURCE_URL)" &&
+     FLYWAY_DB_URL="$(docker compose -f docker-compose.prod.yml exec -T stockguard-app printenv FLYWAY_URL)" &&
+     DATASOURCE_DB="${DATASOURCE_URL%%\?*}" &&
+     DATASOURCE_DB="${DATASOURCE_DB##*/}" &&
+     FLYWAY_DB="${FLYWAY_DB_URL%%\?*}" &&
+     FLYWAY_DB="${FLYWAY_DB##*/}" &&
+     if { test "$DATASOURCE_DB" = "$POSTGRES_DB" && test "$FLYWAY_DB" = "$POSTGRES_DB"; }; then
+       printf 'Verified the application datasource and Flyway URLs both target database %s\n' "$POSTGRES_DB"
+     else
+       printf 'Application datasource (%s) or Flyway (%s) does not target the restore database (%s)\n' "$DATASOURCE_DB" "$FLYWAY_DB" "$POSTGRES_DB" >&2
+       false
+     fi &&
+     RESTORE_SCRIPT="$(mktemp "${TMPDIR:-/tmp}/lithpar-restore-db.XXXXXXXXXX")" &&
+     git show 3598c6d3c82ba90b577877b7098ce760da93cd5f:scripts/restore-db.sh > "$RESTORE_SCRIPT" &&
+     chmod 700 "$RESTORE_SCRIPT"
    fi &&
-   POSTGRES_DB="$(docker compose -f docker-compose.prod.yml exec -T postgres printenv POSTGRES_DB)" &&
-   POSTGRES_USER="$(docker compose -f docker-compose.prod.yml exec -T postgres printenv POSTGRES_USER)" &&
-   OWNER_DB_USER="$(docker compose -f docker-compose.prod.yml exec -T postgres printenv OWNER_DB_USER)" &&
-   APP_DB_USER="$(docker compose -f docker-compose.prod.yml exec -T postgres printenv APP_DB_USER)" &&
-   export POSTGRES_DB POSTGRES_USER OWNER_DB_USER APP_DB_USER &&
-   RESTORE_SCRIPT="$(mktemp "${TMPDIR:-/tmp}/lithpar-restore-db.XXXXXXXXXX")" &&
-   git show 3598c6d3c82ba90b577877b7098ce760da93cd5f:scripts/restore-db.sh > "$RESTORE_SCRIPT" &&
-   chmod 700 "$RESTORE_SCRIPT" &&
    git checkout "tags/${PREVIOUS_TAG}"
    ```
-   If any command fails, stop without continuing the chain. A failed input or required-archive check, identifier lookup, or script extraction does not change the database. The application-only path does not evaluate the archive checks.
+   If any command fails, stop without continuing the chain. A failed input or required-archive check, identifier lookup, datasource/Flyway database mismatch, or script extraction does not change the database. The application-only path (`DATABASE_ROLLBACK=n`) runs none of the PostgreSQL `docker compose exec` lookups or the restore-script extraction, so it succeeds even when the `postgres` container is stopped; it proceeds directly to `git checkout`.
 
 2. **Build Previous Images Without Starting the Application:**
    ```bash
@@ -162,7 +174,7 @@ If critical regressions or health check failures occur, run all commands below i
    "$RESTORE_SCRIPT" "$PRE_RELEASE_BACKUP" "$POSTGRES_DB" &&
    docker compose -f docker-compose.prod.yml up -d postgres stockguard-app
    ```
-   The `psql` variables quote the validated database identifiers without interpolating them into SQL text. At the protected-target prompt, type `OVERWRITE` only after confirming the archive and target. If any command fails or confirmation is rejected, the chain does not start the application or public ingress; confirm `stockguard-app` and `nginx` are stopped and use Step 4. Because the restored database reuses the original `POSTGRES_DB` name, the existing application and Flyway URLs activate it without changing credentials or connection configuration.
+   The `psql` variables quote the validated database identifiers without interpolating them into SQL text. At the protected-target prompt, type `OVERWRITE` only after confirming the archive and target. If any command fails or confirmation is rejected, the chain does not start the application or public ingress; confirm `stockguard-app` and `nginx` are stopped and use Step 4. Because Step 1 confirmed that the application's `SPRING_DATASOURCE_URL` and `FLYWAY_URL` both target `POSTGRES_DB`, and the restored database reuses that exact name, the existing application and Flyway URLs activate it without changing credentials or connection configuration.
 
    Keep `nginx` stopped so no public writes can be accepted during verification. Run `docker compose -f docker-compose.prod.yml ps`; PostgreSQL and `stockguard-app` must report `healthy`. Verify the restored data and application readiness through internal or loopback access only. Only after verification succeeds, run `docker compose -f docker-compose.prod.yml up -d` to start the remaining services and public ingress, then confirm every service reports `healthy`. If verification fails, keep `stockguard-app` and `nginx` stopped and use Step 4.
 
